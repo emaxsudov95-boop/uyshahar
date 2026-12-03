@@ -1,0 +1,24 @@
+{
+  "name": "uyshahar-backend",
+  "version": "1.0.0",
+  "description": "UyShahar — 3D ko'chmas mulk platformasi uchun REST API",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js",
+    "seed": "node seed/run.js",
+    "seed:reset": "node seed/run.js --reset"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.2"
+  }
+}

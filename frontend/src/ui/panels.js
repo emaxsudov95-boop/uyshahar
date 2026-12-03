@@ -1,0 +1,403 @@
+// Asosiy panellar: sarlavha, uylar ro'yxati, uy tafsilotlari, interyer turi paneli, kirish ekrani
+import { store, filtered } from '../store.js';
+import { ICONS, STATUS, STYLE_NAMES, esc, fmtPrice, h } from '../utils.js';
+
+const GRADIENTS = {
+  modern: 'linear-gradient(135deg,#d9cdb8,#8a7a63)',
+  classic: 'linear-gradient(135deg,#9b5a43,#4a2a20)',
+  dark: 'linear-gradient(135deg,#4a4c52,#16171a)',
+  mediterranean: 'linear-gradient(135deg,#ead7b3,#b4865a)',
+  tower: 'linear-gradient(135deg,#5d6f80,#1d2833)',
+};
+
+export const thumbs = new Map(); // property id -> dataURL (3D'dan olingan surat)
+
+function thumbStyle(p) {
+  const url = thumbs.get(p._id);
+  return url ? `background:url(${url}) center/cover` : `background:${GRADIENTS[p.style] || GRADIENTS.modern}`;
+}
+
+function statusBadge(p) {
+  const s = STATUS[p.status] || STATUS.available;
+  return `<span class="inline-flex items-center gap-1.5 ${s.color}"><span class="w-1.5 h-1.5 rounded-full ${s.dot}"></span>${s.label(p)}</span>`;
+}
+
+// ─────────────────────────── Sarlavha ───────────────────────────
+export function header(actions) {
+  const el = h(`<header class="absolute top-0 inset-x-0 flex items-center justify-between gap-4 px-5 py-4 z-20">
+    <button data-home class="pe flex items-center gap-3 group">
+      <svg viewBox="0 0 64 64" class="w-9 h-9 text-sand-200"><path d="M10 34 32 14l22 20v18H10z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><rect x="26" y="36" width="12" height="16" fill="currentColor"/></svg>
+      <div class="text-left leading-none">
+        <div class="font-serif text-[26px] tracking-[0.2em]">UYSHAHAR</div>
+        <div class="text-[9px] tracking-[0.34em] text-mute uppercase mt-1">3D ko'chmas mulk</div>
+      </div>
+    </button>
+    <nav class="pe glass rounded-full p-1 hidden xl:flex gap-1 text-[13px] font-semibold">
+      <button data-nav="city" class="chip !border-0 !py-2 !px-4 active">Shaharcha</button>
+      <button data-nav="list" class="chip !border-0 !py-2 !px-4 !bg-transparent">Uylar ro'yxati</button>
+      <button data-nav="how" class="chip !border-0 !py-2 !px-4 !bg-transparent">Qanday ishlaydi?</button>
+    </nav>
+    <div class="pe flex items-center gap-2">
+      <div class="glass rounded-full p-1 flex" data-times>
+        <button data-time="day" title="Kunduz" class="w-8 h-8 rounded-full flex items-center justify-center text-sand-100 hover:bg-white/10">${ICONS.sun}</button>
+        <button data-time="golden" title="Oqshom" class="w-8 h-8 rounded-full flex items-center justify-center text-sand-100 hover:bg-white/10">${ICONS.sunset}</button>
+        <button data-time="night" title="Tun" class="w-8 h-8 rounded-full flex items-center justify-center text-sand-100 hover:bg-white/10">${ICONS.moon}</button>
+      </div>
+      <select data-quality class="glass rounded-full text-xs px-3 py-2.5 outline-none hidden xl:block" title="Grafika sifati">
+        <option value="high">Yuqori sifat</option><option value="medium">O'rtacha</option><option value="low">Tez (past)</option>
+      </select>
+      <button data-user class="btn btn-ghost !py-2.5">${ICONS.user}<span data-user-label>Kirish</span></button>
+      <button data-add class="btn btn-primary !py-2.5 hidden sm:inline-flex">${ICONS.plus} E'lon joylash</button>
+    </div>
+  </header>`);
+  el.querySelector('[data-home]').onclick = () => actions.home();
+  el.querySelectorAll('[data-time]').forEach((b) => (b.onclick = () => actions.setTime(b.dataset.time)));
+  const q = el.querySelector('[data-quality]');
+  q.value = localStorage.getItem('uys-quality') || 'high';
+  q.onchange = () => actions.setQuality(q.value);
+  el.querySelector('[data-user]').onclick = () => (store.get().user ? actions.openCabinet() : actions.openAuth('login'));
+  el.querySelector('[data-add]').onclick = () => actions.openCabinet('add');
+  el.querySelectorAll('[data-nav]').forEach((b) => (b.onclick = () => actions.nav(b.dataset.nav)));
+
+  const api = {
+    el,
+    setTime(name) {
+      el.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('bg-white/15', b.dataset.time === name));
+    },
+    setNav(name) {
+      el.querySelectorAll('[data-nav]').forEach((b) => {
+        const on = b.dataset.nav === name;
+        b.classList.toggle('active', on);
+        b.classList.toggle('!bg-transparent', !on);
+      });
+    },
+    render() {
+      const u = store.get().user;
+      el.querySelector('[data-user-label]').textContent = u ? u.name.split(' ')[0] : 'Kirish';
+    },
+  };
+  return api;
+}
+
+// ─────────────────────────── Uylar ro'yxati ───────────────────────────
+export function listPanel(actions) {
+  const el = h(`<aside class="pe absolute left-5 top-[88px] bottom-5 w-[372px] glass rounded-3xl flex flex-col overflow-hidden z-10 transition-all duration-500">
+    <div class="p-5 pb-3 shrink-0">
+      <div class="flex items-end justify-between">
+        <h2 class="font-serif text-[32px] leading-none">Uylar</h2>
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-mute" data-count></span>
+          <button data-collapse class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center" title="Yig'ish">${ICONS.arrowL}</button>
+        </div>
+      </div>
+      <label class="mt-4 relative block">
+        <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-mute">${ICONS.search}</span>
+        <input data-search class="field !pl-10" placeholder="Nomi, tuman yoki ko'cha…" />
+      </label>
+      <div class="mt-3 flex flex-wrap gap-1.5" data-chips>
+        <button class="chip" data-deal="all">Hammasi</button>
+        <button class="chip" data-deal="sale">Sotuv</button>
+        <button class="chip" data-deal="rent">Ijara</button>
+        <span class="w-px bg-white/10 mx-0.5"></span>
+        <button class="chip" data-kind="house">Uylar</button>
+        <button class="chip" data-kind="apartment">Kvartiralar</button>
+        <button class="chip" data-kind="pool">Basseynli</button>
+      </div>
+      <div class="mt-3 grid grid-cols-2 gap-2">
+        <select data-sort class="field !py-2 !text-xs">
+          <option value="default">Saralash: shahar bo'yicha</option>
+          <option value="price_asc">Narx: arzonidan</option>
+          <option value="price_desc">Narx: qimmatidan</option>
+          <option value="area_desc">Maydon: kattasidan</option>
+        </select>
+        <select data-beds class="field !py-2 !text-xs">
+          <option value="">Yotoqxona: istalgan</option>
+          <option value="2">2+ yotoqxona</option>
+          <option value="3">3+ yotoqxona</option>
+          <option value="4">4+ yotoqxona</option>
+          <option value="5">5+ yotoqxona</option>
+        </select>
+      </div>
+    </div>
+    <div data-cards class="flex-1 overflow-y-auto scroll-thin px-3 pb-3 space-y-1.5"></div>
+  </aside>`);
+  const openBtn = h(`<button class="pe absolute left-5 top-[88px] z-10 glass rounded-full pl-3 pr-4 py-2.5 text-sm font-semibold hidden items-center gap-2">${ICONS.list} Uylar ro'yxati</button>`);
+
+  const setFilter = (patch) => {
+    store.set({ filters: { ...store.get().filters, ...patch } });
+  };
+  el.querySelector('[data-search]').oninput = (e) => setFilter({ search: e.target.value });
+  el.querySelectorAll('[data-deal]').forEach((b) => (b.onclick = () => setFilter({ deal: b.dataset.deal })));
+  el.querySelectorAll('[data-kind]').forEach((b) => (b.onclick = () => setFilter({ kind: store.get().filters.kind === b.dataset.kind ? 'all' : b.dataset.kind })));
+  el.querySelector('[data-sort]').onchange = (e) => setFilter({ sort: e.target.value });
+  el.querySelector('[data-beds]').onchange = (e) => setFilter({ bedrooms: e.target.value });
+  let collapsed = false;
+  const collapse = (on) => {
+    collapsed = on;
+    el.style.transform = on ? 'translateX(-110%)' : '';
+    el.style.opacity = on ? '0' : '';
+    el.style.pointerEvents = on ? 'none' : '';
+    openBtn.style.display = on ? 'flex' : 'none';
+    actions.layout?.();
+  };
+  el.querySelector('[data-collapse]').onclick = () => collapse(true);
+  openBtn.onclick = () => collapse(false);
+
+  const cards = el.querySelector('[data-cards]');
+  const api = {
+    el,
+    openBtn,
+    collapse,
+    get open() {
+      return !collapsed && el.style.display !== 'none';
+    },
+    render() {
+      const s = store.get();
+      const list = filtered();
+      el.querySelector('[data-count]').textContent = `${list.length} ta e'lon`;
+      el.querySelectorAll('[data-deal]').forEach((b) => b.classList.toggle('active', s.filters.deal === b.dataset.deal));
+      el.querySelectorAll('[data-kind]').forEach((b) => b.classList.toggle('active', s.filters.kind === b.dataset.kind));
+      cards.innerHTML = '';
+      if (!list.length) {
+        cards.innerHTML = `<div class="text-center text-mute text-sm py-12">Mos uy topilmadi.<br>Filtrlarni o'zgartirib ko'ring.</div>`;
+        return;
+      }
+      for (const p of list) {
+        const fav = s.favorites.has(p._id);
+        const card = h(`<button data-id="${p._id}" class="w-full text-left rounded-2xl p-2.5 flex gap-3 transition border hover:bg-white/[.04] ${s.selectedId === p._id ? 'bg-white/[.06] border-sand-300/30' : 'border-transparent'}">
+          <div class="thumb w-[104px] h-[84px] rounded-xl shrink-0 relative overflow-hidden" style="${thumbStyle(p)}">
+            <span class="absolute left-1.5 top-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-black/55">${p.kind === 'apartment' ? `${p.towerFloor}-qavat` : `${p.plot}-uchastka`}</span>
+            ${fav ? `<span class="absolute right-1.5 top-1.5 text-bad">${ICONS.heartFill}</span>` : ''}
+          </div>
+          <div class="min-w-0 flex-1 py-0.5">
+            <div class="text-[11px] text-mute flex items-center gap-1.5">${statusBadge(p)}<span>· ${STYLE_NAMES[p.style] || ''}</span></div>
+            <div class="font-semibold truncate text-[14.5px] mt-0.5">${esc(p.title)}</div>
+            <div class="font-serif text-[22px] leading-tight text-sand-100">${fmtPrice(p).replace('text-base', 'text-xs')}</div>
+            <div class="flex gap-3 text-[11px] text-mute mt-0.5">
+              <span class="flex items-center gap-1">${ICONS.bed}${p.bedrooms}</span>
+              <span class="flex items-center gap-1">${ICONS.bath}${p.bathrooms}</span>
+              <span class="flex items-center gap-1">${ICONS.area}${p.area} m²</span>
+            </div>
+          </div>
+        </button>`);
+        card.onclick = () => actions.select(p._id);
+        card.onmouseenter = () => actions.hover?.(p._id);
+        card.onmouseleave = () => actions.hover?.(null);
+        cards.appendChild(card);
+      }
+    },
+    refreshThumbs() {
+      for (const c of cards.querySelectorAll('[data-id]')) {
+        const p = store.get().properties.find((x) => x._id === c.dataset.id);
+        if (p) c.querySelector('.thumb').style.cssText = thumbStyle(p);
+      }
+    },
+    scrollTo(id) {
+      cards.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    },
+  };
+  return api;
+}
+
+// ─────────────────────────── Uy tafsilotlari ───────────────────────────
+export function detailPanel(actions) {
+  const el = h(`<aside class="pe absolute right-5 top-[88px] bottom-5 w-[408px] max-w-[calc(100vw-2.5rem)] glass rounded-3xl overflow-hidden flex flex-col z-10 transition-all duration-500" style="transform:translateX(115%);opacity:0"></aside>`);
+  let current = null;
+  const api = {
+    el,
+    show(p) {
+      current = p;
+      const s = store.get();
+      const fav = s.favorites.has(p._id);
+      const isHouse = p.kind !== 'apartment';
+      const stat = (icon, val, label) =>
+        `<div class="rounded-2xl bg-white/[.04] border border-white/5 p-3"><div class="text-sand-300">${icon}</div><div class="font-semibold mt-1.5 text-[15px]">${val}</div><div class="text-[10.5px] text-mute uppercase tracking-wider mt-0.5">${label}</div></div>`;
+      el.innerHTML = `
+        <div class="relative h-[210px] shrink-0">
+          <div data-hero class="absolute inset-0" style="${thumbStyle(p)}"></div>
+          <div class="absolute inset-0 bg-gradient-to-t from-[#0e1014] via-transparent to-black/20"></div>
+          <button data-close class="absolute right-4 top-4 w-9 h-9 rounded-full glass flex items-center justify-center">${ICONS.close}</button>
+          <button data-fav class="absolute right-15 top-4 w-9 h-9 rounded-full glass flex items-center justify-center ${fav ? 'text-bad' : ''}" title="Sevimlilarga">${fav ? ICONS.heartFill : ICONS.heart}</button>
+          <div class="absolute left-5 bottom-4 flex items-center gap-2 text-xs font-semibold">
+            <span class="glass rounded-full px-3 py-1.5">${statusBadge(p)}</span>
+            <span class="glass rounded-full px-3 py-1.5 flex items-center gap-1.5 text-mute">${ICONS.eye}${p.views || 0}</span>
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto scroll-thin px-6 pt-4 pb-6">
+          <div class="text-[11px] uppercase tracking-[0.22em] text-mute">${STYLE_NAMES[p.style] || ''} · ${esc(p.district)}</div>
+          <h2 class="font-serif text-[34px] leading-[1.05] mt-1.5">${esc(p.title)}</h2>
+          <div class="text-sm text-mute mt-1.5">${esc(p.address)}</div>
+          <div class="font-serif text-[40px] leading-none mt-5">${fmtPrice(p)}</div>
+          <div class="grid grid-cols-3 gap-2 mt-5">
+            ${stat(ICONS.area, `${p.area} m²`, 'Maydon')}
+            ${stat(ICONS.bed, p.bedrooms, 'Yotoqxona')}
+            ${stat(ICONS.bath, p.bathrooms, 'Hammom')}
+            ${stat(ICONS.floors, isHouse ? `${p.floors} qavat` : `${p.towerFloor}-qavat`, isHouse ? 'Qavatlar' : 'Joylashuv')}
+            ${stat(ICONS.car, p.garage ? `${p.garage} joy` : "Yo'q", isHouse ? 'Garaj' : 'Avtoturargoh')}
+            ${stat(ICONS.pool, p.pool ? 'Bor' : "Yo'q", 'Basseyn')}
+          </div>
+          <p class="text-[14px] leading-relaxed text-sand-100/80 mt-5">${esc(p.description)}</p>
+          <div class="flex flex-wrap gap-1.5 mt-4">${(p.features || []).map((f) => `<span class="chip !cursor-default">${esc(f)}</span>`).join('')}</div>
+          <div class="mt-5 text-xs text-mute grid grid-cols-2 gap-y-1.5">
+            ${p.landArea ? `<span>Yer maydoni</span><span class="text-sand-100 text-right">${p.landArea} m²</span>` : ''}
+            <span>Qurilgan yili</span><span class="text-sand-100 text-right">${p.yearBuilt || '—'}</span>
+            <span>Bitim turi</span><span class="text-sand-100 text-right">${p.dealType === 'rent' ? 'Ijara' : 'Sotuv'}</span>
+          </div>
+          <div class="mt-5 rounded-2xl bg-white/[.04] border border-white/5 p-3.5 flex items-center gap-3">
+            <div class="w-11 h-11 rounded-full bg-sand-200 text-ink font-bold flex items-center justify-center">${esc((p.agent?.name || 'U').split(' ').map((x) => x[0]).join('').slice(0, 2))}</div>
+            <div class="flex-1 min-w-0"><div class="font-semibold text-sm">${esc(p.agent?.name || 'UyShahar')}</div><div class="text-xs text-mute">Ko'chmas mulk agenti</div></div>
+            <a href="tel:${esc((p.agent?.phone || '').replace(/\s/g, ''))}" class="btn btn-ghost !px-3 !py-2 text-xs">${ICONS.phone}${esc(p.agent?.phone || '')}</a>
+          </div>
+        </div>
+        <div class="p-4 border-t border-white/5 grid grid-cols-2 gap-2 shrink-0">
+          <button data-tour class="btn btn-primary col-span-2 !py-3 !text-[14px]">${ICONS.cube} Ichkariga kirish — 3D tur</button>
+          ${isHouse && p.garage ? `<button data-garage class="btn btn-ghost">${ICONS.garage}<span>Garajni ochish</span></button>` : ''}
+          <button data-inquiry class="btn btn-ghost ${isHouse && p.garage ? '' : 'col-span-2'}" ${p.status === 'sold' ? 'disabled' : ''}>${p.status === 'sold' ? 'Sotilgan' : "Ko'rishga yozilish"}</button>
+        </div>`;
+      el.querySelector('[data-close]').onclick = () => actions.deselect();
+      el.querySelector('[data-fav]').onclick = () => actions.toggleFav(p._id);
+      el.querySelector('[data-tour]').onclick = () => actions.enterTour(p._id);
+      el.querySelector('[data-inquiry]').onclick = () => actions.openInquiry(p);
+      const g = el.querySelector('[data-garage]');
+      if (g)
+        g.onclick = () => {
+          const open = actions.toggleGarage(p._id);
+          g.querySelector('span').textContent = open ? 'Garajni yopish' : 'Garajni ochish';
+        };
+      el.style.transform = '';
+      el.style.opacity = '1';
+    },
+    hide() {
+      current = null;
+      el.style.transform = 'translateX(115%)';
+      el.style.opacity = '0';
+    },
+    refresh() {
+      if (current) {
+        const p = store.get().properties.find((x) => x._id === current._id);
+        if (p) api.show(p);
+      }
+    },
+    refreshThumb() {
+      if (current) {
+        const hero = el.querySelector('[data-hero]');
+        if (hero) hero.style.cssText = thumbStyle(current);
+      }
+    },
+    get current() {
+      return current;
+    },
+  };
+  return api;
+}
+
+// ─────────────────────────── Interyer turi paneli ───────────────────────────
+export function tourPanel(actions) {
+  const el = h(`<div class="absolute inset-0 z-20 pointer-events-none" style="display:none">
+    <div class="pe absolute left-5 top-5 glass rounded-full pl-2 pr-5 py-2 flex items-center gap-3">
+      <button data-exit class="w-9 h-9 rounded-full btn-ghost flex items-center justify-center" title="Shaharga qaytish">${ICONS.arrowL}</button>
+      <div class="leading-tight"><div data-title class="font-semibold text-sm"></div><div data-price class="text-xs text-sand-300"></div></div>
+    </div>
+    <div class="absolute right-5 top-6 text-[11px] text-sand-100/70 glass rounded-full px-4 py-2 hidden md:block" data-hint></div>
+    <div class="pe absolute left-1/2 -translate-x-1/2 bottom-5 w-[min(1240px,calc(100vw-2.5rem))] glass rounded-[22px] p-3 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2">
+      <div class="pl-3 min-w-[190px] flex-1 xl:flex-none">
+        <div data-room class="font-serif text-[30px] leading-none"></div>
+        <div data-sub class="text-[11px] uppercase tracking-[0.2em] text-mute mt-1.5"></div>
+      </div>
+      <div class="order-last xl:order-none w-full xl:w-auto xl:flex-1 min-w-0 flex items-center gap-2">
+        <button data-prev class="w-9 h-9 shrink-0 rounded-full btn-ghost flex items-center justify-center">${ICONS.arrowL}</button>
+        <div data-rooms class="flex-1 min-w-0 flex gap-1.5 overflow-x-auto scroll-thin py-1"></div>
+        <button data-next class="w-9 h-9 shrink-0 rounded-full btn-ghost flex items-center justify-center">${ICONS.arrowR}</button>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div data-floors class="flex gap-1"></div>
+        <button data-doll class="btn btn-ghost !py-2.5">${ICONS.cube}<span>3D reja</span></button>
+        <button data-garage class="btn btn-ghost !py-2.5">${ICONS.garage}<span>Garaj</span></button>
+        <button data-close class="btn btn-primary !py-2.5">${ICONS.close} Chiqish</button>
+      </div>
+    </div>
+  </div>`);
+  el.querySelector('[data-exit]').onclick = () => actions.exitTour();
+  el.querySelector('[data-close]').onclick = () => actions.exitTour();
+  el.querySelector('[data-doll]').onclick = () => actions.dollhouse();
+  el.querySelector('[data-prev]').onclick = () => actions.nextRoom(-1);
+  el.querySelector('[data-next]').onclick = () => actions.nextRoom(1);
+  el.querySelector('[data-garage]').onclick = () => {
+    const open = actions.toggleGarage();
+    el.querySelector('[data-garage] span').textContent = open ? 'Garajni yopish' : 'Garaj';
+  };
+
+  return {
+    el,
+    render(t) {
+      if (!t) {
+        el.style.display = 'none';
+        return;
+      }
+      el.style.display = '';
+      const p = t.property;
+      el.querySelector('[data-title]').textContent = p.title;
+      el.querySelector('[data-price]').innerHTML = fmtPrice(p).replace('text-base', 'text-[10px]');
+      const room = t.rooms.find((r) => r.id === t.room);
+      el.querySelector('[data-room]').textContent = room ? room.name : '3D reja';
+      el.querySelector('[data-sub]').textContent = room
+        ? `${room.type === 'garage' ? 'Garaj' : `${room.floor + 1}-qavat`} · ${(room.x2 - room.x1) * (room.z2 - room.z1) > 0 ? Math.round((room.x2 - room.x1) * (room.z2 - room.z1)) + ' m²' : ''}`
+        : `${t.floors > 1 ? `${t.floor + 1}-qavat · ` : ''}xonani tanlang`;
+      el.querySelector('[data-hint]').textContent =
+        t.mode === 'room' ? "Sichqoncha bilan aylantiring · polni bosib yuring · W A S D · g'ildirak — yaqinlashtirish" : 'Xonani bosing yoki pastdan tanlang · aylantirish uchun torting';
+      const rooms = el.querySelector('[data-rooms]');
+      rooms.innerHTML = '';
+      for (const r of t.rooms) {
+        const b = h(`<button class="room-chip chip shrink-0 !py-2 !px-3.5 ${r.id === t.room ? 'active' : ''}">${esc(r.name)}${t.floors > 1 && r.type !== 'garage' ? `<span class="opacity-50 text-[10px]">${r.floor + 1}</span>` : ''}</button>`);
+        b.onclick = () => actions.goRoom(r.id);
+        rooms.appendChild(b);
+        if (r.id === t.room) setTimeout(() => b.scrollIntoView({ inline: 'center', behavior: 'smooth', block: 'nearest' }), 50);
+      }
+      const floors = el.querySelector('[data-floors]');
+      floors.innerHTML = '';
+      if (t.floors > 1 && t.mode === 'dollhouse') {
+        for (let f = 0; f < t.floors; f++) {
+          const b = h(`<button class="chip !py-2 ${f === t.floor ? 'active' : ''}">${f + 1}-qavat</button>`);
+          b.onclick = () => actions.setFloor(f);
+          floors.appendChild(b);
+        }
+      }
+      el.querySelector('[data-doll]').classList.toggle('!bg-sand-100', t.mode === 'dollhouse');
+      el.querySelector('[data-doll]').classList.toggle('!text-ink', t.mode === 'dollhouse');
+      el.querySelector('[data-garage]').style.display = t.hasGarage ? '' : 'none';
+    },
+  };
+}
+
+// ─────────────────────────── Kirish (intro) ───────────────────────────
+export function intro(actions) {
+  document.body.classList.add('intro');
+  const el = h(`<div class="pe absolute inset-0 z-[15] flex items-end transition-opacity duration-700" style="background:linear-gradient(90deg,rgba(8,9,12,.82) 0%,rgba(8,9,12,.45) 45%,rgba(8,9,12,0) 75%)">
+    <div class="max-w-[760px] px-8 md:px-16 pb-16 md:pb-24 fade-up">
+      <div class="text-[11px] tracking-[0.38em] uppercase text-sand-300">UyShahar · Sensey City</div>
+      <h1 class="font-serif text-[54px] md:text-[84px] leading-[0.92] mt-5">Kelajak uyini<br><i class="text-sand-200">3D shaharchada</i> tanlang</h1>
+      <p class="mt-6 text-sand-100/80 max-w-[460px] text-[15px] leading-relaxed">Har bir uyning ichiga kiring, xonama-xona ko'ring, garaj eshigini oching. Ko'chalarda odamlar yuradi, mashinalar qatnaydi — hammasi brauzerda, real vaqtda.</p>
+      <div class="mt-9 flex flex-wrap gap-3">
+        <button data-go class="btn btn-primary !px-7 !py-3.5 !text-[14px]">Shaharga kirish ${ICONS.arrowR}</button>
+        <button data-list class="btn btn-ghost !px-6 !py-3.5">${ICONS.list} Uylar ro'yxati</button>
+      </div>
+      <div class="mt-12 flex gap-10" data-stats></div>
+    </div>
+  </div>`);
+  el.querySelector('[data-go]').onclick = () => actions.enterCity();
+  el.querySelector('[data-list]').onclick = () => actions.enterCity(true);
+  return {
+    el,
+    stats(s) {
+      const item = (v, l) => `<div><div class="font-serif text-[38px] leading-none">${v}</div><div class="text-[10px] uppercase tracking-[0.24em] text-mute mt-2">${l}</div></div>`;
+      el.querySelector('[data-stats]').innerHTML =
+        item(s.total, "E'lonlar") + item(s.available, 'Sotuvda / ijarada') + item(s.avgPrice ? '$' + Math.round(s.avgPrice / 1000) + 'K' : '—', "O'rtacha narx");
+    },
+    hide() {
+      document.body.classList.remove('intro');
+      el.style.opacity = '0';
+      el.style.pointerEvents = 'none';
+      setTimeout(() => el.remove(), 800);
+    },
+  };
+}

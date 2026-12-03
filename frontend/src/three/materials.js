@@ -1,0 +1,242 @@
+// PBR materiallar kutubxonasi. Kalit bo'yicha bir marta yaratiladi va qayta ishlatiladi.
+import * as THREE from 'three';
+import { tex } from './textures.js';
+
+const lib = new Map();
+const std = (o) => new THREE.MeshStandardMaterial(o);
+const phys = (o) => new THREE.MeshPhysicalMaterial(o);
+
+// Kechasi yonadigan materiallar ro'yxati (emissive kuchi kun vaqtiga qarab o'zgaradi)
+const nightMats = [];
+const interiorMats = [];
+
+function night(m, max) {
+  m.userData.nightMax = max;
+  nightMats.push(m);
+  return m;
+}
+
+const DEFS = {
+  // ───── Fasad ─────
+  stuccoWhite: () => std({ color: 0xe6e2da, map: tex('stucco', 3), roughness: 0.93 }),
+  stuccoCream: () => std({ color: 0xecdcbf, map: tex('stucco', 3), roughness: 0.93 }),
+  stuccoGrey: () => std({ color: 0xc9c6c0, map: tex('stucco', 3), roughness: 0.93 }),
+  brick: () => std({ map: tex('brick', 1.3), bumpMap: tex('brickBump', 1.3), bumpScale: 1.2, roughness: 0.92 }),
+  woodClad: () => std({ color: 0xd9b48c, map: tex('woodVertical', 1.6), roughness: 0.78 }),
+  darkClad: () => std({ map: tex('woodDarkVertical', 1.8), roughness: 0.7, metalness: 0.15 }),
+  concrete: () => std({ color: 0xd2cfca, map: tex('concrete', 3), roughness: 0.95 }),
+  concreteDark: () => std({ color: 0x8e8b86, map: tex('concrete', 3), roughness: 0.95 }),
+  roofTiles: () => std({ map: tex('roofTiles', 2.4), roughness: 0.82 }),
+  roofSlate: () => std({ map: tex('slate', 2.2), roughness: 0.65, metalness: 0.1 }),
+  roofFlat: () => std({ color: 0x7c7a76, map: tex('concrete', 4), roughness: 1 }),
+  trimWhite: () => std({ color: 0xf4f2ee, roughness: 0.5 }),
+  frameBlack: () => std({ color: 0x1c1d1f, roughness: 0.42, metalness: 0.6 }),
+  frameWhite: () => std({ color: 0xf2f1ed, roughness: 0.4 }),
+  frameBronze: () => std({ color: 0x4a3b2c, roughness: 0.4, metalness: 0.6 }),
+  glassCity: () =>
+    std({ color: 0x1e2a35, roughness: 0.03, metalness: 0.95, envMapIntensity: 1.3, userData: { noCast: true } }),
+  glassCityLit: () =>
+    night(
+      std({
+        color: 0x1e2a35,
+        roughness: 0.03,
+        metalness: 0.9,
+        envMapIntensity: 1.2,
+        emissive: 0xffb362,
+        emissiveIntensity: 0,
+        userData: { noCast: true },
+      }),
+      0.85
+    ),
+  glassInterior: () =>
+    std({
+      color: 0xdbe6ee,
+      roughness: 0.02,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.1,
+      depthWrite: false,
+      envMapIntensity: 1.5,
+      userData: { noCast: true },
+    }),
+  doorWood: () => std({ color: 0x9c6b45, map: tex('woodVertical', 1.2), roughness: 0.6 }),
+  doorDark: () => std({ color: 0x2b2b2d, roughness: 0.5, metalness: 0.3 }),
+  garageWhite: () => std({ map: tex('garageDoor', 2.6), roughness: 0.55 }),
+  garageWood: () => std({ color: 0xc89a6c, map: tex('woodVertical', 1.6), roughness: 0.7 }),
+  garageDark: () => std({ color: 0x45474b, map: tex('garageDoor', 2.6), roughness: 0.5, metalness: 0.3 }),
+  metalRail: () => std({ color: 0x232426, roughness: 0.4, metalness: 0.75 }),
+  glassRail: () =>
+    std({ color: 0xcfe0e8, roughness: 0.02, metalness: 0.3, transparent: true, opacity: 0.25, depthWrite: false, userData: { noCast: true } }),
+  // ───── Hovli va ko'cha ─────
+  lawn: () => std({ map: tex('grass', 7), roughness: 1, color: 0xd8e6c4 }),
+  lawnDark: () => std({ map: tex('grass', 9), roughness: 1, color: 0xb7c9a2 }),
+  hedge: () => std({ map: tex('hedge', 1.4), roughness: 1 }),
+  pavers: () => std({ map: tex('pavers', 4), roughness: 0.9 }),
+  deckWood: () => std({ color: 0xb08460, map: tex('floorPlanks', 2.4), roughness: 0.75 }),
+  poolWater: () =>
+    phys({
+      color: 0x4fc3d8,
+      roughness: 0.04,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.82,
+      normalMap: tex('waterNormals', 3),
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      envMapIntensity: 1.4,
+      userData: { noCast: true, scroll: 0.03 },
+    }),
+  poolTile: () => std({ color: 0xbfe6f0, map: tex('tiles', 1.2), roughness: 0.3 }),
+  asphalt: () => std({ map: tex('asphalt', 7), roughness: 0.93 }),
+  sidewalk: () => std({ map: tex('pavers', 4), roughness: 0.92, color: 0xe4e0d8 }),
+  curb: () => std({ color: 0xbab6ae, map: tex('concrete', 2), roughness: 0.9 }),
+  roadLine: () => std({ color: 0xefede6, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  stoneSlabs: () => std({ map: tex('stoneSlabs', 6), roughness: 0.85 }),
+  lampPole: () => std({ color: 0x25272a, roughness: 0.45, metalness: 0.7 }),
+  lampHead: () => night(std({ color: 0xf6efe2, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.3 }), 6),
+  carLight: () => night(std({ color: 0xfff6e6, emissive: 0xfff1d6, emissiveIntensity: 0, roughness: 0.2 }), 8),
+  carTail: () => night(std({ color: 0x5a0a0a, emissive: 0xff2a1a, emissiveIntensity: 0.2, roughness: 0.3 }), 4),
+  seaWater: () =>
+    std({
+      color: 0x2c5d70,
+      roughness: 0.035,
+      metalness: 0.55,
+      normalMap: tex('waterNormals', 18),
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      envMapIntensity: 1.3,
+      userData: { noCast: true, scroll: 0.008 },
+    }),
+  sand: () => std({ color: 0xd7c7a6, map: tex('concrete', 5), roughness: 1 }),
+  trunk: () => std({ color: 0x4f4034, roughness: 1 }),
+  leaves: () =>
+    std({ map: tex('leaves', 1), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85, color: 0xd9e6c4 }),
+  skyline: () =>
+    night(
+      std({
+        map: tex('facade', 1),
+        emissiveMap: tex('facadeLit', 1),
+        emissive: 0xffffff,
+        emissiveIntensity: 0.05,
+        roughness: 0.25,
+        metalness: 0.6,
+        userData: { ownUV: true },
+      }),
+      1.4
+    ),
+  towerGlass: () =>
+    night(
+      std({
+        map: tex('curtainWall', 1),
+        emissiveMap: tex('curtainWallLit', 1),
+        emissive: 0xffffff,
+        emissiveIntensity: 0,
+        roughness: 0.06,
+        metalness: 0.85,
+        envMapIntensity: 1.25,
+        userData: { ownUV: true },
+      }),
+      1.2
+    ),
+  towerFrame: () => std({ color: 0xd9dbdd, roughness: 0.35, metalness: 0.7 }),
+  benchWood: () => std({ color: 0x9a6b44, map: tex('floorPlanks', 1.5), roughness: 0.7 }),
+  fountainStone: () => std({ color: 0xd9d3c7, map: tex('concrete', 2), roughness: 0.7 }),
+  flowerRed: () => std({ color: 0xc23b3b, roughness: 0.8 }),
+  flowerYellow: () => std({ color: 0xe0b23a, roughness: 0.8 }),
+  flowerWhite: () => std({ color: 0xf2efe6, roughness: 0.8 }),
+  soil: () => std({ color: 0x4a3b2e, roughness: 1 }),
+
+  // ───── Interyer ─────
+  wall: () => std({ color: 0xf2eee7, map: tex('plaster', 2), roughness: 0.95 }),
+  wallWarm: () => std({ color: 0xe9ddcb, map: tex('plaster', 2), roughness: 0.95 }),
+  wallGreen: () => std({ color: 0xb9bfae, map: tex('plaster', 2), roughness: 0.95 }),
+  ceiling: () => std({ color: 0xf7f5f1, roughness: 0.97 }),
+  floorWood: () =>
+    std({ map: tex('floorPlanks', 2.4), roughnessMap: tex('floorRough', 2.4), roughness: 0.9, color: 0xf0e2d0 }),
+  floorTile: () => std({ map: tex('tiles', 2.4), roughness: 0.22 }),
+  floorStone: () => std({ map: tex('tilesDark', 1.8), roughness: 0.3 }),
+  floorGarage: () => std({ color: 0xa9a59d, map: tex('concrete', 3), roughness: 0.75 }),
+  marble: () => std({ map: tex('marble', 2), roughness: 0.22 }),
+  wallTile: () => std({ map: tex('tiles', 1.8), roughness: 0.18, color: 0xf6f1ea }),
+  fabricSand: () => std({ color: 0xcfc0a8, map: tex('fabric', 0.4), roughness: 1 }),
+  fabricGrey: () => std({ color: 0x8a8681, map: tex('fabric', 0.4), roughness: 1 }),
+  fabricWhite: () => std({ color: 0xf3efe8, map: tex('fabric', 0.4), roughness: 1 }),
+  fabricOlive: () => std({ color: 0x777a5c, map: tex('fabric', 0.4), roughness: 1 }),
+  fabricRust: () => std({ color: 0xb06a45, map: tex('fabric', 0.4), roughness: 1 }),
+  fabricBlue: () => std({ color: 0x4b5a6b, map: tex('fabric', 0.4), roughness: 1 }),
+  leather: () => std({ color: 0x7a4e33, roughness: 0.55 }),
+  oak: () => std({ color: 0xe8c9a2, map: tex('floorPlanks', 1.3), roughness: 0.6 }),
+  walnut: () => std({ color: 0x9b7357, map: tex('floorPlanks', 1.3), roughness: 0.55 }),
+  cabinetWhite: () => std({ color: 0xeeeae3, roughness: 0.42 }),
+  cabinetDark: () => std({ color: 0x2c2d30, roughness: 0.5 }),
+  cabinetSage: () => std({ color: 0x9da38f, roughness: 0.5 }),
+  metalBlack: () => std({ color: 0x18191b, roughness: 0.35, metalness: 0.75 }),
+  brass: () => std({ color: 0xc19a5b, roughness: 0.28, metalness: 1 }),
+  steel: () => std({ color: 0xd2d5d9, roughness: 0.22, metalness: 1 }),
+  ceramic: () => std({ color: 0xf8f8f6, roughness: 0.08 }),
+  mirror: () => std({ color: 0xffffff, roughness: 0.0, metalness: 1, envMapIntensity: 1 }),
+  screen: () => std({ color: 0x060708, roughness: 0.1, metalness: 0.4 }),
+  blackGlass: () => std({ color: 0x0c0c0e, roughness: 0.06, metalness: 0.6 }),
+  potConcrete: () => std({ color: 0x9a968f, map: tex('concrete', 1), roughness: 0.95 }),
+  potWhite: () => std({ color: 0xefece6, roughness: 0.6 }),
+  plantLeaves: () =>
+    std({ map: tex('leaves', 0.6), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75, color: 0xc4dcb0 }),
+  lampShade: () => std({ color: 0xf5ead8, emissive: 0xffdcae, emissiveIntensity: 0.9, roughness: 0.9, side: THREE.DoubleSide }),
+  bulb: () => std({ color: 0xffffff, emissive: 0xffe2bd, emissiveIntensity: 4, userData: { noCast: true } }),
+  led: () => new THREE.MeshBasicMaterial({ color: 0xffe0b8, userData: { noCast: true } }),
+  rug: () =>
+    std({ map: tex('rug', 1), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, userData: { ownUV: true } }),
+  rugGrey: () => std({ color: 0x8f8a83, map: tex('fabric', 0.3), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 }),
+  showerGlass: () =>
+    std({ color: 0xe6f0f2, roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.18, depthWrite: false, userData: { noCast: true } }),
+  book1: () => std({ color: 0x7d3b2f, roughness: 0.8 }),
+  book2: () => std({ color: 0x2f4a5c, roughness: 0.8 }),
+  book3: () => std({ color: 0xd8cbb3, roughness: 0.8 }),
+  carbon: () => std({ color: 0x222326, roughness: 0.6 }),
+  rubber: () => std({ color: 0x111111, roughness: 0.9 }),
+  tool: () => std({ color: 0xb13a2b, roughness: 0.5, metalness: 0.3 }),
+  fire: () => new THREE.MeshBasicMaterial({ color: 0xffa040, userData: { noCast: true } }),
+};
+
+const INTERIOR = new Set([
+  'wall', 'wallWarm', 'wallGreen', 'ceiling', 'floorWood', 'floorTile', 'floorStone', 'floorGarage', 'marble',
+  'wallTile', 'fabricSand', 'fabricGrey', 'fabricWhite', 'fabricOlive', 'fabricRust', 'fabricBlue', 'leather',
+  'oak', 'walnut', 'cabinetWhite', 'cabinetDark', 'cabinetSage', 'potConcrete', 'potWhite', 'rug', 'rugGrey',
+  'book1', 'book2', 'book3', 'carbon',
+]);
+
+export function mat(key) {
+  if (typeof key !== 'string') return key;
+  let m = lib.get(key);
+  if (!m) {
+    const def = DEFS[key];
+    if (!def) throw new Error('Nomaʼlum material: ' + key);
+    m = def();
+    m.name = key;
+    if (INTERIOR.has(key)) interiorMats.push(m);
+    lib.set(key, m);
+  }
+  return m;
+}
+
+/** Kun vaqtini qo'llash: 0 = kunduz, 1 = to'liq tun */
+export function setNightFactor(f) {
+  for (const m of nightMats) m.emissiveIntensity = (m.userData.nightBase || 0) + m.userData.nightMax * f;
+}
+
+/** Interyer uchun atrof-muhit yorug'ligi kuchi */
+export function setInteriorEnv(v) {
+  for (const m of interiorMats) m.envMapIntensity = v;
+}
+
+/** Suv materiallarining normal xaritasini harakatlantirish */
+export function animateMaterials(t) {
+  for (const key of ['poolWater', 'seaWater']) {
+    const m = lib.get(key);
+    if (!m || !m.normalMap) continue;
+    const s = m.userData.scroll;
+    m.normalMap.offset.set(t * s, t * s * 0.6);
+  }
+}
+
+export function hasMat(key) {
+  return lib.has(key);
+}

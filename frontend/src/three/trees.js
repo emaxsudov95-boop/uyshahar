@@ -1,0 +1,189 @@
+// Protsedura daraxtlar: tana + shoxlar + yuzlab barg "kartochkalari" (alfa tekstura).
+// Har bir tur InstancedMesh orqali chiziladi — yuzlab daraxt bir necha draw call'da.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mat } from './materials.js';
+import { rng } from './textures.js';
+
+const windUniform = { value: 0 };
+
+function leafMaterial() {
+  const m = mat('leaves').clone();
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = windUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+        #else
+          vec3 ip = vec3(0.0);
+        #endif
+        float hh = max(position.y - 1.5, 0.0);
+        float sw = sin(uTime * 1.4 + ip.x * 0.21 + ip.z * 0.17 + position.y * 0.7) * 0.035 * hh;
+        transformed.x += sw;
+        transformed.z += sw * 0.6;`
+      );
+  };
+  m.customProgramCacheKey = () => 'leaves-wind';
+  return m;
+}
+
+function crown(r, count, center, radii, size, stretch = 1) {
+  const geos = [];
+  for (let i = 0; i < count; i++) {
+    const u = r() * 2 - 1,
+      th = r() * Math.PI * 2;
+    const rad = 0.45 + Math.pow(r(), 0.6) * 0.55;
+    const s = Math.sqrt(1 - u * u);
+    const p = new THREE.Vector3(Math.cos(th) * s * radii.x * rad, u * radii.y * rad, Math.sin(th) * s * radii.z * rad).add(center);
+    const sz = size * (0.75 + r() * 0.5);
+    const g = new THREE.PlaneGeometry(sz, sz * stretch);
+    g.rotateX(r() * Math.PI);
+    g.rotateY(r() * Math.PI * 2);
+    g.rotateZ((r() - 0.5) * 1.2);
+    g.translate(p.x, p.y, p.z);
+    geos.push(g);
+  }
+  const merged = mergeGeometries(geos);
+  geos.forEach((g) => g.dispose());
+  // Sferik normallar — barglar hajmli va yumshoq yoritiladi
+  const pos = merged.attributes.position,
+    nor = merged.attributes.normal;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).sub(center);
+    v.set(v.x / radii.x, v.y / radii.y + 0.35, v.z / radii.z).normalize();
+    nor.setXYZ(i, v.x, v.y, v.z);
+  }
+  return merged;
+}
+
+function trunkGeo(r, h, r0, r1, branches, branchY) {
+  const geos = [];
+  const t = new THREE.CylinderGeometry(r1, r0, h, 7, 3);
+  // tanani biroz egri qilamiz
+  const p = t.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) / h + 0.5;
+    p.setX(i, p.getX(i) + Math.sin(y * 3.1) * 0.08);
+  }
+  t.translate(0, h / 2, 0);
+  geos.push(t);
+  for (let i = 0; i < branches; i++) {
+    const len = 1.2 + r() * 1.3;
+    const b = new THREE.CylinderGeometry(r1 * 0.35, r1 * 0.7, len, 5);
+    b.translate(0, len / 2, 0);
+    b.rotateZ(0.6 + r() * 0.5);
+    b.rotateY(r() * Math.PI * 2);
+    b.translate(0, branchY + r() * 0.8, 0);
+    geos.push(b);
+  }
+  const g = mergeGeometries(geos.map((x) => x.toNonIndexed()));
+  geos.forEach((x) => x.dispose());
+  return g;
+}
+
+function makeVariant(type) {
+  const r = rng(type.length * 977 + 13);
+  switch (type) {
+    case 'round':
+      return { trunk: trunkGeo(r, 3.6, 0.24, 0.13, 4, 2.4), leaves: crown(r, 70, new THREE.Vector3(0, 5.2, 0), new THREE.Vector3(2.9, 2.5, 2.9), 1.9) };
+    case 'tall':
+      return { trunk: trunkGeo(r, 2.2, 0.17, 0.1, 0, 0), leaves: crown(r, 55, new THREE.Vector3(0, 5.6, 0), new THREE.Vector3(1.25, 4.4, 1.25), 1.4) };
+    case 'bush':
+      return { trunk: null, leaves: crown(r, 20, new THREE.Vector3(0, 0.75, 0), new THREE.Vector3(1.0, 0.75, 1.0), 1.0) };
+    case 'palm': {
+      // palma: egilgan tana va osilib turgan barglar
+      const segs = [];
+      let x = 0,
+        y = 0;
+      for (let i = 0; i < 8; i++) {
+        const c = new THREE.CylinderGeometry(0.17 - i * 0.008, 0.2 - i * 0.008, 1.0, 7);
+        c.rotateZ(-0.05 * i);
+        c.translate(x, y + 0.5, 0);
+        segs.push(c.toNonIndexed());
+        x += Math.sin(0.05 * i) * 1.0;
+        y += Math.cos(0.05 * i) * 1.0;
+      }
+      const trunk = mergeGeometries(segs);
+      const fronds = [];
+      for (let i = 0; i < 11; i++) {
+        const f = new THREE.PlaneGeometry(1.1, 4.2, 1, 4);
+        const fp = f.attributes.position;
+        for (let k = 0; k < fp.count; k++) {
+          const yy = fp.getY(k) + 2.1; // 0..4.2
+          fp.setY(k, yy);
+          fp.setZ(k, -0.12 * yy * yy);
+        }
+        f.rotateX(-Math.PI / 2 + 0.35);
+        f.rotateY((i / 11) * Math.PI * 2 + r() * 0.3);
+        f.translate(x, y, 0);
+        fronds.push(f);
+      }
+      const leaves = mergeGeometries(fronds);
+      const nor = leaves.attributes.normal;
+      for (let k = 0; k < nor.count; k++) nor.setXYZ(k, 0, 1, 0);
+      return { trunk, leaves };
+    }
+  }
+}
+
+export class Trees {
+  constructor() {
+    this.items = { round: [], tall: [], bush: [], palm: [] };
+    this.group = new THREE.Group();
+    this.group.name = 'trees';
+    this.leafMat = leafMaterial();
+    this.r = rng(4242);
+  }
+
+  add(type, x, z, s = 1, y = 0) {
+    this.items[type].push({ x, y, z, s: s * (0.85 + this.r() * 0.3), ry: this.r() * Math.PI * 2, tint: this.r() });
+  }
+
+  build() {
+    this.group.clear();
+    const m4 = new THREE.Matrix4(),
+      q = new THREE.Quaternion(),
+      p = new THREE.Vector3(),
+      sc = new THREE.Vector3(),
+      col = new THREE.Color();
+    for (const [type, list] of Object.entries(this.items)) {
+      if (!list.length) continue;
+      const v = makeVariant(type);
+      const leaves = new THREE.InstancedMesh(v.leaves, this.leafMat, list.length);
+      leaves.castShadow = true;
+      leaves.receiveShadow = true;
+      let trunk = null;
+      if (v.trunk) {
+        trunk = new THREE.InstancedMesh(v.trunk, mat('trunk'), list.length);
+        trunk.castShadow = true;
+        trunk.receiveShadow = true;
+      }
+      list.forEach((it, i) => {
+        q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, it.ry);
+        m4.compose(p.set(it.x, it.y, it.z), q, sc.set(it.s, it.s * (0.9 + it.tint * 0.25), it.s));
+        leaves.setMatrixAt(i, m4);
+        trunk?.setMatrixAt(i, m4);
+        const hue = type === 'palm' ? 0.2 : 0.17 + it.tint * 0.08;
+        col.setHSL(hue, 0.35 + it.tint * 0.2, 0.42 + it.tint * 0.18);
+        if (type === 'tall') col.multiplyScalar(0.78);
+        leaves.setColorAt(i, col);
+      });
+      leaves.computeBoundingSphere();
+      this.group.add(leaves);
+      if (trunk) {
+        trunk.computeBoundingSphere();
+        this.group.add(trunk);
+      }
+    }
+    return this.group;
+  }
+
+  update(dt, t) {
+    windUniform.value = t;
+  }
+}

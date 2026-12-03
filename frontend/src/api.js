@@ -1,0 +1,56 @@
+// Backend bilan aloqa (axios). Token localStorage'da saqlanadi.
+import axios from 'axios';
+
+export const TOKEN_KEY = 'uys-token';
+
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api',
+  timeout: 15000,
+});
+
+api.interceptors.request.use((cfg) => {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) cfg.headers.Authorization = `Bearer ${token}`;
+  return cfg;
+});
+
+export function errMsg(e) {
+  if (e?.response?.data?.message) return e.response.data.message;
+  if (e?.code === 'ECONNABORTED') return 'Server javob bermadi';
+  if (e?.message === 'Network Error' || e?.response?.status === 502 || e?.response?.status === 504) return "Server bilan aloqa yo'q";
+  return 'Xatolik yuz berdi';
+}
+
+const data = (r) => r.data;
+
+export const Auth = {
+  register: (body) => api.post('/auth/register', body).then(data),
+  login: (body) => api.post('/auth/login', body).then(data),
+  me: () => api.get('/auth/me').then(data),
+  update: (body) => api.put('/auth/me', body).then(data),
+};
+
+export const Properties = {
+  list: (params) => api.get('/properties', { params }).then(data),
+  get: (id) => api.get(`/properties/${id}`).then(data),
+  plots: () => api.get('/properties/plots').then(data),
+  mine: () => api.get('/properties/mine').then(data),
+  create: (body) => api.post('/properties', body).then(data),
+  update: (id, body) => api.put(`/properties/${id}`, body).then(data),
+  remove: (id) => api.delete(`/properties/${id}`).then(data),
+};
+
+export const Favorites = {
+  list: () => api.get('/favorites').then(data),
+  toggle: (id) => api.post(`/favorites/${id}`).then(data),
+};
+
+export const Inquiries = {
+  create: (body) => api.post('/inquiries', body).then(data),
+  list: () => api.get('/inquiries').then(data),
+  setStatus: (id, status) => api.patch(`/inquiries/${id}`, { status }).then(data),
+};
+
+export const Stats = {
+  get: () => api.get('/stats').then(data),
+};

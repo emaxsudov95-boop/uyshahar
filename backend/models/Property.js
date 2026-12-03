@@ -1,0 +1,46 @@
+import mongoose from 'mongoose';
+
+export const PLOT_COUNT = 16;
+
+const propertySchema = new mongoose.Schema(
+  {
+    title: { type: String, required: [true, 'Sarlavha kiritilishi shart'], trim: true, maxlength: 90 },
+    description: { type: String, trim: true, maxlength: 2000, default: '' },
+    kind: { type: String, enum: ['house', 'apartment'], default: 'house' },
+    style: {
+      type: String,
+      enum: ['modern', 'classic', 'dark', 'mediterranean', 'tower'],
+      default: 'modern',
+    },
+    dealType: { type: String, enum: ['sale', 'rent'], default: 'sale' },
+    status: { type: String, enum: ['available', 'reserved', 'sold'], default: 'available' },
+    price: { type: Number, required: [true, 'Narx kiritilishi shart'], min: 0 },
+    area: { type: Number, required: true, min: 20 },
+    landArea: { type: Number, default: 0 },
+    bedrooms: { type: Number, min: 1, max: 6, default: 3 },
+    bathrooms: { type: Number, min: 1, max: 5, default: 2 },
+    floors: { type: Number, min: 1, max: 2, default: 1 },
+    garage: { type: Number, min: 0, max: 2, default: 1 },
+    pool: { type: Boolean, default: false },
+    yearBuilt: { type: Number, default: 2024 },
+    plot: { type: Number, min: 1, max: PLOT_COUNT },
+    towerFloor: { type: Number, min: 1, max: 30 },
+    district: { type: String, trim: true, default: '' },
+    address: { type: String, trim: true, default: '' },
+    features: [{ type: String, trim: true }],
+    accent: { type: String, default: '#c8a97e' },
+    agent: {
+      name: { type: String, default: 'UyShahar agentligi' },
+      phone: { type: String, default: '+998 90 000 00 00' },
+    },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    views: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+
+// Shahardagi har bir yer uchastkasida faqat bitta uy bo'lishi mumkin
+propertySchema.index({ plot: 1 }, { unique: true, partialFilterExpression: { plot: { $type: 'number' } } });
+propertySchema.index({ price: 1 });
+
+export default mongoose.model('Property', propertySchema);

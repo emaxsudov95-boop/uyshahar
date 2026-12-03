@@ -1,0 +1,90 @@
+# UyShahar — 3D shaharchada uy tanlang
+
+Realistik 3D shaharcha ichida uylarni sotish va ijaraga berish platformasi. Har bir uyning ichiga kirib,
+xonama-xona ko'rish mumkin (kesilgan "dollhouse" reja → xona ichiga uchib kirish), ko'chalarda odamlar yuradi,
+mashinalar qatnaydi, garaj eshiklari ochiladi.
+
+## Texnologiyalar
+
+| Qism | Texnologiyalar |
+| --- | --- |
+| Frontend | Vite, JavaScript, Tailwind CSS v4, axios, **three.js** (3D uchun) |
+| Backend | Node.js, Express, bcryptjs, jsonwebtoken, cors, dotenv, MongoDB (Atlas), Mongoose |
+
+## Ishga tushirish
+
+```bash
+# 1. Paketlarni o'rnatish
+npm run install:all
+
+# 2. Backend (1-terminal) — http://localhost:5000
+npm run backend
+
+# 3. Frontend (2-terminal) — http://localhost:5173
+npm run frontend
+```
+
+Backend birinchi marta bazaga ulanganda 17 ta uy/kvartira va admin hisobini avtomatik yozadi.
+Bazani boshlang'ich holatga qaytarish: `npm run seed:reset` (faqat uylar va arizalar o'chadi).
+
+### `.env` (backend/.env)
+
+`backend/.env.example` dan nusxa oling. Maydonlar:
+
+- `MONGO_URI` — MongoDB Atlas ulanish satri (baza nomi: `uyshahar`)
+- `JWT_SECRET` — tokenlar uchun uzun tasodifiy kalit
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD` — avtomatik yaratiladigan admin hisobi
+- `CLIENT_URL` — frontend manzili (CORS uchun)
+
+### MongoDB Atlas: IP ruxsati
+
+Agar konsolda `Could not connect to any servers in your MongoDB Atlas cluster` chiqsa —
+Atlas → **Network Access** → **Add IP Address** bosib, joriy IP manzilingizni (yoki xakaton uchun `0.0.0.0/0`)
+qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa demo ma'lumotlar bilan ishlayveradi.
+
+## Imkoniyatlar
+
+- **3D shaharcha**: 16 uchastka, 4 xil uslubdagi uylar (zamonaviy, klassik g'ishtli, grafit, O'rta yer dengizi),
+  markaziy bog' va fontan, sohil bo'yi, 28 qavatli Sensey Tower, ko'l va uzoqdagi shahar siluetlari.
+- **Jonli shahar**: trotuarlarda yuruvchi odamlar, yo'llarda harakatlanuvchi mashinalar, hovli va garajlardagi mashinalar.
+- **Kun vaqti**: kunduz / oqshom / tun (tunda derazalar, ko'cha chiroqlari va faralar yonadi).
+- **Interyer turi**: reja asosida avtomatik quriladigan xonalar va mebellar (mehmonxona, oshxona, yotoqxonalar,
+  hammom, kirish zali, zinapoya, garaj). Polni bosib yurish, W A S D, sichqoncha bilan aylantirish.
+- **Garaj**: eshik animatsiya bilan ochiladi, ichida mashina turadi.
+- **E'lonlar**: filtrlar (sotuv/ijara, uy/kvartira, basseyn, yotoqxona soni), saralash, qidiruv,
+  3D sahnadan olingan haqiqiy suratlar.
+- **Foydalanuvchilar** (JWT): ro'yxatdan o'tish (xaridor yoki agent), sevimlilar, ko'rishga yozilish.
+- **Agent/admin kabineti**: yangi e'lon joylash — uy bo'sh uchastkada darhol 3D'da quriladi; tahrirlash, o'chirish,
+  kelgan arizalar holatini boshqarish.
+
+## API
+
+| Metod | Yo'l | Tavsif |
+| --- | --- | --- |
+| POST | `/api/auth/register` | Ro'yxatdan o'tish (`role`: `user` yoki `agent`) |
+| POST | `/api/auth/login` | Kirish → `{ token, user }` |
+| GET/PUT | `/api/auth/me` | Joriy foydalanuvchi |
+| GET | `/api/properties` | Ro'yxat (`kind, style, dealType, status, minPrice, maxPrice, bedrooms, pool, search, sort`) |
+| GET | `/api/properties/plots` | Bo'sh uchastkalar |
+| GET | `/api/properties/mine` | Agentning e'lonlari |
+| GET | `/api/properties/:id` | Bitta uy (ko'rishlar soni oshadi) |
+| POST/PUT/DELETE | `/api/properties/:id?` | E'lon yaratish / tahrirlash / o'chirish (agent, admin) |
+| GET | `/api/favorites` · POST `/api/favorites/:id` | Sevimlilar ro'yxati / qo'shish-olib tashlash |
+| POST | `/api/inquiries` | Ko'rishga yozilish (mehmon ham yuborishi mumkin) |
+| GET · PATCH | `/api/inquiries` · `/api/inquiries/:id` | Arizalar / holatini o'zgartirish |
+| GET | `/api/stats` | Umumiy statistika |
+
+## 3D modellar
+
+Odam va mashina modellari hamda bir nechta teksturalar three.js rasmiy namunalaridan jsDelivr CDN orqali
+yuklanadi (internet sekin bo'lsa, shahar darhol ko'rinadi, odamlar va mashinalar keyinroq paydo bo'ladi).
+Teksturalar yuklanmasa, kod bilan chizilgan zaxira teksturalar ishlatiladi.
+
+## Tuzilma
+
+```
+backend/   server.js, models/, routes/, middleware/, seed/
+frontend/  src/three/  — 3D dvigatel: shahar, uylar, interyer, mebel, odamlar, mashinalar
+           src/ui/     — panellar, formalar, modal oynalar
+           src/api.js  — axios
+```
