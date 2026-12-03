@@ -17,7 +17,7 @@ api.interceptors.request.use((cfg) => {
 export function errMsg(e) {
   if (e?.response?.data?.message) return e.response.data.message;
   if (e?.code === 'ECONNABORTED') return 'Server javob bermadi';
-  if (e?.message === 'Network Error' || e?.response?.status === 502 || e?.response?.status === 504) return "Server bilan aloqa yo'q";
+  if (e?.message === 'Network Error' || [404, 405, 502, 504].includes(e?.response?.status)) return "Server bilan aloqa yo'q (demo rejim)";
   return 'Xatolik yuz berdi';
 }
 
