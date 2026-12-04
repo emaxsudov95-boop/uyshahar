@@ -227,15 +227,45 @@ export class Traffic {
     }
   }
 
+  /** Eng yaqin turgan (garajda bo'lmagan) mashinani topish: { key, index, car, dist } */
+  nearestParked(x, z, maxDist = 4.5) {
+    let best = null;
+    for (const [key, list] of this.parked) {
+      list.forEach((p, index) => {
+        if (p.garage) return;
+        const d = Math.hypot(p.x - x, p.z - z);
+        if (d < maxDist && (!best || d < best.dist)) best = { key, index, car: p, dist: d };
+      });
+    }
+    return best;
+  }
+
+  takeParked(key, index) {
+    const list = this.parked.get(key);
+    if (!list) return null;
+    const [car] = list.splice(index, 1);
+    this._rebuildStatic = true;
+    return car;
+  }
+
+  /** O'yinchi boshqaradigan mashina: { x, z, y, ry, speed, color, spin } yoki null */
+  setPlayer(car) {
+    this.player = car;
+  }
+
   update(dt, camPos) {
     if (!this.ready) return;
     const n = this.moving.length;
+    // mashinalar o'yinchi mashinasi va ko'chada yurgan o'yinchi oldida ham to'xtaydi
+    const obstacles = [...this.moving];
+    if (this.player) obstacles.push({ pos: this.player });
+    if (this.pedestrian) obstacles.push({ pos: this.pedestrian });
     // oldindagi mashinaga yaqinlashganda sekinlash
     for (const c of this.moving) {
       let free = 1;
       const fx = Math.sin(c.ry),
         fz = Math.cos(c.ry);
-      for (const o of this.moving) {
+      for (const o of obstacles) {
         if (o === c) continue;
         const dx = o.pos.x - c.pos.x,
           dz = o.pos.z - c.pos.z;
@@ -251,6 +281,10 @@ export class Traffic {
       c.spin -= (c.speed * dt) / 0.34;
     }
     let i = 0;
+    if (this.player) {
+      const p = this.player;
+      this._writeCar(i++, p.x, p.y ?? 0.03, p.z, p.ry, p.color, p.spin || 0);
+    }
     for (const c of this.moving) this._writeCar(i++, c.pos.x, c.pos.y, c.pos.z, c.ry, c.color, c.spin);
     if (this._rebuildStatic) {
       this._static = [];

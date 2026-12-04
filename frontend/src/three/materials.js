@@ -217,6 +217,27 @@ export function mat(key) {
   return m;
 }
 
+const variants = new Map();
+/**
+ * Materialning rangli varianti (masalan, har xil rangdagi shtukaturka yoki tom).
+ * Teksturalar umumiy qoladi, faqat rang (va kerak bo'lsa boshqa xossalar) o'zgaradi.
+ */
+export function matVariant(key, color, extra = {}) {
+  const k = `${key}|${color}|${JSON.stringify(extra)}`;
+  let m = variants.get(k);
+  if (!m) {
+    const base = mat(key);
+    m = base.clone();
+    m.color = new THREE.Color(color);
+    Object.assign(m, extra);
+    m.name = key;
+    m.userData = { ...base.userData };
+    if (interiorMats.includes(base)) interiorMats.push(m);
+    variants.set(k, m);
+  }
+  return m;
+}
+
 /** Kun vaqtini qo'llash: 0 = kunduz, 1 = to'liq tun */
 export function setNightFactor(f) {
   for (const m of nightMats) m.emissiveIntensity = (m.userData.nightBase || 0) + m.userData.nightMax * f;

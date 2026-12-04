@@ -47,6 +47,7 @@ export function header(actions) {
         <option value="high">Yuqori sifat</option><option value="medium">O'rtacha</option><option value="low">Tez (past)</option>
       </select>
       <button data-user class="btn btn-ghost !py-2.5">${ICONS.user}<span data-user-label>Kirish</span></button>
+      <button data-street class="btn btn-ghost !py-2.5 hidden md:inline-flex" title="Shaharda piyoda yuring, mashina haydang">🚶 Ko'chaga chiqish</button>
       <button data-build class="btn btn-ghost !py-2.5 hidden md:inline-flex">${ICONS.home} Uy qurish</button>
       <button data-add class="btn btn-primary !py-2.5 hidden sm:inline-flex">${ICONS.plus} E'lon joylash</button>
     </div>
@@ -59,6 +60,7 @@ export function header(actions) {
   el.querySelector('[data-user]').onclick = () => (store.get().user ? actions.openCabinet() : actions.openAuth('login'));
   el.querySelector('[data-add]').onclick = () => actions.openCabinet('add');
   el.querySelector('[data-build]').onclick = () => actions.openBuilder();
+  el.querySelector('[data-street]').onclick = () => actions.enterStreet();
   el.querySelectorAll('[data-nav]').forEach((b) => (b.onclick = () => actions.nav(b.dataset.nav)));
 
   const api = {

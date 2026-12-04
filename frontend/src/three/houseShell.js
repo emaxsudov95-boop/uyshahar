@@ -3,39 +3,109 @@
 // city=false — interyer turi uchun to'liq versiya (ichki devorlar, pollar, shiftlar).
 import * as THREE from 'three';
 import { Builder } from './builder.js';
-import { mat } from './materials.js';
+import { mat, matVariant } from './materials.js';
 import { BASE_Y, EXT_T, FLOOR_H, INT_T, SLAB_T, WALL_H, floorY } from './plan.js';
 import { rng } from './textures.js';
 
-export function styleKit(style) {
+// Har bir uy o'ziga xos ko'rinishi uchun: rang palitralari (uslub bo'yicha)
+const DOORS = [0x1f2f4a, 0x24412f, 0x7a2323, 0x1a1a1a, 0x5b3a29];
+const PAINTS = [0xf2eee7, 0xe9ddcb, 0xdfe3e0, 0xe6dccf, 0xd5dbcc, 0xe6d6cf, 0xd3dce3, 0xeee4d3];
+const WOOD_FLOORS = [0xf0e2d0, 0xd9b99a, 0xb8916e, 0xece6dd, 0xc9a27c];
+const SOFAS = ['fabricSand', 'fabricGrey', 'fabricOlive', 'fabricBlue', 'fabricWhite', 'leather', 'fabricRust'];
+
+/**
+ * Uy dizayni to'plami: uslub + "urug'" (seed) asosida har bir uy uchun takrorlanmas ranglar va shakllar.
+ * Bir uy har doim bir xil ko'rinadi (seed o'zgarmaydi), lekin qo'shni uylar bir-biridan farq qiladi.
+ */
+export function styleKit(style, seed = 0) {
+  const r = rng(seed * 7919 + 13);
+  const pick = (arr) => arr[Math.floor(r() * arr.length)];
+  const v = (key, color) => (color === 0xffffff ? key : matVariant(key, color));
+  const door = r() < 0.35 ? 'doorWood' : matVariant('doorDark', pick(DOORS));
+  const interior = {
+    paints: { living: pick(PAINTS), master: pick(PAINTS), bedroom: pick(PAINTS), study: pick(PAINTS), hall: pick(PAINTS) },
+    floorWood: matVariant('floorWood', pick(WOOD_FLOORS)),
+    sofa: pick(SOFAS),
+    cabinet: pick(['cabinetWhite', 'cabinetDark', 'cabinetSage', matVariant('cabinetWhite', 0x5e7686), matVariant('cabinetWhite', 0xd8c3a5)]),
+  };
+  let kit;
   switch (style) {
-    case 'classic':
-      return { wall: 'brick', accent: 'brick', frame: 'frameWhite', roof: 'gable', roofMat: 'roofSlate', garage: 'garageWhite', door: 'doorDark', trim: 'trimWhite', plinth: 'concreteDark', muntins: true };
-    case 'mediterranean':
-      return { wall: 'stuccoCream', accent: 'stuccoCream', frame: 'frameBronze', roof: 'hip', roofMat: 'roofTiles', garage: 'garageWood', door: 'doorWood', trim: 'trimWhite', plinth: 'concreteDark', shutters: true };
-    case 'dark':
-      return { wall: 'darkClad', accent: 'woodClad', frame: 'frameBlack', roof: 'flat', roofMat: 'roofFlat', garage: 'garageDark', door: 'doorWood', trim: 'frameBlack', plinth: 'concreteDark' };
+    case 'classic': {
+      const wall = v('brick', pick([0xffffff, 0xffffff, 0xd9b8a8, 0xb59a8c, 0xf3eee8]));
+      kit = {
+        wall, accent: wall,
+        frame: pick(['frameWhite', 'frameWhite', 'frameBlack']),
+        roof: pick(['gable', 'gable', 'hip']),
+        roofMat: pick(['roofSlate', matVariant('roofSlate', 0x9c948d), matVariant('roofTiles', 0xa4705a), matVariant('roofSlate', 0x7b8a99)]),
+        garage: pick(['garageWhite', 'garageWood']),
+        door, trim: 'trimWhite', plinth: 'concreteDark', muntins: r() < 0.75, chimney: r() < 0.8,
+      };
+      break;
+    }
+    case 'mediterranean': {
+      const wall = v('stuccoCream', pick([0xffffff, 0xe0a882, 0xf2e2b8, 0xf3efe8, 0xe9cfa3, 0xd9b9a0]));
+      kit = {
+        wall, accent: wall,
+        frame: pick(['frameBronze', 'frameWhite', 'frameBlack']),
+        roof: pick(['hip', 'hip', 'gable']),
+        roofMat: v('roofTiles', pick([0xffffff, 0xe0b49b, 0xc98e74, 0xb9a08a])),
+        garage: pick(['garageWood', 'garageWhite']),
+        door, trim: 'trimWhite', plinth: 'concreteDark',
+        shutters: r() < 0.85,
+        shutter: pick(['doorWood', matVariant('doorDark', 0x3e5a45), matVariant('doorDark', 0x3d5670), matVariant('trimWhite', 0xe8e4dc)]),
+        chimney: r() < 0.4,
+      };
+      break;
+    }
+    case 'dark': {
+      kit = {
+        wall: v('darkClad', pick([0xffffff, 0xffffff, 0xb8a490, 0x9aa3ad, 0x8d8a83])),
+        accent: v('woodClad', pick([0xffffff, 0xc49a74, 0x9b7556])),
+        frame: pick(['frameBlack', 'frameBronze']),
+        roof: pick(['flat', 'shed', 'shed']),
+        roofMat: matVariant('roofSlate', pick([0x55585c, 0x3c3f43, 0x6b625a])),
+        garage: pick(['garageDark', 'garageWood']),
+        door: 'doorWood', trim: 'frameBlack', plinth: 'concreteDark', balcony: r() < 0.6,
+      };
+      break;
+    }
     case 'tower':
-      return { wall: 'concrete', accent: 'concrete', frame: 'frameBlack', roof: 'none', roofMat: 'roofFlat', garage: 'garageDark', door: 'doorDark', trim: 'frameBlack', plinth: 'concrete' };
-    default:
-      return { wall: 'stuccoWhite', accent: 'woodClad', frame: 'frameBlack', roof: 'flat', roofMat: 'roofFlat', garage: 'garageWood', door: 'doorWood', trim: 'frameBlack', plinth: 'concrete' };
+      kit = { wall: 'concrete', accent: 'concrete', frame: 'frameBlack', roof: 'none', roofMat: 'roofFlat', garage: 'garageDark', door: 'doorDark', trim: 'frameBlack', plinth: 'concrete' };
+      break;
+    default: {
+      const dark = r() < 0.18;
+      kit = {
+        wall: v('stuccoWhite', dark ? 0x6a6d72 : pick([0xffffff, 0xffffff, 0xd9d6cf, 0xe6ddcf, 0xd0d6da])),
+        accent: pick(['woodClad', matVariant('woodClad', 0xb98c62), matVariant('woodClad', 0x8f6b4e), 'concrete', 'darkClad']),
+        frame: pick(['frameBlack', 'frameBlack', 'frameBronze', 'frameWhite']),
+        roof: pick(['flat', 'flat', 'shed']),
+        roofMat: matVariant('roofSlate', pick([0x55585c, 0x7a7d80, 0x4a4d52])),
+        garage: pick(['garageWood', 'garageWhite', 'garageDark']),
+        door, trim: 'frameBlack', plinth: 'concrete', balcony: r() < 0.55,
+      };
+    }
   }
+  kit.interior = interior;
+  kit.shutter = kit.shutter || 'doorWood';
+  return kit;
 }
 
-export function roomWallMat(room) {
+export function roomWallMat(room, kit) {
   if (!room) return 'wall';
   if (room.type === 'bath') return 'wallTile';
   if (room.type === 'garage') return 'concrete';
+  const paint = kit?.interior?.paints[room.type] ?? kit?.interior?.paints.living;
+  if (paint) return matVariant('wall', paint);
   if (room.type === 'master') return 'wallWarm';
   if (room.type === 'study') return 'wallGreen';
   return 'wall';
 }
 
-export function roomFloorMat(room) {
+export function roomFloorMat(room, kit) {
   if (room.type === 'bath') return 'floorTile';
   if (room.type === 'garage') return 'floorGarage';
   if (room.type === 'kitchen' || room.type === 'hall') return 'floorStone';
-  return 'floorWood';
+  return kit?.interior?.floorWood || 'floorWood';
 }
 
 // Devor bo'lagini qo'shish: o'q bo'ylab s1..s2, balandlik y1..y2, chiziqdan perpendikulyar siljish off
@@ -103,8 +173,8 @@ function windowFill(b, w, o, fy, kit, opts, r, outward) {
   // O'rta yer dengizi uslubi: yog'och darpardalar
   if (kit.shutters && o.kind === 'window' && o.w < 1.8) {
     const sw = Math.min(0.55, o.w / 2);
-    piece(b, 'doorWood', w, s - sw - 0.05, s - 0.05, y1, y2, 0.04, outward * (EXT_T / 2 + 0.03));
-    piece(b, 'doorWood', w, e + 0.05, e + sw + 0.05, y1, y2, 0.04, outward * (EXT_T / 2 + 0.03));
+    piece(b, kit.shutter, w, s - sw - 0.05, s - 0.05, y1, y2, 0.04, outward * (EXT_T / 2 + 0.03));
+    piece(b, kit.shutter, w, e + 0.05, e + sw + 0.05, y1, y2, 0.04, outward * (EXT_T / 2 + 0.03));
   }
   // ichki tokcha (interyer)
   if (!opts.city && o.sill > 0.2) piece(b, 'cabinetWhite', w, s - 0.04, e + 0.04, y1 - 0.03, y1, 0.18, -outward * 0.12);
@@ -153,7 +223,7 @@ function interiorDoor(b, w, o, fy, r) {
  */
 export function buildShell(plan, property, opts = {}) {
   const city = !!opts.city;
-  const kit = styleKit(plan.style);
+  const kit = styleKit(plan.style, plan.seed);
   const r = rng((property.plot || property.towerFloor || 7) * 31 + 5);
   const b = new Builder(); // asosiy (devorlar, derazalar)
   const floorsB = [new Builder(), new Builder()]; // interyer: har qavat uchun alohida
@@ -182,7 +252,7 @@ export function buildShell(plan, property, opts = {}) {
         ? [{ key: ext, t: EXT_T, off: 0 }]
         : [
             { key: ext, t: 0.1, off: outward * (EXT_T / 2 - 0.05) },
-            { key: roomWallMat(room), t: EXT_T - 0.1, off: -outward * 0.05 },
+            { key: roomWallMat(room, kit), t: EXT_T - 0.1, off: -outward * 0.05 },
           ];
       wallLayers(T, w, y0, y1, layers, w.openings, fy);
       // poydevor (plinth)
@@ -216,16 +286,18 @@ export function buildShell(plan, property, opts = {}) {
       const y0 = fy,
         y1 = fy + WALL_H;
       const layers = [
-        { key: roomWallMat(w.roomA), t: INT_T / 2, off: -INT_T / 4 },
-        { key: roomWallMat(w.roomB), t: INT_T / 2, off: INT_T / 4 },
+        { key: roomWallMat(w.roomA, kit), t: INT_T / 2, off: -INT_T / 4 },
+        { key: roomWallMat(w.roomB, kit), t: INT_T / 2, off: INT_T / 4 },
       ];
       wallLayers(T, w, y0, y1, layers, w.openings, fy);
       for (const o of w.openings) interiorDoor(T, w, o, fy, r);
     }
   }
 
-  if (!city) buildFloorsAndCeilings(plan, floorsB, ceilB);
+  if (!city) buildFloorsAndCeilings(plan, floorsB, ceilB, kit);
   else buildCityExtras(b, plan, kit);
+  // 2-qavat balkoni (ba'zi zamonaviy uylarda) — shaharda ham, ichkaridan ham ko'rinadi
+  if (kit.balcony && plan.floors === 2 && !plan.apartment) buildBalcony(city ? b : floorsB[1], plan, kit);
 
   const group = new THREE.Group();
   const parts = {};
@@ -250,7 +322,24 @@ export function buildShell(plan, property, opts = {}) {
   return { group, garageDoors, parts, kit };
 }
 
-function buildFloorsAndCeilings(plan, floorsB, ceilB) {
+function buildBalcony(b, plan, kit) {
+  // orqa tomonda, asosiy yotoqxona derazasi oldida osma balkon
+  const master = plan.rooms.find((r) => r.type === 'master') || plan.rooms.find((r) => r.floor === 1);
+  if (!master) return;
+  const w = Math.min(4.2, master.x2 - master.x1 - 0.6);
+  const cx = (master.x1 + master.x2) / 2;
+  const y = floorY(1);
+  const depth = 1.5;
+  const z = plan.zB - EXT_T / 2 - depth / 2;
+  b.box(kit.wall, w, 0.22, depth, cx, y - 0.11, z);
+  b.box('deckWood', w - 0.06, 0.02, depth - 0.06, cx, y + 0.01, z);
+  b.box('glassRail', w, 1.0, 0.02, cx, y + 0.5, z - depth / 2 + 0.02);
+  b.box('glassRail', 0.02, 1.0, depth, cx - w / 2 + 0.02, y + 0.5, z);
+  b.box('glassRail', 0.02, 1.0, depth, cx + w / 2 - 0.02, y + 0.5, z);
+  b.box(kit.frame, w + 0.04, 0.04, 0.05, cx, y + 1.0, z - depth / 2 + 0.02);
+}
+
+function buildFloorsAndCeilings(plan, floorsB, ceilB, kit) {
   const st = plan.stairs;
   for (const room of plan.rooms) {
     const f = room.floor;
@@ -265,7 +354,7 @@ function buildFloorsAndCeilings(plan, floorsB, ceilB) {
     // Pol qoplamasi va uning ostidagi plita
     const addFloor = (x1, x2, z1, z2) => {
       if (x2 - x1 < 0.01 || z2 - z1 < 0.01) return;
-      B.flat(roomFloorMat(room), x2 - x1, z2 - z1, (x1 + x2) / 2, fy + 0.004, (z1 + z2) / 2);
+      B.flat(roomFloorMat(room, kit), x2 - x1, z2 - z1, (x1 + x2) / 2, fy + 0.004, (z1 + z2) / 2);
       if (f === 0) B.box(room.type === 'garage' ? 'concrete' : 'concreteDark', x2 - x1, fy, z2 - z1, (x1 + x2) / 2, fy / 2, (z1 + z2) / 2);
       else B.box(slabKey, x2 - x1, SLAB_T, z2 - z1, (x1 + x2) / 2, fy - SLAB_T / 2, (z1 + z2) / 2);
     };
@@ -426,7 +515,7 @@ function buildRoof(plan, kit) {
 
   if (kit.roof === 'flat') {
     const modern = plan.style === 'modern';
-    b.box(modern ? 'stuccoWhite' : 'darkClad', W + (modern ? 0.7 : 0.2), 0.42, D + (modern ? 0.7 : 0.2), 0, top + 0.21, 0);
+    b.box(kit.wall, W + (modern ? 0.7 : 0.2), 0.42, D + (modern ? 0.7 : 0.2), 0, top + 0.21, 0);
     b.box('roofFlat', W - 0.1, 0.05, D - 0.1, 0, top + 0.44, 0);
     // parapet ichki chetlari
     b.box('frameBlack', W + (modern ? 0.72 : 0.22), 0.04, D + (modern ? 0.72 : 0.22), 0, top + 0.44, 0, 0, {});
@@ -435,9 +524,25 @@ function buildRoof(plan, kit) {
       b.box('woodClad', W + 0.66, 0.02, D + 0.66, 0, top - 0.005, 0);
     }
     // quyosh panellari
-    if (plan.floors === 2) {
+    if (plan.floors === 2 && (plan.seed || 0) % 2 === 0) {
       for (let i = 0; i < 4; i++) b.box('blackGlass', 1.0, 0.04, 1.7, -W / 4 + i * 1.1, top + 0.62, -D / 6, 0, { rx: -0.25 });
     }
+  } else if (kit.roof === 'shed') {
+    // bir tomonlama qiya tom: old tomoni baland, orqasi past (zamonaviy uslub)
+    const h = D * Math.tan((11 * Math.PI) / 180);
+    const ang = Math.atan2(h, D);
+    const len = Math.hypot(D + ov * 2, h);
+    b.box(kit.roofMat, W + ov * 2, 0.22, len, 0, top + h / 2 + 0.11, 0, 0, { rx: -ang });
+    b.box(kit.frame, W + ov * 2 + 0.04, 0.3, 0.06, 0, top + h + ov * Math.tan(ang) + 0.05, D / 2 + ov);
+    // yon uchburchak devorlar
+    const tri = [
+      [[-W / 2, top, -D / 2], [-W / 2, top, D / 2], [-W / 2, top + h, D / 2]],
+      [[W / 2, top, -D / 2], [W / 2, top, D / 2], [W / 2, top + h, D / 2]],
+    ];
+    b.add(polyGeo(tri, [0, top + h * 0.3, 0]), kit.wall);
+    // old tomonda yuqori lenta derazalar (clerestory)
+    b.box('glassCityLit', W * 0.7, h * 0.6, 0.05, 0, top + h * 0.45, D / 2 + 0.02);
+    b.box(kit.wall, W, h, 0.3, 0, top + h / 2, D / 2 - 0.15);
   } else if (kit.roof === 'gable') {
     const h = (D / 2 + ov) * Math.tan((34 * Math.PI) / 180);
     const yr = top + h;
@@ -457,8 +562,10 @@ function buildRoof(plan, kit) {
     b.add(polyGeo(gable, [0, top + 0.5, 0]), kit.wall);
     b.box('trimWhite', x2 - x1 + 0.04, 0.12, 0.2, 0, yr + 0.02, 0);
     // mo'ri
-    b.box('brick', 0.9, h + 1.2, 0.9, W / 2 - 1.6, top + (h + 1.2) / 2, -D / 5);
-    b.box('concreteDark', 1.05, 0.12, 1.05, W / 2 - 1.6, top + h + 1.26, -D / 5);
+    if (kit.chimney) {
+      b.box('brick', 0.9, h + 1.2, 0.9, W / 2 - 1.6, top + (h + 1.2) / 2, -D / 5);
+      b.box('concreteDark', 1.05, 0.12, 1.05, W / 2 - 1.6, top + h + 1.26, -D / 5);
+    }
   } else if (kit.roof === 'hip') {
     const h = (Math.min(W, D) / 2 + ov) * Math.tan((27 * Math.PI) / 180);
     const yr = top + h;
@@ -476,6 +583,10 @@ function buildRoof(plan, kit) {
     ];
     b.add(polyGeo(tris, [0, top + h * 0.3, 0]), kit.roofMat);
     b.box('trimWhite', x2 - x1 + 0.02, 0.1, z2 - z1 + 0.02, 0, top - 0.19, 0);
+    if (kit.chimney) {
+      b.box(kit.wall, 0.8, h + 0.9, 0.8, -W / 2 + 2.2, top + (h + 0.9) / 2, D / 6);
+      b.box('roofTiles', 1.0, 0.1, 1.0, -W / 2 + 2.2, top + h + 0.95, D / 6);
+    }
   }
 
   // Garaj tomi
@@ -485,8 +596,8 @@ function buildRoof(plan, kit) {
       gd = g.z2 - g.z1;
     const cx = (g.x1 + g.x2) / 2,
       cz = (g.z1 + g.z2) / 2;
-    if (kit.roof === 'flat') {
-      b.box(plan.style === 'modern' ? 'stuccoWhite' : 'darkClad', gw + 0.5, 0.3, gd + 0.5, cx + 0.2, 3.2, cz + 0.1);
+    if (kit.roof === 'flat' || kit.roof === 'shed') {
+      b.box(kit.wall, gw + 0.5, 0.3, gd + 0.5, cx + 0.2, 3.2, cz + 0.1);
       b.box('roofFlat', gw - 0.2, 0.04, gd - 0.2, cx + 0.2, 3.36, cz + 0.1);
     } else {
       const ov2 = 0.35;

@@ -106,7 +106,7 @@ function curtainsFor(B, room, fy, r) {
 
 // ───────────────────── Xona sxemalari ─────────────────────
 const LAYOUT = {
-  living(B, C, room, fy, r) {
+  living(B, C, room, fy, r, ctx) {
     const pick = pickSide(room, { minLen: 2.0, score: (s) => (room.ext[s] ? 0 : 0.3) });
     curtainsFor(B, room, fy, r);
     if (!pick) return centerView(room, fy);
@@ -119,7 +119,7 @@ const LAYOUT = {
     place(B, room, side, sp.c, fy, () => {
       F.tvWall(B, Math.min(sp.len - 0.2, 2.6));
       B.push(0, 0, dist, Math.PI);
-      F.sofa(B, sofaW, 'fabricSand', dist > 3.0);
+      F.sofa(B, sofaW, ctx?.sofa || 'fabricSand', dist > 3.0);
       B.pop();
       B.push(0, 0, ctz, 0);
       F.rug(B, sofaW + 0.8, Math.min(2.8, dist - 0.3));
@@ -165,7 +165,7 @@ const LAYOUT = {
       const dirX = side === 'N' ? 1 : side === 'S' ? -1 : side === 'W' ? -1 : 1;
       sinkX = (win.c - sp.c) * dirX;
     }
-    const cabinet = ctx.style === 'dark' ? 'cabinetDark' : ctx.style === 'classic' || ctx.style === 'mediterranean' ? 'cabinetSage' : 'cabinetWhite';
+    const cabinet = ctx.cabinet || (ctx.style === 'dark' ? 'cabinetDark' : 'cabinetWhite');
     place(B, room, side, sp.c, fy, () => F.kitchenRun(B, runLen, { window: !!win, cabinet, sinkX }));
     const ceil = fy + WALL_H;
     let used = 0.62;
@@ -398,7 +398,7 @@ export function buildInterior(plan, property) {
   const r = rng((property.plot || property.towerFloor || 3) * 17 + 1);
   const fb = [new Builder(), new Builder()];
   const cb = [new Builder(), new Builder()];
-  const ctx = { style: plan.style };
+  const ctx = { style: plan.style, sofa: shell.kit.interior?.sofa, cabinet: shell.kit.interior?.cabinet };
   const lightSpots = [];
 
   for (const room of plan.rooms) {

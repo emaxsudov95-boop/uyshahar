@@ -4,7 +4,7 @@ import { progress } from './three/assets.js';
 import { store } from './store.js';
 import { Auth, Designs, Favorites, Properties, Stats, TOKEN_KEY, errMsg } from './api.js';
 import { detailPanel, header, intro, listPanel, thumbs, tourPanel } from './ui/panels.js';
-import { builderPanel, editorPanel, towerPanel } from './ui/game.js';
+import { builderPanel, editorPanel, streetPanel, towerPanel } from './ui/game.js';
 import { openAuth, openCabinet, openHow, openInquiry } from './ui/forms.js';
 import { loader, toast } from './ui/components.js';
 import { h } from './utils.js';
@@ -81,6 +81,7 @@ const actions = {
   async exitTour() {
     const id = store.get().tour?.id;
     await world.exitTour();
+    if (world.street.active) return; // ko'chadan kirilgan — ko'chaga qaytdik
     if (id) {
       const p = store.get().properties.find((x) => x._id === id);
       if (p) detail.show(p);
@@ -226,6 +227,23 @@ const actions = {
     if (goHome) world.home();
   },
 
+  // ── Ko'chada yurish va mashina ──
+  enterStreet() {
+    if (store.get().tour) return;
+    if (!inCity) actions.enterCity(false);
+    if (builderUI.open) actions.closeBuilder(false);
+    detail.hide();
+    towerUI.hide();
+    list.collapse(true);
+    world.setViewShift(0);
+    world.enterStreet();
+  },
+  exitStreet() {
+    world.street.exit();
+    actions.layout();
+  },
+  streetCar: () => world.street.summonCar(),
+
   // ── O'yin rejimi va mebel muharriri ──
   gameMode: () => world.setGameMode(true),
   editorToggle(on) {
@@ -262,9 +280,10 @@ const tour = tourPanel(actions);
 const towerUI = towerPanel(actions);
 const builderUI = builderPanel(actions);
 const editorUI = editorPanel(actions);
+const streetUI = streetPanel(actions);
 const crosshair = h(`<div class="pointer-events-none" style="display:none"><div class="crosshair"></div>
-  <div class="fixed left-1/2 -translate-x-1/2 top-6 glass rounded-full px-4 py-2 text-xs text-sand-100/80">🎮 O'yin rejimi · W A S D — yurish · Shift — yugurish · <b>Esc</b> — chiqish</div></div>`);
-app.append(topbar.el, list.el, list.openBtn, detail.el, towerUI.el, builderUI.el, tour.el, editorUI.el, crosshair);
+  <div class="fixed left-1/2 -translate-x-1/2 top-6 glass rounded-full px-4 py-2 text-xs text-sand-100/80">🎮 O'yin rejimi · W A S D — yurish · Shift — yugurish · Space — sakrash · <b>Esc</b> — chiqish</div></div>`);
+app.append(topbar.el, list.el, list.openBtn, detail.el, towerUI.el, builderUI.el, tour.el, editorUI.el, streetUI.el, crosshair);
 list.el.style.display = 'none';
 
 const offlineChip = h(`<div class="pe absolute left-1/2 -translate-x-1/2 top-[84px] z-20 glass rounded-full px-4 py-2 text-xs text-warn hidden items-center gap-2">
@@ -314,6 +333,11 @@ world = new World(document.getElementById('scene'), pins, {
     if (world.editor.dirty && world.editor.items.length) toast("Dizayn saqlanmadi — keyingi safar «Saqlash» tugmasini bosing", 'warn');
   },
   onEditor: (s) => editorUI.render(s),
+  onStreet: (s) => {
+    streetUI.render(s);
+    for (const el of [topbar.el, list.el, list.openBtn, offlineChip]) el.style.visibility = s ? 'hidden' : '';
+  },
+  onToast: (msg) => toast(msg, 'warn'),
   onLockChange: (locked) => (crosshair.style.display = locked ? '' : 'none'),
   onExitRequest: () => actions.exitTour(),
   onProgress: (p) => updateModelChip(p),

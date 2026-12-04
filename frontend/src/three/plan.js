@@ -37,13 +37,28 @@ export function floorY(i) {
   return BASE_Y + i * FLOOR_H;
 }
 
+// oddiy deterministik tasodif (bir uy har doim bir xil chiqishi uchun)
+function seeded(seed) {
+  let s = (seed * 2654435761) >>> 0 || 7;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
 export function makePlan(p) {
   const apartment = p.kind === 'apartment';
   const floors = apartment ? 1 : clamp(p.floors || 1, 1, 2);
   const beds = clamp(p.bedrooms || 2, 1, 6);
   const style = apartment ? 'tower' : p.style || 'modern';
+  // urug': uchastka/qavat raqami va uslubdan — har bir uy o'ziga xos rejaga ega bo'ladi
+  const seed = (p.plot || 0) * 101 + (p.towerFloor || 0) * 37 + ['modern', 'classic', 'dark', 'mediterranean', 'tower'].indexOf(style) * 7 + 1;
+  const rs = seeded(seed);
+  const aspect = 1.3 + rs() * 0.45;
   const per = ((p.area || 150) * (apartment ? 0.9 : 0.8)) / floors;
-  let W = Math.sqrt(per * 1.5);
+  let W = Math.sqrt(per * aspect);
   let D = per / W;
   W = r1(clamp(W, 11, apartment ? 21 : 17.5));
   D = r1(clamp(D, 8.2, apartment ? 13.5 : 11.5));
@@ -52,7 +67,9 @@ export function makePlan(p) {
     xR = W / 2,
     zB = -D / 2,
     zF = D / 2;
-  const zM = r1(zB + D * 0.57);
+  const zM = r1(zB + D * (0.52 + rs() * 0.1));
+  const livW = 1.1 + rs() * 0.45;
+  const hallW = 0.8 + rs() * 0.22;
   const rooms = [];
   let bedNo = 1;
   const R = (type, w, extra = {}) => {
@@ -73,20 +90,20 @@ export function makePlan(p) {
   };
 
   if (floors === 2) {
-    strip([R('living', 1.3), R('kitchen', 1)], xL, xR, zB, zM, 0);
-    strip([beds >= 4 ? R('bedroom', 1.1) : R('study', 1.1), R('bath', 0.75, { guest: true }), R('hall', 0.9)], xL, xR, zM, zF, 0);
-    const upBack = [R('master', 1.3), R('bedroom', 1)];
+    strip([R('living', livW), R('kitchen', 1)], xL, xR, zB, zM, 0);
+    strip([beds >= 4 ? R('bedroom', 1.1) : R('study', 1.1), R('bath', 0.75, { guest: true }), R('hall', hallW)], xL, xR, zM, zF, 0);
+    const upBack = [R('master', 1.15 + rs() * 0.3), R('bedroom', 1)];
     if (beds >= 5) upBack.push(R('bedroom', 1));
     strip(upBack, xL, xR, zB, zM, 1);
-    strip([beds >= 3 ? R('bedroom', 1) : R('study', 1), R('bath', 0.8), R('landing', 0.9)], xL, xR, zM, zF, 1);
+    strip([beds >= 3 ? R('bedroom', 1) : R('study', 1), R('bath', 0.8), R('landing', hallW)], xL, xR, zM, zF, 1);
   } else {
-    const back = [R('living', 1.3), R('kitchen', 1)];
+    const back = [R('living', livW), R('kitchen', 1)];
     const front = [R('master', 1.2)];
     if (beds >= 2) front.push(R('bedroom', 1));
     if (beds >= 3) back.unshift(R('bedroom', 0.95));
     if (beds >= 4) front.push(R('bedroom', 0.95));
     front.push(R('bath', 0.75));
-    front.push(R('hall', apartment ? 0.8 : 0.85));
+    front.push(R('hall', apartment ? 0.8 : hallW));
     strip(back, xL, xR, zB, zM, 0);
     strip(front, xL, xR, zM, zF, 0);
   }
@@ -143,7 +160,7 @@ export function makePlan(p) {
     ? { x: frontDoorWall.openings.find((o) => o.kind === 'front').c, z: zF }
     : { x: hall ? (hall.x1 + hall.x2) / 2 : 0, z: zF };
 
-  return { W, D, xL, xR, zB, zF, zM, floors, style, apartment, rooms, walls, garage, stairs, frontDoor, pool: !!p.pool };
+  return { W, D, xL, xR, zB, zF, zM, floors, style, apartment, rooms, walls, garage, stairs, frontDoor, pool: !!p.pool, seed };
 }
 
 function computeWalls(fr, floor, style, stairs) {

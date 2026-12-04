@@ -14,6 +14,7 @@ import { People } from './people.js';
 import { progress } from './assets.js';
 import { Walker } from './walker.js';
 import { FurnitureEditor } from './editor.js';
+import { StreetMode } from './street.js';
 
 const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 const STATUS_COLOR = { available: '#7fc8a0', reserved: '#e6c27a', sold: '#e08a7a' };
@@ -47,6 +48,7 @@ export class World {
     this._setupInput();
     this._setupTourLights();
     this.editor = new FurnitureEditor(this);
+    this.street = new StreetMode(this);
     this.engine.add({ update: (dt, t) => this._update(dt, t) });
 
     progress.listeners.add((p) => this.hooks.onProgress?.(p));
@@ -535,8 +537,8 @@ export class World {
   _placeWalker() {
     const t = this.tour;
     const w = t.walk;
-    const bob = Math.sin(t.bob) * 0.025;
-    this.camera.position.copy(t.root.localToWorld(new THREE.Vector3(w.x, w.y + 1.6 + bob, w.z)));
+    const bob = t.jumpY ? 0 : Math.sin(t.bob) * 0.025;
+    this.camera.position.copy(t.root.localToWorld(new THREE.Vector3(w.x, w.y + 1.6 + bob + (t.jumpY || 0), w.z)));
     const room = t.walker.roomAt(w.x, w.z, w.y);
     if (room && room.id !== t.room) {
       t.room = room.id;
@@ -642,6 +644,12 @@ export class World {
     this.controls.target.copy(c);
     this.controls.update();
     this.focus(t.id);
+    // ko'chadan kirilgan bo'lsa — yana ko'chaga, eshik oldiga qaytamiz
+    if (this.streetReturn) {
+      this.tweens = [];
+      this.street.enter(this.streetReturn);
+      this.streetReturn = null;
+    }
     await this._fade(false);
   }
 
@@ -665,12 +673,27 @@ export class World {
         this.controls.enabled = false;
         return;
       }
-      if (this.tour?.mode === 'room') el.setPointerCapture(e.pointerId);
+      if (this.tour?.mode === 'room' || this.street.active) el.setPointerCapture(e.pointerId);
     });
     el.addEventListener('pointermove', (e) => {
       // O'yin rejimi (sichqoncha qulflangan): sudramasdan qarash
+      if (this.locked && this.street.active) {
+        this.street.look(-e.movementX * 0.0022, -e.movementY * 0.0022);
+        return;
+      }
       if (this.locked && this.tour?.mode === 'room') {
         this._look(-e.movementX * 0.0022, -e.movementY * 0.0022);
+        return;
+      }
+      if (this.street.active) {
+        if (down) {
+          const dx = e.clientX - down.lx,
+            dy = e.clientY - down.ly;
+          down.moved += Math.abs(dx) + Math.abs(dy);
+          down.lx = e.clientX;
+          down.ly = e.clientY;
+          this.street.look(-dx * 0.0032, -dy * 0.0032);
+        }
         return;
       }
       this.pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -702,7 +725,7 @@ export class World {
       down = null;
     });
     el.addEventListener('dblclick', () => {
-      if (this.tour?.mode === 'room' && !this.editor?.active) this.setGameMode(true);
+      if ((this.tour?.mode === 'room' && !this.editor?.active) || (this.street.active && !this.street.driving)) this.setGameMode(true);
     });
     el.addEventListener(
       'wheel',
@@ -724,9 +747,20 @@ export class World {
       if (e.shiftKey) this.keys.add('shift');
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(code)) e.preventDefault();
       if (this.editor?.keyDown(e)) return;
+      // Space — sakrash (barcha rejimlarda)
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) this.jump();
+        return;
+      }
+      if (this.street.active) {
+        if (e.code === 'KeyE' && !e.repeat) this.street.interact();
+        if (e.code === 'KeyC' && !e.repeat) this.street.summonCar();
+      }
       if (e.key === 'Escape') {
         // Esc bilan o'yin rejimidan chiqish brauzerning o'zida bo'ladi — ikkinchi amalni bajarmaymiz
         if (performance.now() - (this._lockChanged || 0) < 250) return;
+        if (this.street.active) return this.street.exit();
         if (this.tour) this.tour.mode === 'room' ? this.dollhouse() : this.hooks.onExitRequest?.();
       }
     });
@@ -748,8 +782,28 @@ export class World {
 
   /** O'yin rejimi: sichqoncha qulflanadi, sudramasdan aylantiriladi, WASD bilan yuriladi */
   setGameMode(on) {
-    if (on && this.tour?.mode === 'room') this.canvas.requestPointerLock?.();
+    if (on && (this.tour?.mode === 'room' || this.street.active)) this.canvas.requestPointerLock?.();
     else if (!on && document.pointerLockElement) document.exitPointerLock();
+  }
+
+  /** Sakrash: uy ichida va ko'chada — odam sakraydi, mashinada — mashina, shahar/3D rejada — kamera */
+  jump() {
+    if (this.street.active) return this.street.jump();
+    const t = this.tour;
+    if (t?.mode === 'room') {
+      if (!t.jumpY) t.vy = 4.3;
+      return;
+    }
+    if (this.hopT === undefined || this.hopT >= 1) {
+      this.hopT = 0;
+      this.hopPrev = 0;
+    }
+  }
+
+  /** Ko'chaga chiqish (shaharda piyoda yurish) */
+  enterStreet(at) {
+    if (this.tour) return;
+    this.street.enter(at);
   }
 
   _raycast(objects) {
@@ -758,6 +812,7 @@ export class World {
   }
 
   _hover() {
+    if (this.street.active) return;
     if (this.tour) {
       if (this.tour.mode === 'dollhouse') {
         const hit = this._raycast(this._visibleProxies());
@@ -784,6 +839,7 @@ export class World {
   }
 
   _click(e) {
+    if (this.street.active) return;
     this.pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     const t = this.tour;
     if (t) {
@@ -846,7 +902,28 @@ export class World {
     }
 
     const t = this.tour;
-    if (!t || t.mode === 'dollhouse') this.controls.update();
+    if (this.street.active) {
+      this.street.update(dt);
+    } else if (!t || t.mode === 'dollhouse') this.controls.update();
+
+    // shahar/3D rejada "sakrash" — kamera yengil sakraydi
+    if (this.hopT !== undefined && this.hopT < 1 && !this.street.active && t?.mode !== 'room') {
+      this.hopT = Math.min(1, this.hopT + dt / 0.75);
+      const off = Math.sin(Math.PI * this.hopT) * (t ? 1.6 : 4);
+      const d = off - this.hopPrev;
+      this.hopPrev = off;
+      this.camera.position.y += d;
+      this.controls.target.y += d;
+    }
+
+    // uy ichida sakrash
+    if (t?.mode === 'room' && (t.vy || t.jumpY)) {
+      t.vy -= 14 * dt;
+      t.jumpY = Math.min(0.95, Math.max(0, (t.jumpY || 0) + t.vy * dt));
+      if (t.jumpY === 0 && t.vy < 0) t.vy = 0;
+      if (t.jumpY >= 0.95 && t.vy > 0) t.vy = 0; // shiftga urilmasin
+      this._placeWalker();
+    }
 
     // Klaviatura: W A S D / strelkalar (Shift — tezroq)
     const kf = (this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0) - (this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0);
@@ -861,7 +938,7 @@ export class World {
       t.walker.move(t.walk, mv.x, mv.z);
       t.bob += dt * 9 * run;
       this._placeWalker();
-    } else if ((!t || t.mode === 'dollhouse') && (kf || ks)) {
+    } else if ((!t || t.mode === 'dollhouse') && (kf || ks) && !this.street.active) {
       // shahar va 3D reja: kamerani yer bo'ylab surish
       const fw = this.controls.target.clone().sub(this.camera.position).setY(0).normalize();
       const rt = new THREE.Vector3(-fw.z, 0, fw.x);
@@ -875,7 +952,7 @@ export class World {
     }
 
     // soyalar kamerasi kuzatsin
-    if (!t) {
+    if (!t && !this.street.active) {
       const d = this.camera.position.distanceTo(this.controls.target);
       this.engine.focusShadows(this.controls.target, THREE.MathUtils.clamp(d * 0.9, 40, 170));
     }

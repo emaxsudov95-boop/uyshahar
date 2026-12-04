@@ -198,6 +198,50 @@ export function builderPanel(actions) {
   return api;
 }
 
+// ─────────────────────────── Ko'chada yurish / mashina ───────────────────────────
+export function streetPanel(actions) {
+  const el = h(`<div class="absolute inset-0 z-20 pointer-events-none" style="display:none">
+    <div class="absolute left-1/2 -translate-x-1/2 top-24 glass rounded-full px-5 py-2.5 text-sm font-semibold text-sand-50 transition-opacity" data-prompt style="opacity:0"></div>
+    <div class="pe absolute left-1/2 -translate-x-1/2 bottom-5 glass rounded-[22px] p-3 flex flex-wrap items-center gap-3 w-[min(980px,calc(100vw-2.5rem))]">
+      <div class="pl-2 min-w-[170px]">
+        <div data-mode class="font-serif text-[28px] leading-none"></div>
+        <div data-sub class="text-[11px] uppercase tracking-[0.2em] text-mute mt-1.5"></div>
+      </div>
+      <div data-speed class="font-serif text-[34px] leading-none tabular-nums min-w-[110px]" style="display:none"></div>
+      <div data-keys class="flex-1 min-w-[260px] text-[11px] text-sand-100/75 leading-relaxed"></div>
+      <div class="flex gap-1.5 flex-wrap">
+        <button data-game class="btn btn-ghost !py-2.5">🎮 O'yin rejimi</button>
+        <button data-car class="btn btn-ghost !py-2.5">🚗 Mashina chaqirish</button>
+        <button data-exit class="btn btn-primary !py-2.5">${ICONS.close} Chiqish</button>
+      </div>
+    </div>
+  </div>`);
+  el.querySelector('[data-game]').onclick = () => actions.gameMode();
+  el.querySelector('[data-car]').onclick = () => actions.streetCar();
+  el.querySelector('[data-exit]').onclick = () => actions.exitStreet();
+  const key = (k) => `<b class="text-sand-50 px-1.5 py-0.5 rounded bg-white/10 mx-0.5">${k}</b>`;
+  return {
+    el,
+    render(s) {
+      el.style.display = s ? '' : 'none';
+      if (!s) return;
+      el.querySelector('[data-mode]').textContent = s.driving ? '🚗 Mashinada' : '🚶 Ko\'chada';
+      el.querySelector('[data-sub]').textContent = s.driving ? 'Sensey City yo\'llari' : 'Piyoda sayr';
+      const sp = el.querySelector('[data-speed]');
+      sp.style.display = s.driving ? '' : 'none';
+      sp.innerHTML = `${s.speed}<span class="text-xs font-sans text-mute ml-1">km/soat</span>`;
+      el.querySelector('[data-keys]').innerHTML = s.driving
+        ? `${key('W')} gaz · ${key('S')} tormoz/orqaga · ${key('A')}${key('D')} rul · ${key('Shift')} tezlik · ${key('Space')} sakrash · ${key('E')} tushish`
+        : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina chaqirish`;
+      el.querySelector('[data-car]').style.display = s.driving ? 'none' : '';
+      el.querySelector('[data-game]').style.display = s.driving ? 'none' : '';
+      const pr = el.querySelector('[data-prompt]');
+      pr.textContent = s.prompt || '';
+      pr.style.opacity = s.prompt && !s.driving ? '1' : '0';
+    },
+  };
+}
+
 // ─────────────────────────── Mebel muharriri ───────────────────────────
 export function editorPanel(actions) {
   const cats = [...new Set(CATALOG.map((c) => c.cat))];
