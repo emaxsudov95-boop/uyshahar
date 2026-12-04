@@ -81,7 +81,7 @@ export function walletPanel(actions) {
               ? `<div class="space-y-1">${mine
                   .map(
                     (p) => `<button data-prop="${p._id}" class="w-full text-left rounded-xl px-3 py-2 flex items-center gap-3 hover:bg-white/[.05]">
-                <span class="text-lg">${p.kind === 'building' ? '🏢' : p.kind === 'apartment' ? '🏬' : '🏡'}</span>
+                <span class="text-lg">${p.kind === 'building' || p.slot ? '🏢' : p.kind === 'apartment' ? '🏬' : '🏡'}</span>
                 <span class="flex-1 min-w-0"><span class="block text-sm font-semibold truncate">${esc(p.title)}</span><span class="block text-[11px] text-mute">${placeLabel(p)}${(p.holders || []).length > 1 ? ` · ${p.holders.length} egasi` : ''}</span></span>
                 <span class="text-xs tabular-nums text-sand-100">${money(p.paidPrice || p.buildCost || p.price)}</span></button>`
                   )

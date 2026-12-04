@@ -2,6 +2,7 @@ import 'dotenv/config';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import mongoose from 'mongoose';
 import { connectDB } from './config/db.js';
 import { ensureSeed } from './seed/seed.js';
@@ -23,6 +24,7 @@ const origins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .filter(Boolean);
 
 app.use(cors({ origin: origins, credentials: true }));
+app.use(compression()); // 300+ mulk ro'yxati ~230 KB → gzip bilan ~30 KB (sekin internetda tez ochilsin)
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (req, res) =>

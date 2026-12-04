@@ -10,12 +10,12 @@ const TINTS = [0xffffff, 0xe8ddd0, 0xd0dbe6, 0xe6d0d0, 0xd8e0cc, 0xcfcfcf, 0xf0e
 function routes() {
   const list = sidewalkLoops().map((pts) => ({ pts, y: 0.15, width: 1.6 }));
   const p = PARK;
-  // bog' ichidagi yo'laklar
-  list.push({ pts: [[p.x - 9.6, p.z - 9.6], [p.x + 9.6, p.z - 9.6], [p.x + 9.6, p.z + 9.6], [p.x - 9.6, p.z + 9.6]], y: 0.08, width: 0.6, circle: 9.4 });
-  // to'g'ri yo'laklar fontan maydonchasi chetida tugaydi (suv ichidan o'tmasin)
+  // bog' o'rtasida Markaz Tower: odamlar uning maydoni atrofida aylanib yuradi
+  const q = 20.2;
+  list.push({ pts: [[p.x - q, p.z - q], [p.x + q, p.z - q], [p.x + q, p.z + q], [p.x - q, p.z + q]], y: 0.08, width: 0.8 });
   for (const s of [-1, 1]) {
-    list.push({ pts: [[p.x + s * 26, p.z + 0.8], [p.x + s * 10.6, p.z + 0.8]], y: 0.07, width: 0.8, line: true });
-    list.push({ pts: [[p.x - 0.8, p.z + s * 26], [p.x - 0.8, p.z + s * 10.6]], y: 0.07, width: 0.8, line: true });
+    list.push({ pts: [[p.x + s * 26, p.z + 0.8], [p.x + s * q, p.z + 0.8]], y: 0.07, width: 0.8, line: true });
+    list.push({ pts: [[p.x - 0.8, p.z + s * 26], [p.x - 0.8, p.z + s * q]], y: 0.07, width: 0.8, line: true });
   }
   // sohil bo'yi
   const z1 = EDGE + 6,

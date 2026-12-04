@@ -45,7 +45,10 @@ router.get('/', async (req, res) => {
     popular: { views: -1 },
     newest: { createdAt: -1 },
   };
-  const items = await Property.find(q).sort(sorts[sort] || { plot: 1, towerFloor: -1 });
+  const items = await Property.find(q)
+    .sort(sorts[sort] || { plot: 1, slot: 1, towerFloor: -1 })
+    .select('-__v -updatedAt')
+    .lean();
   res.json(items);
 });
 

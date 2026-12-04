@@ -1,6 +1,6 @@
 // Asosiy panellar: sarlavha, uylar ro'yxati, uy tafsilotlari, interyer turi paneli, kirish ekrani
 import { store, filtered } from '../store.js';
-import { ICONS, STATUS, STYLE_NAMES, esc, fmtPrice, h, isMine, money, placeLabel } from '../utils.js';
+import { ICONS, STATUS, STYLE_NAMES, esc, fmtPrice, h, isMine, money, placeLabel, towerName } from '../utils.js';
 import { citySalePrice, holdLeft } from '../../../backend/game/rules.js';
 
 const GRADIENTS = {
@@ -33,52 +33,96 @@ export function header(actions) {
         <div class="text-[9px] tracking-[0.34em] text-mute uppercase mt-1">3D ko'chmas mulk</div>
       </div>
     </button>
-    <nav class="pe glass rounded-full p-1 hidden xl:flex gap-1 text-[13px] font-semibold">
-      <button data-nav="city" class="chip !border-0 !py-2 !px-4 active">Shaharcha</button>
-      <button data-nav="list" class="chip !border-0 !py-2 !px-4 !bg-transparent">Uylar ro'yxati</button>
-      <button data-nav="how" class="chip !border-0 !py-2 !px-4 !bg-transparent">Qanday ishlaydi?</button>
-    </nav>
-    <div class="pe flex items-center gap-2">
-      <div class="glass rounded-full p-1 flex" data-times>
-        <button data-time="day" title="Kunduz" class="w-8 h-8 rounded-full flex items-center justify-center text-sand-100 hover:bg-white/10">${ICONS.sun}</button>
-        <button data-time="golden" title="Oqshom" class="w-8 h-8 rounded-full flex items-center justify-center text-sand-100 hover:bg-white/10">${ICONS.sunset}</button>
-        <button data-time="night" title="Tun" class="w-8 h-8 rounded-full flex items-center justify-center text-sand-100 hover:bg-white/10">${ICONS.moon}</button>
+    <div class="pe topbar flex items-center gap-1 p-1.5 rounded-full">
+      <div class="relative" data-menu-wrap>
+        <button data-menu class="topbar-btn" aria-haspopup="true" aria-expanded="false" title="Menyu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-4 h-4"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>
+          <span class="hidden sm:inline">Menyu</span>
+          <span data-menu-dot class="hidden w-2 h-2 rounded-full bg-ok shadow-[0_0_0_3px_rgba(127,200,160,.25)]"></span>
+          <svg data-chev viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 opacity-60 transition-transform duration-300"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div data-dropdown class="menu-drop" role="menu">
+          <div class="menu-sec">Sahifalar</div>
+          <button class="menu-item" data-nav="city"><span class="menu-ic">🏙️</span><span><b>Shaharcha</b><small>3D shahar xaritasi</small></span></button>
+          <button class="menu-item" data-nav="list"><span class="menu-ic">📋</span><span><b>Uylar ro'yxati</b><small>Filtr, qidiruv, narxlar</small></span></button>
+          <button class="menu-item" data-go="towers"><span class="menu-ic">🏢</span><span><b>Osmono'par binolar</b><small>Har bir qavat — alohida kvartira</small></span></button>
+          <div class="menu-sep"></div>
+          <div class="menu-sec">O'yin</div>
+          <button class="menu-item" data-go="street"><span class="menu-ic">🚶</span><span><b>Ko'chaga chiqish</b><small>Piyoda yurish, mashina haydash</small></span></button>
+          <button class="menu-item" data-go="friends"><span class="menu-ic">👥</span><span><b>Do'stlar</b><small>Xona, umumiy hamyon, chat</small></span><span data-online class="menu-badge hidden"></span></button>
+          <button class="menu-item" data-go="work"><span class="menu-ic">💼</span><span><b>Ishlash va poyga</b><small>Taksi, kuryer, reyting</small></span></button>
+          <div class="menu-sep"></div>
+          <div class="menu-sec">Ko'rinish</div>
+          <div class="px-3 pb-1">
+            <div class="text-[11px] text-mute mb-1.5">Kun vaqti</div>
+            <div class="seg" data-times>
+              <button data-time="day">${ICONS.sun}<span>Kunduz</span></button>
+              <button data-time="golden">${ICONS.sunset}<span>Oqshom</span></button>
+              <button data-time="night">${ICONS.moon}<span>Tun</span></button>
+            </div>
+            <div class="text-[11px] text-mute mt-3 mb-1.5">Grafika sifati</div>
+            <div class="seg" data-quality>
+              <button data-q="high"><span>Yuqori</span></button>
+              <button data-q="medium"><span>O'rtacha</span></button>
+              <button data-q="low"><span>Tez</span></button>
+            </div>
+          </div>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-nav="how"><span class="menu-ic">❓</span><span><b>Qanday ishlaydi?</b><small>Qisqa qo'llanma</small></span></button>
+        </div>
       </div>
-      <select data-quality class="glass rounded-full text-xs px-3 py-2.5 outline-none hidden xl:block" title="Grafika sifati">
-        <option value="high">Yuqori sifat</option><option value="medium">O'rtacha</option><option value="low">Tez (past)</option>
-      </select>
-      <button data-wallet class="btn btn-ghost !py-2.5 tabular-nums" title="Hamyon: mulklarim, ish, poyga va reyting">💰 <span data-balance>$100,000</span></button>
-      <button data-friends class="btn btn-ghost !py-2.5 hidden md:inline-flex relative" title="Do'stlar bilan xona: birga pul yig'ish va uy qurish">👥 Do'stlar<span data-online class="hidden ml-1 text-[10px] font-bold rounded-full bg-ok text-ink px-1.5"></span></button>
-      <button data-user class="btn btn-ghost !py-2.5">${ICONS.user}<span data-user-label>Kirish</span></button>
-      <button data-street class="btn btn-ghost !py-2.5 hidden md:inline-flex" title="Shaharda piyoda yuring, mashina haydang">🚶 Ko'chaga</button>
-      <button data-build class="btn btn-ghost !py-2.5 hidden md:inline-flex">${ICONS.home} Uy qurish</button>
-      <button data-add class="btn btn-primary !py-2.5 hidden" data-agent-only>${ICONS.plus} E'lon joylash</button>
+      <span class="topbar-div"></span>
+      <button data-wallet class="topbar-btn tabular-nums" title="Hamyon: mulklarim, ish, poyga va reyting"><span class="text-base leading-none">💰</span><span data-balance class="font-bold">$100,000</span></button>
+      <button data-user class="topbar-btn" title="Kabinet">${ICONS.user}<span data-user-label class="max-w-[110px] truncate">Kirish</span></button>
+      <button data-build class="topbar-btn hidden md:inline-flex">${ICONS.home}<span>Uy qurish</span></button>
+      <button data-add class="topbar-btn topbar-primary hidden" data-agent-only>${ICONS.plus}<span>E'lon</span></button>
     </div>
   </header>`);
+  const wrap = el.querySelector('[data-menu-wrap]');
+  const menuBtn = el.querySelector('[data-menu]');
+  const setMenu = (open) => {
+    wrap.classList.toggle('open', open);
+    menuBtn.setAttribute('aria-expanded', String(open));
+  };
+  menuBtn.onclick = (e) => {
+    e.stopPropagation();
+    setMenu(!wrap.classList.contains('open'));
+  };
+  document.addEventListener('pointerdown', (e) => !wrap.contains(e.target) && setMenu(false));
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && setMenu(false));
+  const pick = (fn) => () => {
+    setMenu(false);
+    fn();
+  };
   el.querySelector('[data-home]').onclick = () => actions.home();
+  // kun vaqti va sifat — menyu ochiq qoladi (tanlovni darhol ko'rish uchun)
   el.querySelectorAll('[data-time]').forEach((b) => (b.onclick = () => actions.setTime(b.dataset.time)));
-  const q = el.querySelector('[data-quality]');
-  q.value = localStorage.getItem('uys-quality') || 'high';
-  q.onchange = () => actions.setQuality(q.value);
+  const setQ = (v) => el.querySelectorAll('[data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === v));
+  setQ(localStorage.getItem('uys-quality') || 'high');
+  el.querySelectorAll('[data-q]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        setQ(b.dataset.q);
+        actions.setQuality(b.dataset.q);
+      })
+  );
   el.querySelector('[data-user]').onclick = () => (store.get().user ? actions.openCabinet() : actions.openAuth('login'));
   el.querySelector('[data-add]').onclick = () => actions.openCabinet('add');
   el.querySelector('[data-build]').onclick = () => actions.openBuilder();
-  el.querySelector('[data-street]').onclick = () => actions.enterStreet();
   el.querySelector('[data-wallet]').onclick = () => actions.openWallet();
-  el.querySelector('[data-friends]').onclick = () => actions.openFriends();
-  el.querySelectorAll('[data-nav]').forEach((b) => (b.onclick = () => actions.nav(b.dataset.nav)));
+  el.querySelector('[data-go="street"]').onclick = pick(() => actions.enterStreet());
+  el.querySelector('[data-go="friends"]').onclick = pick(() => actions.openFriends());
+  el.querySelector('[data-go="work"]').onclick = pick(() => actions.openWallet());
+  el.querySelector('[data-go="towers"]').onclick = pick(() => actions.openTower(7));
+  el.querySelectorAll('[data-nav]').forEach((b) => (b.onclick = pick(() => actions.nav(b.dataset.nav))));
 
   const api = {
     el,
     setTime(name) {
-      el.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('bg-white/15', b.dataset.time === name));
+      el.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('on', b.dataset.time === name));
     },
     setNav(name) {
-      el.querySelectorAll('[data-nav]').forEach((b) => {
-        const on = b.dataset.nav === name;
-        b.classList.toggle('active', on);
-        b.classList.toggle('!bg-transparent', !on);
-      });
+      el.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('on', b.dataset.nav === name));
     },
     render() {
       const s = store.get();
@@ -92,8 +136,9 @@ export function header(actions) {
       const on = el.querySelector('[data-online]');
       const room = s.game?.room;
       const n = room ? (room.online || []).length : 0;
-      on.textContent = room ? `${n}/${room.members.length}` : '';
+      on.textContent = room ? `${n}/${room.members.length} onlayn` : '';
       on.classList.toggle('hidden', !room);
+      el.querySelector('[data-menu-dot]').classList.toggle('hidden', !(room && n > 1));
     },
     /** Hamyon raqamini "sakratish" (pul tushganda) */
     flashWallet(up = true) {
@@ -294,7 +339,7 @@ export function detailPanel(actions) {
           <div data-hero class="absolute inset-0" style="${thumbStyle(p)}"></div>
           <div class="absolute inset-0 bg-gradient-to-t from-[#0e1014] via-transparent to-black/20"></div>
           <button data-close class="absolute right-4 top-4 w-9 h-9 rounded-full glass flex items-center justify-center">${ICONS.close}</button>
-          ${p.kind === 'apartment' ? `<button data-tower class="absolute left-4 top-4 glass rounded-full px-3.5 py-2 text-xs font-semibold flex items-center gap-1">${ICONS.arrowL} Sensey Tower</button>` : ''}
+          ${p.kind === 'apartment' ? `<button data-tower class="absolute left-4 top-4 glass rounded-full px-3.5 py-2 text-xs font-semibold flex items-center gap-1">${ICONS.arrowL} ${esc(towerName(p.slot))}</button>` : ''}
           <button data-fav class="absolute right-15 top-4 w-9 h-9 rounded-full glass flex items-center justify-center ${fav ? 'text-bad' : ''}" title="Sevimlilarga">${fav ? ICONS.heartFill : ICONS.heart}</button>
           <div class="absolute left-5 bottom-4 flex items-center gap-2 text-xs font-semibold">
             <span class="glass rounded-full px-3 py-1.5">${statusBadge(p)}</span>
@@ -337,7 +382,7 @@ export function detailPanel(actions) {
       el.querySelector('[data-fav]').onclick = () => actions.toggleFav(p._id);
       el.querySelector('[data-tour]').onclick = () => actions.enterTour(p._id);
       el.querySelector('[data-inquiry]').onclick = () => actions.openInquiry(p);
-      el.querySelector('[data-tower]')?.addEventListener('click', () => actions.openTower());
+      el.querySelector('[data-tower]')?.addEventListener('click', () => actions.openTower(p.slot || 0));
       // o'yin: sotib olish / sotish
       const on = (sel, fn) => el.querySelector(sel)?.addEventListener('click', fn);
       on('[data-buy]', () => actions.buy(p, false));

@@ -62,6 +62,15 @@ export const BUSINESS = [
 ].map((b) => ({ ...b, floorH: 3.6, baseH: 7.2 }));
 export const BUSINESS_AREA = { x1: 186, x2: 350, z1: -178, z2: 92 };
 
+// ─── Shahar markazi: bog' o'rtasidagi eng baland minora ───
+export const CENTER_TOWER = { slot: 7, x: 0, z: 0, w: 24, d: 24, floors: 56, tint: 0xe6d2a8, floorH: 3.6, baseH: 7.2, spire: true };
+/** Qavatma-qavat sotiladigan barcha osmono'par binolar (Sensey Tower'dan tashqari) */
+export const SKYSCRAPERS = [...BUSINESS, CENTER_TOWER];
+/** slot bo'yicha bino (yo'q/0 — Sensey Tower) */
+export function towerOf(slot) {
+  return (slot && SKYSCRAPERS.find((s) => s.slot === slot)) || TOWER;
+}
+
 // ─── Poyga trassasi (shahar shimolida) ───
 export const RACE = { cx: 0, cz: -295, half: 100, r: 45, w: 14 };
 /** Trassa markaziy chizig'i bo'yicha nazorat nuqtalari (1 aylana, start/finish — pastki to'g'ri yo'lda) */
@@ -106,9 +115,9 @@ export function plotById(id) {
   return PLOTS.find((p) => p.id === id);
 }
 
-/** Tower kvartirasi qavatining balandligi */
-export function towerFloorY(floor) {
-  return TOWER.baseH + (floor - 1) * TOWER.floorH;
+/** Minora kvartirasi qavatining balandligi (spec — qaysi bino, standart: Sensey Tower) */
+export function towerFloorY(floor, spec = TOWER) {
+  return spec.baseH + (floor - 1) * spec.floorH;
 }
 
 // Piyodalar yo'laklari: har bir kvartal atrofida trotuar markazi bo'ylab

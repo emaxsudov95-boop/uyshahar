@@ -55,8 +55,12 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 - **O'z uyini qurish**: bo'sh uchastkada qurilish pullik (uslub, maydon, qavat, garaj, basseynga qarab); qishloqda 40% arzon.
 - **Sotish**: shaharga (10 daqiqadan keyin, o'zi qurgan uy +40%, sotib olingani +12%) yoki bozorga o'z narxingizda
   e'lon qilish — boshqa o'yinchi sotib olsa, pul egalariga ulushiga qarab tushadi. Qurgan uyni buzish ham mumkin.
-- **Katta binolar**: Sensey Business Center, Oltin Tower, Zenit Tower, Nur Plaza va boshqalar (jami 6 ta minora) — $4.9M dan $14.5M gacha turadi, ularni olish uchun
-  ishlash yoki do'stlar bilan pul yig'ish kerak. Ichiga kirsa — eng yuqori qavat (penthaus).
+- **Osmono'par binolar (qavatma-qavat)**: shahar markazidagi 56 qavatli **Markaz Tower** va biznes markazdagi 6 ta minora
+  (Sensey Business Center, Oltin Tower, Zenit Tower, Nur Plaza…). Sensey Tower kabi har bir qavat — alohida kvartira
+  (jami 219 ta, eng tepa 2 qavat — penthaus, $1.9M gacha). Belgini bosing yoki ko'chada eshik oldida **E** — qavatlar
+  ro'yxati ochiladi, qavat tanlansa binoda yoritiladi va ichiga kirish mumkin.
+- **Menyu**: yuqori paneldagi «Menyu» ochiladigan ro'yxati — sahifalar, ko'chaga chiqish, do'stlar, ish, kun vaqti va
+  grafika sifati; alohida faqat hamyon, Kirish, Uy qurish va E'lon qoladi.
 
 ### Do'stlar bilan
 

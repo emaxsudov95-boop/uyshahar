@@ -7,8 +7,8 @@ import { buildBuilding, buildLot } from './plot.js';
 import { Builder } from './builder.js';
 import { buildInterior } from './interior.js';
 import { makePlan, floorY, BASE_Y, FLOOR_H } from './plan.js';
-import { PLOTS, TOWER, BUSINESS, towerFloorY, PLOT_W, PLOT_D } from './layout.js';
-import { BUILDINGS } from '../../../backend/seed/extra.js';
+import { PLOTS, TOWER, SKYSCRAPERS, towerOf, towerFloorY, PLOT_W, PLOT_D } from './layout.js';
+import { towerName } from '../utils.js';
 import { Trees } from './trees.js';
 import { Traffic } from './traffic.js';
 import { People } from './people.js';
@@ -67,11 +67,10 @@ export class World {
     this.scene.add(this.city);
     this.tower = buildTower();
     this.scene.add(this.tower.group);
-    // biznes markazi: butunligicha sotib olinadigan osmono'par binolar
+    // biznes markazi va shahar markazidagi osmono'par binolar (har qavati — alohida kvartira)
     this.business = new Map();
-    for (const spec of BUSINESS) {
-      const title = BUILDINGS.find((b) => b.slot === spec.slot)?.title || `${spec.slot}-bino`;
-      const t = buildTower(spec, title.toUpperCase());
+    for (const spec of SKYSCRAPERS) {
+      const t = buildTower(spec, towerName(spec.slot).toUpperCase());
       this.scene.add(t.group);
       this.business.set(spec.slot, t);
     }
@@ -173,23 +172,25 @@ export class World {
       if (e.kind !== 'house' && e.proxy) this.scene.remove(e.proxy);
       this.entries.delete(id);
     }
-    // minora kvartiralari (har bir qavat — alohida kvartira)
+    // minoralar kvartiralari (har bir qavat — alohida kvartira): Sensey Tower, biznes markaz, Markaz Tower
     for (const p of list.filter((x) => x.kind === 'apartment')) {
-      const y = towerFloorY(p.towerFloor || 10);
+      const spec = towerOf(p.slot);
+      const y = towerFloorY(p.towerFloor || 10, spec);
       let e = this.entries.get(p._id);
-      if (!e) {
-        const proxy = new THREE.Mesh(new THREE.BoxGeometry(TOWER.w + 0.4, TOWER.floorH, TOWER.d + 0.4), new THREE.MeshBasicMaterial({ visible: false }));
+      if (!e || e.spec !== spec) {
+        if (e) this.scene.remove(e.proxy);
+        const proxy = new THREE.Mesh(new THREE.BoxGeometry(spec.w + 0.4, spec.floorH, spec.d + 0.4), new THREE.MeshBasicMaterial({ visible: false }));
         this.scene.add(proxy);
-        e = { kind: 'apartment', proxy, key: 'apt' + p._id };
+        e = { kind: 'apartment', proxy, key: 'apt' + p._id, spec, tower: p.slot ? this.business.get(p.slot) : this.tower };
         this.entries.set(p._id, e);
       }
       e.property = p;
-      e.proxy.position.set(TOWER.x, y + TOWER.floorH / 2, TOWER.z);
+      e.proxy.position.set(spec.x, y + spec.floorH / 2, spec.z);
       e.proxy.userData.entry = e;
     }
-    // biznes binolari (butun bino — bitta mulk)
+    // biznes binolari (butun bino — bitta mulk; eski versiyada sotib olinganlari)
     for (const p of list.filter((x) => x.kind === 'building')) {
-      const spec = BUSINESS.find((b) => b.slot === p.slot);
+      const spec = SKYSCRAPERS.find((b) => b.slot === p.slot);
       if (!spec) continue;
       let e = this.entries.get(p._id);
       if (!e) {
@@ -299,33 +300,37 @@ export class World {
       const s = e.spec;
       this.pins.push({ id, el, world: new THREE.Vector3(s.x, s.baseH + s.floors * s.floorH + 10, s.z), entry: e });
     }
-    // Sensey Tower — barcha kvartiralar uchun bitta belgi
-    const apts = this.properties.filter((p) => p.kind === 'apartment');
-    if (apts.length) {
-      const free = apts.filter((p) => p.status === 'available').length;
+    // har bir minora — barcha kvartiralari uchun bitta belgi (bosilsa qavatlar ro'yxati ochiladi)
+    const bySlot = new Map();
+    for (const p of this.properties) if (p.kind === 'apartment') bySlot.set(p.slot || 0, [...(bySlot.get(p.slot || 0) || []), p]);
+    for (const [slot, apts] of bySlot) {
+      const spec = towerOf(slot);
+      const free = apts.filter((p) => p.status === 'available' && p.dealType !== 'own').length;
       const el = document.createElement('div');
       el.className = 'pin';
-      el.innerHTML = `<div class="pin-inner"><span class="pin-dot" style="background:#e3c99a"></span>Sensey Tower <span style="opacity:.7;font-weight:600">· ${apts.length} kvartira, ${free} bo'sh</span></div>`;
+      el.innerHTML = `<div class="pin-inner"><span class="pin-dot" style="background:#e3c99a"></span>${esc(towerName(slot))} <span style="opacity:.7;font-weight:600">· ${apts.length} kvartira, ${free} bo'sh</span></div>`;
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        this.hooks.onSelectTower?.();
+        this.hooks.onSelectTower?.(slot);
       });
       this.pinLayer.appendChild(el);
-      const top = TOWER.baseH + TOWER.floors * TOWER.floorH + 8;
-      this.pins.push({ id: 'tower', el, world: new THREE.Vector3(TOWER.x, top, TOWER.z), entry: null, tower: true });
+      const top = spec.baseH + spec.floors * spec.floorH + (spec.spire ? 34 : 10);
+      this.pins.push({ id: 'tower:' + slot, el, world: new THREE.Vector3(spec.x, top, spec.z), entry: null, tower: true, slot });
     }
     this._applyFilter();
   }
 
-  /** Minorani ko'rsatish (kvartira tanlash uchun) */
-  focusTower() {
-    this.selected = 'tower';
+  /** Minorani ko'rsatish (kvartira tanlash uchun); slot — qaysi bino (0 — Sensey Tower) */
+  focusTower(slot = 0) {
+    const s = towerOf(slot);
+    this.selected = 'tower:' + slot;
     this.ring.visible = false;
     this.band.visible = false;
     this.controls.autoRotate = false;
     this._markPins();
-    const h = TOWER.baseH + TOWER.floors * TOWER.floorH;
-    return this.flyTo(new THREE.Vector3(TOWER.x - 105, h * 0.5, TOWER.z - 175), new THREE.Vector3(TOWER.x, h * 0.45, TOWER.z), 2.4);
+    const h = s.baseH + s.floors * s.floorH;
+    const k = h / 108; // Sensey Tower balandligiga nisbatan
+    return this.flyTo(new THREE.Vector3(s.x - 105 * k, h * 0.5, s.z - 175 * k), new THREE.Vector3(s.x, h * 0.45, s.z), 2.4);
   }
 
   setFilter(ids) {
@@ -335,7 +340,9 @@ export class World {
 
   _applyFilter() {
     for (const pin of this.pins || []) {
-      const show = pin.tower ? !this.filterIds || this.properties.some((p) => p.kind === 'apartment' && this.filterIds.has(p._id)) : !this.filterIds || this.filterIds.has(pin.id);
+      const show = pin.tower
+        ? !this.filterIds || this.properties.some((p) => p.kind === 'apartment' && (p.slot || 0) === pin.slot && this.filterIds.has(p._id))
+        : !this.filterIds || this.filterIds.has(pin.id);
       pin.el.classList.toggle('dim', !show);
     }
   }
@@ -391,7 +398,7 @@ export class World {
   }
 
   entryCenter(e) {
-    if (e.kind === 'apartment') return new THREE.Vector3(TOWER.x, e.proxy.position.y, TOWER.z);
+    if (e.kind === 'apartment') return new THREE.Vector3(e.spec.x, e.proxy.position.y, e.spec.z);
     if (e.kind === 'building') return new THREE.Vector3(e.spec.x, e.spec.baseH + e.spec.floors * e.spec.floorH * 0.5, e.spec.z);
     e.root.updateMatrixWorld(true);
     return e.root.localToWorld(new THREE.Vector3(e.placement.hx, 2.5, e.placement.hz));
@@ -407,6 +414,7 @@ export class World {
       this.ring.visible = false;
       this.band.visible = true;
       this.band.position.copy(e.proxy.position);
+      this.band.scale.set((e.spec.w + 0.6) / (TOWER.w + 0.6), 1, (e.spec.d + 0.6) / (TOWER.d + 0.6));
       const c = this.entryCenter(e);
       return this.flyTo(new THREE.Vector3(c.x - 48, c.y + 18, c.z - 70), new THREE.Vector3(c.x, c.y, c.z), 2.4);
     }
@@ -486,9 +494,9 @@ export class World {
       this.scene.add(root);
       e.tower.cutFrom(s.floors);
     } else {
-      root.position.set(TOWER.x, towerFloorY(p.towerFloor) - BASE_Y + 0.05, TOWER.z);
+      root.position.set(e.spec.x, towerFloorY(p.towerFloor, e.spec) - BASE_Y + 0.05, e.spec.z);
       this.scene.add(root);
-      this.tower.cutFrom(p.towerFloor);
+      e.tower.cutFrom(p.towerFloor);
     }
     root.updateMatrixWorld(true);
     const center = root.localToWorld(new THREE.Vector3(0, floorY(0), 0));
@@ -695,8 +703,7 @@ export class World {
       e.building.visible = true;
       const open = e.garageDoors?.[0]?.userData.target > 0.5;
       if (!open) this.traffic.showGarage(e.key, false);
-    } else if (e.kind === 'building') e.tower.cutFrom(0);
-    else this.tower.cutFrom(0);
+    } else e.tower.cutFrom(0);
     for (const l of this.tourLights) l.intensity = 0;
     this.tour = null;
     this.engine.setInteriorMode(false);

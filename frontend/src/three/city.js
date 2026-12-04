@@ -170,23 +170,15 @@ function buildPark(b, trees, r) {
   // yo'laklar
   b.box('pavers', size, 0.05, 3.2, x, 0.045, z);
   b.box('pavers', 3.2, 0.05, size, x, 0.045, z);
-  // fontan atrofidagi aylana maydon
-  b.add(new THREE.CylinderGeometry(10, 10, 0.06, 48), 'stoneSlabs', { x, y: 0.05, z });
-  // fontan
-  b.add(new THREE.CylinderGeometry(5.2, 5.4, 0.7, 40, 1, true), 'fountainStone', { x, y: 0.4, z });
-  b.add(new THREE.CylinderGeometry(4.8, 4.8, 0.7, 40, 1, true), 'fountainStone', { x, y: 0.4, z });
-  b.add(new THREE.RingGeometry(4.8, 5.4, 40), 'fountainStone', { x, y: 0.75, z, rx: -Math.PI / 2 });
-  b.add(new THREE.CircleGeometry(4.8, 40), 'poolTile', { x, y: 0.08, z, rx: -Math.PI / 2 });
-  b.add(new THREE.CircleGeometry(4.8, 40), 'poolWater', { x, y: 0.55, z, rx: -Math.PI / 2 });
-  b.cyl('fountainStone', 0.45, 0.6, 1.8, x, 1.2, z, 20);
-  b.cyl('fountainStone', 1.6, 0.4, 0.35, x, 2.2, z, 28);
-  b.add(new THREE.CircleGeometry(1.5, 28), 'poolWater', { x, y: 2.36, z, rx: -Math.PI / 2 });
-  b.cyl('fountainStone', 0.12, 0.2, 0.8, x, 2.7, z, 12);
-  b.cyl('poolWater', 0.05, 0.14, 1.4, x, 3.4, z, 10);
-  // skameykalar
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    bench(b, x + Math.cos(a) * 8.6, 0.08, z + Math.sin(a) * 8.6, -a - Math.PI / 2);
+  // o'rtada Markaz Tower turadi (city.js buildTower) — atrofida skameykalar va kichik suv havzalari
+  for (const s of [-1, 1]) {
+    bench(b, x + s * 21.5, 0.08, z - 6, (s * Math.PI) / 2);
+    bench(b, x + s * 21.5, 0.08, z + 6, (s * Math.PI) / 2);
+    bench(b, x - 6, 0.08, z + s * 21.5, s > 0 ? 0 : Math.PI);
+    bench(b, x + 6, 0.08, z + s * 21.5, s > 0 ? 0 : Math.PI);
+    // binoning yon tomonlaridagi uzun suv havzalari
+    b.box('fountainStone', 2.6, 0.5, 8, x + s * 24.2, 0.25, z + 12);
+    b.box('poolWater', 2.0, 0.05, 7.4, x + s * 24.2, 0.48, z + 12);
   }
   // gulzorlar va daraxtlar
   for (const [qx, qz] of [
@@ -195,8 +187,8 @@ function buildPark(b, trees, r) {
     [1, 1],
     [-1, 1],
   ]) {
-    const cx = x + qx * h * 0.55,
-      cz = z + qz * h * 0.55;
+    const cx = x + qx * h * 0.8,
+      cz = z + qz * h * 0.8;
     b.add(new THREE.CylinderGeometry(3, 3.1, 0.3, 32), 'curb', { x: cx, y: 0.15, z: cz });
     b.add(new THREE.CircleGeometry(2.85, 32), 'soil', { x: cx, y: 0.31, z: cz, rx: -Math.PI / 2 });
     for (let k = 0; k < 40; k++) {
@@ -205,15 +197,14 @@ function buildPark(b, trees, r) {
       b.sphere(['flowerRed', 'flowerYellow', 'flowerWhite'][k % 3], 0.13, cx + Math.cos(a) * rr, 0.42, cz + Math.sin(a) * rr, { seg: 6, segY: 4 });
     }
     trees.add('round', cx, cz, 1.15, 0.3);
-    for (let k = 0; k < 4; k++) trees.add('round', x + qx * (h - 4 - r() * 6), z + qz * (6 + r() * (h - 12)), 1);
-    for (let k = 0; k < 3; k++) trees.add('bush', x + qx * (5 + r() * (h - 9)), z + qz * (h - 3), 1);
+    for (let k = 0; k < 3; k++) trees.add('bush', x + qx * (21 - r() * 12), z + qz * (h - 2), 0.9);
   }
   // park chiroqlari
   for (const [dx, dz] of [
-    [0, -18],
-    [0, 18],
-    [-18, 0],
-    [18, 0],
+    [-12, -22],
+    [12, 22],
+    [-22, 12],
+    [22, -12],
   ]) {
     b.cyl('lampPole', 0.06, 0.08, 3.6, x + dx + 2.2, 1.8, z + dz + 2.2, 8);
     b.sphere('lampHead', 0.25, x + dx + 2.2, 3.7, z + dz + 2.2, { seg: 12, segY: 8 });
@@ -481,6 +472,13 @@ export function buildTower(spec = TOWER, label = 'SENSEY TOWER') {
   pb.box('frameBlack', w - 6, 4, d - 6, 0, H + 2.5, 0);
   for (let i = -5; i <= 5; i++) pb.box('towerFrame', 0.2, 6, 0.4, i * (w / 10), H + 3, -d / 2);
   pb.box('lampHead', 0.4, 4, 0.4, 0, H + 6.5, 0);
+  if (spec.spire) {
+    // shahar ramzi: tepasida baland shpil va yorug' halqalar
+    pb.box('towerFrame', w - 8, 3, d - 8, 0, H + 6, 0);
+    pb.cyl('towerFrame', 0.35, 1.5, 26, 0, H + 7.5 + 13, 0, 16);
+    for (const [y, rr] of [[H + 9, 2.2], [H + 16, 1.6], [H + 23, 1.1]]) pb.cyl('lampHead', rr, rr, 0.35, 0, y, 0, 24);
+    pb.sphere('lampHead', 0.7, 0, H + 34, 0, { seg: 16, segY: 10 });
+  }
   group.add(pb.build({ name: 'towerBase' }));
 
   // yozuv
@@ -490,7 +488,8 @@ export function buildTower(spec = TOWER, label = 'SENSEY TOWER') {
   group.add(sign);
 
   // qavatlar: bitta birlashtirilgan mesh (kam draw call); har qavatda derazalar naqshi boshqacha
-  const glass = spec.tint ? matVariant('towerGlass', spec.tint) : mat('towerGlass');
+  // rangli shisha: kamroq metall — rangi ko'rinsin, juda qorayib ketmasin
+  const glass = spec.tint ? matVariant('towerGlass', spec.tint, { metalness: 0.55, roughness: 0.12 }) : mat('towerGlass');
   const geos = [];
   const r = rng(77 + Math.round(x + z));
   for (let i = 0; i < floors; i++) {

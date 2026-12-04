@@ -13,7 +13,7 @@ import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { holdLeft } from '../../backend/game/rules.js';
 import demoBase from './demo.json';
-import { extraApartments, extraBuildings, extraHouses, extraVillage } from '../../backend/seed/extra.js';
+import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
 
 // Server ishlamaganda ko'rsatiladigan demo ma'lumotlar (backend'dagi boshlang'ich ma'lumotlar bilan bir xil)
 const demo = [
@@ -21,7 +21,7 @@ const demo = [
   ...extraHouses().map((p) => ({ _id: 'demo-h' + p.plot, views: 0, ...p })),
   ...extraApartments(demoBase.filter((p) => p.kind === 'apartment').map((p) => p.towerFloor)).map((p) => ({ _id: 'demo-a' + p.towerFloor, views: 0, ...p })),
   ...extraVillage().map((p) => ({ _id: 'demo-v' + p.plot, views: 0, ...p })),
-  ...extraBuildings().map((p) => ({ _id: 'demo-b' + p.slot, views: 0, ...p })),
+  ...extraTowerUnits().map((p) => ({ _id: `demo-t${p.slot}-${p.towerFloor}`, views: 0, ...p })),
 ];
 
 const app = document.getElementById('app');
@@ -146,18 +146,20 @@ const actions = {
     if (showList) list.collapse(false);
   },
 
-  // ── Sensey Tower ──
-  openTower() {
+  // ── Minoralar (Sensey Tower, Markaz Tower, biznes markaz): qavatlar ro'yxati ──
+  openTower(slot = 0) {
+    if (store.get().tour) return;
     if (!inCity) actions.enterCity(false);
+    if (world.street.active) actions.exitStreet();
     if (builderUI.open) actions.closeBuilder(false);
     detail.hide();
     hideSidePanels();
     store.set({ selectedId: null });
     if (innerWidth < 1500 && list.open) list.collapse(true);
-    towerUI.show();
+    towerUI.show(slot);
     actions.layout();
-    world.focusTower();
-    history.replaceState(null, '', '#/tower');
+    world.focusTower(slot);
+    history.replaceState(null, '', slot ? `#/tower/${slot}` : '#/tower');
   },
   closeTower() {
     towerUI.hide();
@@ -644,7 +646,7 @@ world = new World(document.getElementById('scene'), pins, {
     const hide = !!t;
     for (const el of [topbar.el, list.el, list.openBtn, offlineChip, towerUI.el, builderUI.el, walletUI.el, friendsUI.el]) el.style.visibility = hide ? 'hidden' : '';
   },
-  onSelectTower: () => actions.openTower(),
+  onSelectTower: (slot) => actions.openTower(slot || 0),
   onSelectPlot: (plot) => actions.openBuilder(plot),
   onTourEnter: (t) => {
     world.editor.load(null);
@@ -703,7 +705,15 @@ function updateModelChip(p = progress) {
 }
 
 async function snapAll() {
+  // biznes minoralaridagi kvartiralar uchun har bir binodan 3 ta surat (pastki/o'rta/yuqori qavatlar) — 200+ surat olmaslik uchun
+  const shared = new Map();
   for (const p of store.get().properties) {
+    if (p.kind === 'apartment' && p.slot) {
+      const key = `${p.slot}:${Math.min(2, Math.floor((p.towerFloor / (p.levels || 30)) * 3))}`;
+      if (!shared.has(key)) shared.set(key, await world.snapshot(p._id));
+      if (shared.get(key)) thumbs.set(p._id, shared.get(key));
+      continue;
+    }
     const url = await world.snapshot(p._id);
     if (url) thumbs.set(p._id, url);
   }
@@ -758,8 +768,8 @@ async function start() {
       if (m && props.find((p) => p._id === m[1])) {
         actions.enterCity(false);
         actions.select(m[1]).then(() => m[2] && setTimeout(() => actions.enterTour(m[1]), 2600));
-      } else if (location.hash === '#/tower') {
-        actions.openTower();
+      } else if (/^#\/tower(\/\d+)?$/.test(location.hash)) {
+        actions.openTower(Number(location.hash.split('/')[2]) || 0);
       } else if (!inCity) {
         introUI = intro(actions);
         introUI.stats(stats);
@@ -806,7 +816,7 @@ function switchToLive(real) {
   restoreSession();
   toast('Server ulandi — haqiqiy e\'lonlar yuklandi');
   if (prev) {
-    const match = real.find((p) => (prev.plot && p.plot === prev.plot) || (prev.towerFloor && p.towerFloor === prev.towerFloor));
+    const match = real.find((p) => (prev.plot && p.plot === prev.plot) || (prev.towerFloor && p.towerFloor === prev.towerFloor && (p.slot || 0) === (prev.slot || 0)));
     if (match) actions.select(match._id);
     else actions.deselect();
   }

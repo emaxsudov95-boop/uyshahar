@@ -111,10 +111,56 @@ export const BUILDINGS = [
   { slot: 4, title: "Ipak Yo'li Tower", levels: 22, price: 6400000 },
   { slot: 5, title: 'Navo Ofis Markazi', levels: 18, price: 4900000 },
   { slot: 6, title: 'Zenit Tower', levels: 30, price: 9600000 },
+  // shahar markazidagi eng baland minora (bog' o'rnida)
+  { slot: 7, title: 'Markaz Tower', levels: 56, price: 24000000, center: true },
 ];
 
+/** 4-versiya: har bir osmono'par binoning har bir qavati — alohida kvartira (Sensey Tower kabi).
+ *  1-qavat — lobbi, eng tepa 2 qavat — penthaus. Hammasi sotuvda: olish uchun ishlash yoki do'stlar bilan pul yig'ish kerak. */
+export function extraTowerUnits(slots = BUILDINGS.map((b) => b.slot)) {
+  const out = [];
+  for (const b of BUILDINGS.filter((x) => slots.includes(x.slot))) {
+    for (let floor = 2; floor <= b.levels; floor++) {
+      const r = rnd(b.slot * 500 + floor);
+      const pent = floor > b.levels - 2;
+      const rooms = pent ? 5 : 1 + ((floor + b.slot) % 4);
+      const area = pent ? Math.round(300 + r() * 60) : Math.round(60 + rooms * 32 + r() * 30);
+      const rate = (b.center ? 1800 : 1600) + floor * (b.center ? 40 : 38);
+      const price = Math.round((area * rate * (pent ? 1.5 : 1)) / 1000) * 1000;
+      out.push({
+        title: `${b.title} — ${floor}-qavat${pent ? ', penthaus' : `, ${rooms + 1} xonali`}`,
+        description: pent
+          ? `${b.title}ning ${floor}-qavatidagi penthaus: ${area} m², 360° shahar manzarasi, shaxsiy lift va terrasa.`
+          : `${b.title}, ${floor}-qavat: ${rooms + 1} xonali ${area} m² kvartira, panorama oynalar, ${b.center ? 'shahar markazi va bog' : "biznes markaz"} manzarasi.`,
+        kind: 'apartment',
+        style: 'tower',
+        dealType: 'sale',
+        status: 'available',
+        price,
+        area,
+        bedrooms: Math.min(6, rooms),
+        bathrooms: rooms > 2 ? 2 : 1,
+        floors: 1,
+        garage: rooms > 2 ? 2 : 1,
+        pool: false,
+        yearBuilt: 2026,
+        towerFloor: floor,
+        slot: b.slot,
+        levels: b.levels,
+        district: b.center ? 'Shahar markazi' : 'Biznes markaz',
+        address: `${b.title}, ${floor}-qavat`,
+        features: ['Panorama', 'Konsyerj', 'Avtoturargoh', ...(pent ? ['Penthaus', 'Terrasa'] : []), ...(floor > 20 ? ['Baland qavat'] : [])],
+        accent: '#bfa580',
+        agent: AGENTS[(floor + b.slot) % 3],
+      });
+    }
+  }
+  return out;
+}
+
+// (3-versiyadagi "butun bino" mulklari; 4-versiyadan beri qavatma-qavat kvartiralar ishlatiladi)
 export function extraBuildings() {
-  return BUILDINGS.map((b) => ({
+  return BUILDINGS.filter((b) => !b.center).map((b) => ({
     title: b.title,
     description: `Biznes markazidagi ${b.levels} qavatli butun bino: ofislar, savdo maydonlari va tepada penthaus. Do'stlar bilan pul yig'ib sotib oling!`,
     kind: 'building',

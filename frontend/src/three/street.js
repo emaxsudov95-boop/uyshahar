@@ -2,7 +2,8 @@
 // sakrash, uylarga kirish, turgan mashinaga o'tirib haydash yoki mashina chaqirish.
 // Ko'prik orqali narigi viloyatdagi qishloqqa o'tish, poyga va ishlar (missions.js).
 import * as THREE from 'three';
-import { BRIDGE, BUSINESS, FAR_SHORE, PARK, SHORE_Z, TOWER, groundY } from './layout.js';
+import { BRIDGE, FAR_SHORE, PARK, SHORE_Z, SKYSCRAPERS, TOWER, groundY } from './layout.js';
+import { towerName } from '../utils.js';
 import { SKYLINE_BOXES } from './city.js';
 import { Race, Jobs } from './missions.js';
 
@@ -59,14 +60,14 @@ export class StreetMode {
       const door = e.root.localToWorld(new THREE.Vector3(hx + p.frontDoor.x, 0, hz + p.zF + 1.0));
       boxes.push({ x1: Math.min(...xs), x2: Math.max(...xs), z1: Math.min(...zs), z2: Math.max(...zs), entry: e, door });
     }
-    const tw = TOWER.w / 2 + 1.6,
-      td = TOWER.d / 2 + 1.6;
-    boxes.push({ x1: TOWER.x - tw, x2: TOWER.x + tw, z1: TOWER.z - td, z2: TOWER.z + td });
-    // biznes markazi binolari (eshigi shimol tomonda)
-    for (const s of BUSINESS) {
+    // minoralar (eshigi shimol tomonda): Sensey Tower, biznes markaz, Markaz Tower
+    for (const s of [TOWER, ...SKYSCRAPERS]) {
       const hw = s.w / 2 + 1.6,
         hd = s.d / 2 + 1.6;
-      const entry = [...this.world.entries.values()].find((e) => e.kind === 'building' && e.spec.slot === s.slot);
+      const slot = s.slot || 0;
+      const whole = slot && [...this.world.entries.values()].find((e) => e.kind === 'building' && e.spec.slot === slot);
+      const hasUnits = this.world.properties.some((p) => p.kind === 'apartment' && (p.slot || 0) === slot);
+      const entry = whole || (hasUnits ? { towerSlot: slot, property: { title: `${towerName(slot)} (qavatlar)` } } : null);
       boxes.push({ x1: s.x - hw, x2: s.x + hw, z1: s.z - hd, z2: s.z + hd, entry, door: entry ? new THREE.Vector3(s.x, 0, s.z - hd - 1.2) : null });
     }
     for (const b of SKYLINE_BOXES) boxes.push(b);
@@ -81,7 +82,6 @@ export class StreetMode {
 
   blocked(x, z, r) {
     for (const b of this.boxes) if (x > b.x1 - r && x < b.x2 + r && z > b.z1 - r && z < b.z2 + r) return true;
-    if (Math.hypot(x - PARK.x, z - PARK.z) < 5.5 + r) return true; // fontan
     // ko'l: faqat ko'prik orqali o'tiladi
     if (z > SHORE_Z - 2.4 - r && z < FAR_SHORE + 2 + r && !this.onBridge(x, z, r)) return true;
     return x < -900 || x > 700 || z < -760 || z > 940;
@@ -95,7 +95,7 @@ export class StreetMode {
           nz = z + Math.sin(a) * rad;
         if (!this.blocked(nx, nz, r)) return { x: nx, z: nz };
       }
-    return { x: PARK.x, z: PARK.z + 12 };
+    return { x: PARK.x, z: PARK.z + 24 };
   }
 
   // ─────────── kirish / chiqish ───────────
@@ -106,7 +106,7 @@ export class StreetMode {
     if (!start) {
       const sel = w.entries.get(w.selected);
       const box = sel && this.boxes.find((b) => b.entry === sel && b.door);
-      start = box ? box.door.clone() : new THREE.Vector3(PARK.x, 0, PARK.z + 12);
+      start = box ? box.door.clone() : new THREE.Vector3(PARK.x, 0, PARK.z + 24);
     }
     const spot = this._freeSpot(start.x, start.z, 0.4);
     this.pos.set(spot.x, groundY(spot.x, spot.z), spot.z);
@@ -254,6 +254,12 @@ export class StreetMode {
 
   enterHouse(entry) {
     const w = this.world;
+    if (entry?.towerSlot !== undefined) {
+      // minora eshigi: ko'chadan chiqib, shu binoning qavatlar ro'yxatini ochamiz
+      this.exit();
+      w.hooks.onSelectTower?.(entry.towerSlot);
+      return;
+    }
     const id = entry?.property?._id;
     if (!id || id === 'draft') return;
     w.streetReturn = this.pos.clone();

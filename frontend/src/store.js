@@ -28,8 +28,9 @@ export function filtered() {
   let list = state.properties.filter((p) => {
     if (f.deal !== 'all' && p.dealType !== f.deal) return false;
     if (f.kind === 'house' && (p.kind || 'house') !== 'house') return false;
-    if (f.kind === 'apartment' && p.kind !== 'apartment') return false;
-    if (f.kind === 'building' && p.kind !== 'building') return false;
+    // Kvartiralar — Sensey Tower; Binolar — Markaz Tower va biznes markaz minoralarining qavatlari
+    if (f.kind === 'apartment' && !(p.kind === 'apartment' && !p.slot)) return false;
+    if (f.kind === 'building' && !(p.kind === 'building' || (p.kind === 'apartment' && p.slot))) return false;
     if (f.kind === 'village' && !(p.plot >= 101)) return false;
     if (f.kind === 'pool' && !p.pool) return false;
     if (f.kind === 'mine' && !(p.holders || []).some((h) => String(h.user) === String(state.user?._id))) return false;

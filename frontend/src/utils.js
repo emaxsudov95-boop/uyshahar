@@ -1,3 +1,5 @@
+import { BUILDINGS } from '../../backend/seed/extra.js';
+
 export const STYLE_NAMES = {
   modern: 'Zamonaviy',
   classic: 'Klassik',
@@ -25,9 +27,14 @@ export const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-
 /** Mulk menikimi (egalaridan biriman) */
 export const isMine = (p, user) => !!user && (p.holders || []).some((h) => String(h.user) === String(user._id));
 
+/** Osmono'par bino nomi (slot yo'q — Sensey Tower) */
+export function towerName(slot) {
+  return slot ? BUILDINGS.find((b) => b.slot === slot)?.title || `${slot}-bino` : 'Sensey Tower';
+}
+
 /** Mulkning qisqa joylashuvi: uchastka / qavat / bino */
 export function placeLabel(p) {
-  if (p.kind === 'apartment') return `${p.towerFloor}-qavat`;
+  if (p.kind === 'apartment') return p.slot ? `${towerName(p.slot)} · ${p.towerFloor}-qavat` : `${p.towerFloor}-qavat`;
   if (p.kind === 'building') return `${p.levels || ''} qavatli bino`;
   if (p.plot >= 101) return `Qishloq · ${p.plot - 100}`;
   return `${p.plot}-uchastka`;

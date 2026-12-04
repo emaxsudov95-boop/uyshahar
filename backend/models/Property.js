@@ -33,8 +33,9 @@ const propertySchema = new mongoose.Schema(
     pool: { type: Boolean, default: false },
     yearBuilt: { type: Number, default: 2024 },
     plot: { type: Number, validate: { validator: (v) => v == null || isValidPlot(v), message: "Uchastka raqami noto'g'ri" } },
-    towerFloor: { type: Number, min: 1, max: 30 },
-    slot: { type: Number, min: 1, max: 12 }, // biznes markazidagi bino o'rni
+    towerFloor: { type: Number, min: 1, max: 80 },
+    // osmono'par bino raqami (yo'q — Sensey Tower; 1–6 biznes markaz; 7 — Markaz Tower)
+    slot: { type: Number, min: 1, max: 12 },
     levels: { type: Number, min: 1, max: 80 }, // bino qavatlari soni
     // O'yin: kim egalik qiladi (bir nechta do'st ulush bilan) va qanchaga olingan
     holders: [

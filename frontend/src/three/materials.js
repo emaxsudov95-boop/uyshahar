@@ -233,6 +233,7 @@ export function matVariant(key, color, extra = {}) {
     m.name = key;
     m.userData = { ...base.userData };
     if (interiorMats.includes(base)) interiorMats.push(m);
+    if (nightMats.includes(base)) nightMats.push(m); // tunda derazalari yonsin (minoralar)
     variants.set(k, m);
   }
   return m;

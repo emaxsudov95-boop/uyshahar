@@ -1,7 +1,8 @@
 // "O'yin" rejimlari interfeysi: minora qavatlari, uy quruvchi va mebel muharriri panellari
 import { store } from '../store.js';
-import { ICONS, STATUS, STYLE_NAMES, esc, fmtPricePlain, h, money } from '../utils.js';
+import { ICONS, STATUS, STYLE_NAMES, esc, fmtPricePlain, h, isMine, money, towerName } from '../utils.js';
 import { CATALOG } from '../three/catalog.js';
+import { towerOf } from '../three/layout.js';
 import { buildCost } from '../../../backend/game/rules.js';
 
 // ─────────────────────────── Sensey Tower: qavatlar ro'yxati ───────────────────────────
@@ -9,10 +10,11 @@ export function towerPanel(actions) {
   const el = h(`<aside class="pe absolute right-5 top-[88px] bottom-5 w-[408px] max-w-[calc(100vw-2.5rem)] glass rounded-3xl overflow-hidden flex flex-col z-10 transition-all duration-500" style="transform:translateX(115%);opacity:0">
     <div class="p-6 pb-4 shrink-0 relative">
       <button data-close class="absolute right-4 top-4 w-9 h-9 rounded-full btn-ghost flex items-center justify-center">${ICONS.close}</button>
-      <div class="text-[11px] uppercase tracking-[0.22em] text-mute">Sohil bo'yi · 28 qavat</div>
-      <h2 class="font-serif text-[34px] leading-tight mt-1">Sensey Tower</h2>
+      <div class="text-[11px] uppercase tracking-[0.22em] text-mute" data-place>Sohil bo'yi · 28 qavat</div>
+      <h2 class="font-serif text-[34px] leading-tight mt-1 pr-10" data-title>Sensey Tower</h2>
       <div class="text-sm text-mute mt-1" data-sum></div>
-      <div class="mt-4 flex gap-1.5" data-filter>
+      <div data-towers class="mt-3 -mx-1 px-1 flex gap-1.5 overflow-x-auto scroll-thin pb-1.5"></div>
+      <div class="mt-2 flex gap-1.5" data-filter>
         <button class="chip active" data-f="all">Hammasi</button>
         <button class="chip" data-f="sale">Sotuv</button>
         <button class="chip" data-f="rent">Ijara</button>
@@ -34,8 +36,11 @@ export function towerPanel(actions) {
   const api = {
     el,
     open: false,
-    show() {
+    slot: 0,
+    show(slot = 0) {
       api.open = true;
+      api.slot = slot || 0;
+      el.querySelector('[data-list]').scrollTop = 0;
       api.render();
       el.style.transform = '';
       el.style.opacity = '1';
@@ -46,24 +51,40 @@ export function towerPanel(actions) {
       el.style.opacity = '0';
     },
     render() {
+      const spec = towerOf(api.slot);
+      el.querySelector('[data-title]').textContent = towerName(api.slot);
+      el.querySelector('[data-place]').textContent = `${!api.slot ? "Sohil bo'yi" : spec.spire ? 'Shahar markazi' : 'Biznes markaz'} · ${spec.floors} qavat`;
       const all = store
         .get()
-        .properties.filter((p) => p.kind === 'apartment')
+        .properties.filter((p) => p.kind === 'apartment' && (p.slot || 0) === api.slot)
         .sort((a, b) => b.towerFloor - a.towerFloor);
       const free = all.filter((p) => p.status === 'available').length;
-      el.querySelector('[data-sum]').textContent = `${all.length} ta kvartira · ${free} tasi bo'sh`;
+      const mine = all.filter((p) => isMine(p, store.get().user)).length;
+      el.querySelector('[data-sum]').textContent = `${all.length} ta kvartira · ${free} tasi bo'sh${mine ? ` · ${mine} tasi sizniki` : ''}`;
+      // boshqa binolarga tez o'tish
+      const slots = [...new Set(store.get().properties.filter((p) => p.kind === 'apartment').map((p) => p.slot || 0))].sort((a, b) => (a === 7 ? 0.5 : a) - (b === 7 ? 0.5 : b)); // Sensey, Markaz, keyin biznes markaz
+      const tb = el.querySelector('[data-towers]');
+      tb.innerHTML = '';
+      for (const sl of slots) {
+        const b = h(`<button class="chip shrink-0 ${sl === api.slot ? 'active' : ''}">${esc(towerName(sl))}</button>`);
+        b.onclick = () => sl !== api.slot && actions.openTower(sl);
+        tb.appendChild(b);
+      }
       const list = all.filter((p) => (filter === 'all' ? true : filter === 'free' ? p.status === 'available' : p.dealType === filter));
       const box = el.querySelector('[data-list]');
       box.innerHTML = '';
       for (const p of list) {
         const s = STATUS[p.status] || STATUS.available;
-        const row = h(`<button class="w-full text-left rounded-2xl px-3 py-2.5 flex items-center gap-3 hover:bg-white/[.05] transition">
-          <div class="w-12 h-12 rounded-xl bg-white/[.06] border border-white/10 flex flex-col items-center justify-center shrink-0">
+        const pent = /penthaus/i.test(p.title);
+        const mine = isMine(p, store.get().user);
+        const owners = (p.holders || []).map((x) => x.name.split(' ')[0]);
+        const row = h(`<button class="w-full text-left rounded-2xl px-3 py-2.5 flex items-center gap-3 hover:bg-white/[.05] transition ${mine ? 'bg-white/[.04]' : ''}">
+          <div class="w-12 h-12 rounded-xl ${pent ? 'bg-sand-100/15 border-sand-200/40' : 'bg-white/[.06] border-white/10'} border flex flex-col items-center justify-center shrink-0">
             <div class="font-serif text-xl leading-none">${p.towerFloor}</div><div class="text-[8px] uppercase tracking-wider text-mute">qavat</div>
           </div>
           <div class="flex-1 min-w-0">
-            <div class="font-semibold text-sm truncate">${p.bedrooms + 1} xonali · ${p.area} m²</div>
-            <div class="text-[11px] flex items-center gap-1.5 ${s.color}"><span class="w-1.5 h-1.5 rounded-full ${s.dot}"></span>${s.label(p)}</div>
+            <div class="font-semibold text-sm truncate">${pent ? '✦ Penthaus' : `${p.bedrooms + 1} xonali`} · ${p.area} m²${mine ? ' · 🔑' : ''}</div>
+            <div class="text-[11px] flex items-center gap-1.5 ${s.color}"><span class="w-1.5 h-1.5 rounded-full ${s.dot}"></span>${owners.length && p.status === 'sold' ? `Egasi: ${esc(owners.slice(0, 2).join(', '))}` : s.label(p)}</div>
           </div>
           <div class="font-serif text-lg whitespace-nowrap">${esc(fmtPricePlain(p))}</div>
         </button>`);
