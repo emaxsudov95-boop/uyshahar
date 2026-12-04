@@ -45,6 +45,7 @@ body {
 }
 #pins {
   transition: opacity 0.6s ease;
+  z-index: 1; /* belgilar yon panellar ostida qolsin */
 }
 body.intro #pins {
   opacity: 0;
@@ -264,4 +265,56 @@ select.field option {
   background: rgba(255, 255, 255, 0.7);
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
   pointer-events: none;
+}
+
+/* do'stlarning boshi ustidagi ism */
+.friend-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(14, 16, 20, 0.72);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f5efe6;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  will-change: transform;
+}
+.friend-tag span {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+/* hamyonga pul tushganda / chiqqanda */
+.flash-up {
+  animation: flash-up 1s ease;
+}
+.flash-down {
+  animation: flash-down 1s ease;
+}
+@keyframes flash-up {
+  0% {
+    box-shadow: 0 0 0 0 rgba(127, 200, 160, 0.9);
+    color: #9be0b8;
+  }
+  100% {
+    box-shadow: 0 0 0 16px rgba(127, 200, 160, 0);
+  }
+}
+@keyframes flash-down {
+  0% {
+    box-shadow: 0 0 0 0 rgba(224, 138, 122, 0.9);
+    color: #f0a898;
+  }
+  100% {
+    box-shadow: 0 0 0 16px rgba(224, 138, 122, 0);
+  }
 }

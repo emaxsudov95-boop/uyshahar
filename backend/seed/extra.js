@@ -68,6 +68,77 @@ export function extraHouses() {
   return out;
 }
 
+// ─── 3-versiya: qishloq (ko'prikning narigi tomoni) va biznes markazi ───
+export const FREE_VILLAGE = [104, 111, 117, 123];
+const VILLAGE_NAMES = ["Bog'li qishloq uyi", "«Chinorli» hovli", "Yog'och ayvonli uy", 'Ota-bobolar hovlisi', 'Uzumzorli uy', "Tog' etagidagi uy", "«Bo'stonliq» kotteji", 'Shinam qishloq uyi'];
+
+export function extraVillage() {
+  const out = [];
+  for (let plot = 101; plot <= 124; plot++) {
+    if (FREE_VILLAGE.includes(plot)) continue;
+    const r = rnd(plot * 3);
+    const style = r() < 0.55 ? 'classic' : 'mediterranean';
+    const area = Math.round((80 + r() * 90) / 5) * 5;
+    out.push({
+      title: VILLAGE_NAMES[Math.floor(r() * VILLAGE_NAMES.length)],
+      description: `Ko'prikning narigi tomonidagi tinch qishloqda ${area} m² uy: katta hovli, mevali bog' va toza havo. Boshlang'ich pulga ham olsa bo'ladi.`,
+      style,
+      dealType: 'sale',
+      status: 'available',
+      price: Math.round((area * (260 + r() * 160)) / 500) * 500,
+      area,
+      landArea: Math.round((1200 + r() * 1500) / 50) * 50,
+      bedrooms: Math.max(1, Math.min(4, Math.round(area / 45))),
+      bathrooms: 1,
+      floors: r() < 0.2 ? 2 : 1,
+      garage: r() < 0.5 ? 1 : 0,
+      pool: false,
+      yearBuilt: 1995 + Math.floor(r() * 28),
+      plot,
+      district: 'Qishloq',
+      address: `Qishloq, ${plot - 100}-uy`,
+      features: ["Mevali bog'", 'Katta hovli', ...(r() < 0.5 ? ['Issiqxona'] : ['Tandir'])],
+      agent: AGENTS[plot % 3],
+    });
+  }
+  return out;
+}
+
+export const BUILDINGS = [
+  { slot: 1, title: 'Sensey Business Center', levels: 40, price: 14500000 },
+  { slot: 2, title: 'Nur Plaza', levels: 26, price: 8200000 },
+  { slot: 3, title: 'Oltin Tower', levels: 34, price: 11000000 },
+  { slot: 4, title: "Ipak Yo'li Tower", levels: 22, price: 6400000 },
+  { slot: 5, title: 'Navo Ofis Markazi', levels: 18, price: 4900000 },
+  { slot: 6, title: 'Zenit Tower', levels: 30, price: 9600000 },
+];
+
+export function extraBuildings() {
+  return BUILDINGS.map((b) => ({
+    title: b.title,
+    description: `Biznes markazidagi ${b.levels} qavatli butun bino: ofislar, savdo maydonlari va tepada penthaus. Do'stlar bilan pul yig'ib sotib oling!`,
+    kind: 'building',
+    style: 'tower',
+    dealType: 'sale',
+    status: 'available',
+    price: b.price,
+    area: b.levels * 620,
+    bedrooms: 4,
+    bathrooms: 4,
+    floors: 1,
+    garage: 2,
+    pool: false,
+    yearBuilt: 2026,
+    slot: b.slot,
+    levels: b.levels,
+    district: 'Biznes markaz',
+    address: `Biznes markaz, ${b.slot}-bino`,
+    features: ['Butun bino', 'Ofislar', 'Penthaus', 'Avtoturargoh'],
+    accent: '#bfa580',
+    agent: AGENTS[b.slot % 3],
+  }));
+}
+
 export function extraApartments(existingFloors = []) {
   const out = [];
   for (let floor = 2; floor <= 28; floor++) {

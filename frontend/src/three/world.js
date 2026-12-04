@@ -7,7 +7,8 @@ import { buildBuilding, buildLot } from './plot.js';
 import { Builder } from './builder.js';
 import { buildInterior } from './interior.js';
 import { makePlan, floorY, BASE_Y, FLOOR_H } from './plan.js';
-import { PLOTS, TOWER, towerFloorY, PLOT_W, PLOT_D } from './layout.js';
+import { PLOTS, TOWER, BUSINESS, towerFloorY, PLOT_W, PLOT_D } from './layout.js';
+import { BUILDINGS } from '../../../backend/seed/extra.js';
 import { Trees } from './trees.js';
 import { Traffic } from './traffic.js';
 import { People } from './people.js';
@@ -15,7 +16,9 @@ import { progress } from './assets.js';
 import { Walker } from './walker.js';
 import { FurnitureEditor } from './editor.js';
 import { StreetMode } from './street.js';
+import { Friends } from './friends.js';
 
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 const STATUS_COLOR = { available: '#7fc8a0', reserved: '#e6c27a', sold: '#e08a7a' };
 
@@ -49,6 +52,7 @@ export class World {
     this._setupTourLights();
     this.editor = new FurnitureEditor(this);
     this.street = new StreetMode(this);
+    this.friends = new Friends(this);
     this.engine.add({ update: (dt, t) => this._update(dt, t) });
 
     progress.listeners.add((p) => this.hooks.onProgress?.(p));
@@ -63,6 +67,14 @@ export class World {
     this.scene.add(this.city);
     this.tower = buildTower();
     this.scene.add(this.tower.group);
+    // biznes markazi: butunligicha sotib olinadigan osmono'par binolar
+    this.business = new Map();
+    for (const spec of BUSINESS) {
+      const title = BUILDINGS.find((b) => b.slot === spec.slot)?.title || `${spec.slot}-bino`;
+      const t = buildTower(spec, title.toUpperCase());
+      this.scene.add(t.group);
+      this.business.set(spec.slot, t);
+    }
     this.traffic = new Traffic();
     this.scene.add(this.traffic.group);
     this.people = new People(60);
@@ -126,9 +138,15 @@ export class World {
   }
 
   // ─────────────────────────── Ma'lumotlar ───────────────────────────
-  setProperties(list, overrides = new Map()) {
+  setProperties(list, overrides) {
     this.properties = list;
-    const byPlot = new Map(list.filter((p) => p.kind !== 'apartment' && p.plot).map((p) => [p.plot, p]));
+    if (!overrides) {
+      // quruvchidagi saqlanmagan uy ro'yxat yangilanganda ham ko'rinib tursin (uchastka bo'sh bo'lsa)
+      overrides = new Map();
+      if (this.previewId && this.previewDraft && !list.some((p) => p.plot === this.previewId && p.kind !== 'apartment' && p.kind !== 'building'))
+        overrides.set(this.previewId, this.previewDraft);
+    }
+    const byPlot = new Map(list.filter((p) => p.kind !== 'apartment' && p.kind !== 'building' && p.plot).map((p) => [p.plot, p]));
     let changed = false;
     for (const plot of PLOTS) {
       // overrides — uy quruvchi rejimida vaqtinchalik (saqlanmagan) uy
@@ -150,8 +168,10 @@ export class World {
     }
     // eskirgan yozuvlarni tozalash
     for (const [id, e] of this.entries) {
-      if (!list.find((p) => p._id === id) && !(e.kind === 'house' && e.property?._id === id)) this.entries.delete(id);
-      else if (e.kind === 'house' && e.property?._id !== id) this.entries.delete(id);
+      const stale = e.kind === 'house' ? e.property?._id !== id : !list.find((p) => p._id === id);
+      if (!stale) continue;
+      if (e.kind !== 'house' && e.proxy) this.scene.remove(e.proxy);
+      this.entries.delete(id);
     }
     // minora kvartiralari (har bir qavat — alohida kvartira)
     for (const p of list.filter((x) => x.kind === 'apartment')) {
@@ -165,6 +185,22 @@ export class World {
       }
       e.property = p;
       e.proxy.position.set(TOWER.x, y + TOWER.floorH / 2, TOWER.z);
+      e.proxy.userData.entry = e;
+    }
+    // biznes binolari (butun bino — bitta mulk)
+    for (const p of list.filter((x) => x.kind === 'building')) {
+      const spec = BUSINESS.find((b) => b.slot === p.slot);
+      if (!spec) continue;
+      let e = this.entries.get(p._id);
+      if (!e) {
+        const h = spec.baseH + spec.floors * spec.floorH;
+        const proxy = new THREE.Mesh(new THREE.BoxGeometry(spec.w + 2, h, spec.d + 2), new THREE.MeshBasicMaterial({ visible: false }));
+        proxy.position.set(spec.x, h / 2, spec.z);
+        this.scene.add(proxy);
+        e = { kind: 'building', proxy, key: 'bld' + p._id, spec, tower: this.business.get(spec.slot) };
+        this.entries.set(p._id, e);
+      }
+      e.property = p;
       e.proxy.userData.entry = e;
     }
     for (const e of this.plotEntries.values()) if (e.proxy) e.proxy.userData.entry = e;
@@ -193,10 +229,9 @@ export class World {
 
   /** Uy quruvchi: tanlangan uchastkada saqlanmagan uyni ko'rsatish (null — oldingi holatga qaytarish) */
   previewPlot(plotId, draft) {
-    const overrides = new Map();
-    if (draft) overrides.set(plotId, { ...draft, _id: draft._id || 'draft', plot: plotId });
-    this.setProperties(this.properties, overrides);
     this.previewId = draft ? plotId : null;
+    this.previewDraft = draft ? { ...draft, _id: draft._id || 'draft', plot: plotId } : null;
+    this.setProperties(this.properties);
   }
 
   _disposeEntry(e) {
@@ -230,8 +265,11 @@ export class World {
       if (!p || e.kind !== 'house' || id === 'draft') continue;
       const el = document.createElement('div');
       el.className = 'pin';
-      const color = p.dealType === 'own' ? '#9fb7e0' : STATUS_COLOR[p.status] || '#ccc';
-      el.innerHTML = `<div class="pin-inner"><span class="pin-dot" style="background:${color}"></span>${shortPrice(p)}</div>`;
+      const owners = (p.holders || []).map((h) => h.name.split(' ')[0]);
+      const forSale = p.dealType !== 'own' && p.status === 'available';
+      const color = forSale ? STATUS_COLOR.available : p.dealType === 'own' || owners.length ? '#9fb7e0' : STATUS_COLOR[p.status] || '#ccc';
+      const label = owners.length && !forSale ? `Egasi: ${owners.slice(0, 2).join(', ')}${owners.length > 2 ? ` +${owners.length - 2}` : ''}` : shortPrice(p);
+      el.innerHTML = `<div class="pin-inner"><span class="pin-dot" style="background:${color}"></span>${esc(label)}</div>`;
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
         this.hooks.onSelect?.(p);
@@ -241,6 +279,25 @@ export class World {
       this.pinLayer.appendChild(el);
       e.root.updateMatrixWorld(true);
       this.pins.push({ id, el, world: e.root.localToWorld(e.pinLocal.clone()), entry: e });
+    }
+    // biznes binolari — tepasida nomi, narxi yoki egasi
+    for (const [id, e] of this.entries) {
+      if (e.kind !== 'building') continue;
+      const p = e.property;
+      const owners = (p.holders || []).map((h) => h.name.split(' ')[0]);
+      const forSale = p.dealType === 'sale' && p.status === 'available';
+      const color = forSale ? '#7fc8a0' : owners.length ? '#9fb7e0' : STATUS_COLOR[p.status] || '#ccc';
+      const tail = forSale ? shortPrice(p) : owners.length ? `Egasi: ${owners.slice(0, 2).join(', ')}${owners.length > 2 ? ` +${owners.length - 2}` : ''}` : 'Band';
+      const el = document.createElement('div');
+      el.className = 'pin';
+      el.innerHTML = `<div class="pin-inner"><span class="pin-dot" style="background:${color}"></span>${esc(p.title)} <span style="opacity:.75;font-weight:600">· ${esc(tail)}</span></div>`;
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.hooks.onSelect?.(p);
+      });
+      this.pinLayer.appendChild(el);
+      const s = e.spec;
+      this.pins.push({ id, el, world: new THREE.Vector3(s.x, s.baseH + s.floors * s.floorH + 10, s.z), entry: e });
     }
     // Sensey Tower — barcha kvartiralar uchun bitta belgi
     const apts = this.properties.filter((p) => p.kind === 'apartment');
@@ -335,6 +392,7 @@ export class World {
 
   entryCenter(e) {
     if (e.kind === 'apartment') return new THREE.Vector3(TOWER.x, e.proxy.position.y, TOWER.z);
+    if (e.kind === 'building') return new THREE.Vector3(e.spec.x, e.spec.baseH + e.spec.floors * e.spec.floorH * 0.5, e.spec.z);
     e.root.updateMatrixWorld(true);
     return e.root.localToWorld(new THREE.Vector3(e.placement.hx, 2.5, e.placement.hz));
   }
@@ -351,6 +409,13 @@ export class World {
       this.band.position.copy(e.proxy.position);
       const c = this.entryCenter(e);
       return this.flyTo(new THREE.Vector3(c.x - 48, c.y + 18, c.z - 70), new THREE.Vector3(c.x, c.y, c.z), 2.4);
+    }
+    if (e.kind === 'building') {
+      this.ring.visible = false;
+      this.band.visible = false;
+      const c = this.entryCenter(e);
+      const h = e.spec.floors * e.spec.floorH;
+      return this.flyTo(new THREE.Vector3(c.x - h * 0.75, c.y + h * 0.15, c.z - h * 1.1), c, 2.4);
     }
     this.band.visible = false;
     this.ring.visible = true;
@@ -414,6 +479,12 @@ export class World {
       e.root.add(root);
       e.building.visible = false;
       this.traffic.showGarage(e.key, true);
+    } else if (e.kind === 'building') {
+      // butun bino: eng tepa qavatdagi penthausga kiramiz
+      const s = e.spec;
+      root.position.set(s.x, s.baseH + (s.floors - 1) * s.floorH - BASE_Y + 0.05, s.z);
+      this.scene.add(root);
+      e.tower.cutFrom(s.floors);
     } else {
       root.position.set(TOWER.x, towerFloorY(p.towerFloor) - BASE_Y + 0.05, TOWER.z);
       this.scene.add(root);
@@ -624,7 +695,8 @@ export class World {
       e.building.visible = true;
       const open = e.garageDoors?.[0]?.userData.target > 0.5;
       if (!open) this.traffic.showGarage(e.key, false);
-    } else this.tower.cutFrom(0);
+    } else if (e.kind === 'building') e.tower.cutFrom(0);
+    else this.tower.cutFrom(0);
     for (const l of this.tourLights) l.intensity = 0;
     this.tour = null;
     this.engine.setInteriorMode(false);
@@ -753,9 +825,10 @@ export class World {
         if (!e.repeat) this.jump();
         return;
       }
-      if (this.street.active) {
-        if (e.code === 'KeyE' && !e.repeat) this.street.interact();
-        if (e.code === 'KeyC' && !e.repeat) this.street.summonCar();
+      if (this.street.active && !e.repeat) {
+        if (e.code === 'KeyE') this.street.interact();
+        if (e.code === 'KeyC') this.street.summonCar();
+        if (e.code === 'KeyR' && (this.street.race.mode !== 'idle' || this.street.race.nearStart())) this.street.race.toggle();
       }
       if (e.key === 'Escape') {
         // Esc bilan o'yin rejimidan chiqish brauzerning o'zida bo'ladi — ikkinchi amalni bajarmaymiz
@@ -1004,6 +1077,7 @@ export class World {
     const cam = this.camera.position;
     this.traffic.update(dt, cam);
     this.people.update(dt, cam);
+    this.friends.update(dt);
     this._updatePins();
   }
 
@@ -1040,6 +1114,13 @@ export class World {
         cam.fov = 34;
         cam.position.set(c.x - 46, c.y + 10, c.z - 62);
         cam.lookAt(c.x, c.y - 4, c.z);
+        return;
+      }
+      if (e.kind === 'building') {
+        const h = e.spec.floors * e.spec.floorH;
+        cam.fov = 40;
+        cam.position.set(c.x - h * 0.7, c.y * 0.35, c.z - h * 1.05);
+        cam.lookAt(c.x, c.y, c.z);
         return;
       }
       const fwd = new THREE.Vector3(Math.sin(e.plot.rot), 0, Math.cos(e.plot.rot));

@@ -43,6 +43,33 @@ export function modal(content, { width = 'max-w-md', onClose } = {}) {
   return { el: wrap, close };
 }
 
+/** Tasdiqlash oynasi. Qaytaradi: Promise<boolean> */
+export function confirmBox({ title, text, ok = 'Tasdiqlash', danger = false }) {
+  return new Promise((resolve) => {
+    const body = h(`<div class="p-7">
+      <h3 class="font-serif text-[28px] leading-tight pr-8"></h3>
+      <p class="text-sm text-sand-100/80 mt-3 leading-relaxed whitespace-pre-line"></p>
+      <div class="grid grid-cols-2 gap-2 mt-6">
+        <button data-no class="btn btn-ghost">Bekor qilish</button>
+        <button data-yes class="btn ${danger ? 'btn-ghost !text-bad !border-bad/40' : 'btn-primary'}"></button>
+      </div></div>`);
+    body.querySelector('h3').textContent = title;
+    body.querySelector('p').textContent = text || '';
+    body.querySelector('[data-yes]').textContent = ok;
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      m.close();
+      resolve(v);
+    };
+    const m = modal(body, { onClose: () => finish(false) });
+    body.querySelector('[data-no]').onclick = () => finish(false);
+    body.querySelector('[data-yes]').onclick = () => finish(true);
+    body.querySelector('[data-yes]').focus();
+  });
+}
+
 export function loader() {
   const el = h(`<div id="loader" class="fixed inset-0 z-50 bg-ink flex flex-col items-center justify-center transition-opacity duration-700">
     <svg viewBox="0 0 64 64" class="w-14 h-14 text-sand-200"><path d="M10 34 32 14l22 20v18H10z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><rect x="26" y="36" width="12" height="16" fill="currentColor" opacity=".9"/></svg>

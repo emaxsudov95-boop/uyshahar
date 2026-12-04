@@ -44,6 +44,35 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 
 ## Imkoniyatlar
 
+### O'yin iqtisodi
+
+- **Boshlang'ich pul**: har bir yangi o'yinchiga **$100,000** beriladi (yuqoridagi 💰 hamyon).
+- **Ishlash**: 🚕 taksi (yo'lovchini olib, manzilga eltish) va 📦 kuryer (posilkani uyga yetkazish) — yuqoridagi
+  ko'rsatkich va xaritadagi nur yo'l ko'rsatadi; mukofot masofaga qarab. 🏁 **Poyga zonasi** — markaziy bog' atrofida
+  12 nazorat halqali trassa: tezroq bo'lsa ko'proq pul, yangi rekord uchun +$3,000. Reyting jadvallari: eng boylar va
+  eng tez poygachilar.
+- **Uy sotib olish**: o'z pulingizga yoki do'stlar hamyonidan. Bir nechta egasi bo'lsa — ulushlar qo'shgan pulga qarab.
+- **O'z uyini qurish**: bo'sh uchastkada qurilish pullik (uslub, maydon, qavat, garaj, basseynga qarab); qishloqda 40% arzon.
+- **Sotish**: shaharga (10 daqiqadan keyin, o'zi qurgan uy +40%, sotib olingani +12%) yoki bozorga o'z narxingizda
+  e'lon qilish — boshqa o'yinchi sotib olsa, pul egalariga ulushiga qarab tushadi. Qurgan uyni buzish ham mumkin.
+- **Katta binolar**: Sensey Business Center, Oltin Tower, Zenit Tower, Nur Plaza va boshqalar (jami 6 ta minora) — $4.9M dan $14.5M gacha turadi, ularni olish uchun
+  ishlash yoki do'stlar bilan pul yig'ish kerak. Ichiga kirsa — eng yuqori qavat (penthaus).
+
+### Do'stlar bilan
+
+- **Xona (ID bilan)**: 👥 Do'stlar → «Xona yaratish» — 6 belgili kod chiqadi, do'stlar shu kod bilan qo'shiladi (8 kishigacha).
+- **Umumiy hamyon**: har kim xona hamyoniga pul qo'shadi, shu puldan uy sotib olinadi yoki quriladi. Xonadan chiqsa,
+  ishlatilmagan ulushi qaytariladi.
+- **Birga uy qurish**: bitta odam quruvchini ochadi — boshqalarda ham o'sha sozlamalar jonli o'zgaradi.
+- **Shaharda uchrashish**: ko'chaga chiqqan do'stlar bir-birini ko'radi (ism yozilgan odam yoki mashina), xona chati bor.
+
+### Shahar va viloyat
+
+- **Ko'prik**: daryo ustidagi osma ko'prik orqali mashinada yoki piyoda boshqa viloyatga o'tiladi.
+- **Qishloq (Bog'li viloyat)**: daryo ortidagi 20 ta qishloq uyi va arzon uchastkalar.
+
+### Boshqa
+
 - **Ko'chada yurish** (🚶 Ko'chaga chiqish): shaharda piyoda yurish, Space — sakrash, uy eshigi oldida **E** — uyga kirish.
 - **Mashina**: turgan mashina yonida **E** — o'tirish, **C** — mashina chaqirish; W/S — gaz/tormoz, A/D — rul, Space — sakrash.
 - **Har xil dizayn**: har bir uyning fasad, tom, rom, eshik ranglari, tom turi, balkoni, xonalar proporsiyasi va
@@ -85,6 +114,14 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 | GET · PATCH | `/api/inquiries` · `/api/inquiries/:id` | Arizalar / holatini o'zgartirish |
 | GET | `/api/stats` | Umumiy statistika |
 | GET · PUT | `/api/designs/:propertyId` | Foydalanuvchining shu uydagi mebel joylashuvi |
+| GET | `/api/game/me` | Hamyon, xona, mulklar |
+| POST | `/api/game/buy/:id` · `/sell/:id` · `/unlist/:id` · `/demolish/:id` | Sotib olish (`useRoom`), sotish (`mode`: `city`/`market`), e'londan olish, buzish |
+| GET · POST | `/api/game/build-cost` · `/api/game/build` | Qurilish narxi / uy qurish (pullik) |
+| POST | `/api/game/work` · `/api/game/race` | Ish va poyga mukofoti |
+| GET | `/api/game/races` · `/api/game/leaders` | Poyga rekordlari / eng boylar |
+| GET · POST | `/api/game/rooms/mine` · `/rooms` · `/rooms/join` · `/rooms/leave` · `/rooms/contribute` | Do'stlar xonasi |
+
+Jonli aloqa (socket.io): xonadagi do'stlar joylashuvi, chat, birga qurish, mulk o'zgarishlari.
 
 ## 3D modellar
 
@@ -95,8 +132,11 @@ Teksturalar yuklanmasa, kod bilan chizilgan zaxira teksturalar ishlatiladi.
 ## Tuzilma
 
 ```
-backend/   server.js, models/, routes/, middleware/, seed/
-frontend/  src/three/  — 3D dvigatel: shahar, uylar, interyer, mebel, odamlar, mashinalar
+backend/   server.js, realtime.js (socket.io), models/, routes/, middleware/, seed/
+           game/       — iqtisod qoidalari (rules.js frontend bilan umumiy), pul yechish/qo'shish
+frontend/  src/three/  — 3D dvigatel: shahar, uylar, interyer, mebel, odamlar, mashinalar,
+                         missions.js (poyga, taksi, kuryer), friends.js (do'stlar shaharda)
+           src/net.js  — socket.io mijoz
            src/ui/     — panellar, formalar, modal oynalar
            src/api.js  — axios
 ```

@@ -1,12 +1,20 @@
 import mongoose from 'mongoose';
 
 export const PLOT_COUNT = 38;
+// Qishloq uchastkalari ko'prikning narigi tomonida: 101–124
+export const VILLAGE_PLOTS = { from: 101, to: 124 };
+export const isValidPlot = (n) => (n >= 1 && n <= PLOT_COUNT) || (n >= VILLAGE_PLOTS.from && n <= VILLAGE_PLOTS.to);
+export const allPlots = () => [
+  ...Array.from({ length: PLOT_COUNT }, (_, i) => i + 1),
+  ...Array.from({ length: VILLAGE_PLOTS.to - VILLAGE_PLOTS.from + 1 }, (_, i) => VILLAGE_PLOTS.from + i),
+];
 
 const propertySchema = new mongoose.Schema(
   {
     title: { type: String, required: [true, 'Sarlavha kiritilishi shart'], trim: true, maxlength: 90 },
     description: { type: String, trim: true, maxlength: 2000, default: '' },
-    kind: { type: String, enum: ['house', 'apartment'], default: 'house' },
+    // building — biznes markazidagi butun osmono'par bino
+    kind: { type: String, enum: ['house', 'apartment', 'building'], default: 'house' },
     style: {
       type: String,
       enum: ['modern', 'classic', 'dark', 'mediterranean', 'tower'],
@@ -24,8 +32,23 @@ const propertySchema = new mongoose.Schema(
     garage: { type: Number, min: 0, max: 2, default: 1 },
     pool: { type: Boolean, default: false },
     yearBuilt: { type: Number, default: 2024 },
-    plot: { type: Number, min: 1, max: PLOT_COUNT },
+    plot: { type: Number, validate: { validator: (v) => v == null || isValidPlot(v), message: "Uchastka raqami noto'g'ri" } },
     towerFloor: { type: Number, min: 1, max: 30 },
+    slot: { type: Number, min: 1, max: 12 }, // biznes markazidagi bino o'rni
+    levels: { type: Number, min: 1, max: 80 }, // bino qavatlari soni
+    // O'yin: kim egalik qiladi (bir nechta do'st ulush bilan) va qanchaga olingan
+    holders: [
+      {
+        _id: false,
+        user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        name: String,
+        share: { type: Number, min: 0, max: 1 },
+      },
+    ],
+    room: { type: mongoose.Schema.Types.ObjectId, ref: 'Room' },
+    paidPrice: { type: Number, default: 0 },
+    buildCost: { type: Number, default: 0 },
+    boughtAt: { type: Date },
     district: { type: String, trim: true, default: '' },
     address: { type: String, trim: true, default: '' },
     features: [{ type: String, trim: true }],

@@ -1,7 +1,10 @@
 // Ko'chada yurish va mashina haydash: shaharda birinchi shaxs ko'rinishida piyoda yurish,
 // sakrash, uylarga kirish, turgan mashinaga o'tirib haydash yoki mashina chaqirish.
+// Ko'prik orqali narigi viloyatdagi qishloqqa o'tish, poyga va ishlar (missions.js).
 import * as THREE from 'three';
-import { PARK, SHORE_Z, TOWER } from './layout.js';
+import { BRIDGE, BUSINESS, FAR_SHORE, PARK, SHORE_Z, TOWER, groundY } from './layout.js';
+import { SKYLINE_BOXES } from './city.js';
+import { Race, Jobs } from './missions.js';
 
 const EYE = 1.7;
 const GRAVITY = 20;
@@ -22,9 +25,13 @@ export class StreetMode {
     this.chaseYaw = 0;
     this.prompt = null;
     this._uiT = 0;
+    this._netT = 0;
+    this.carColor = COLORS[Math.floor(Math.random() * COLORS.length)];
+    this.race = new Race(this);
+    this.jobs = new Jobs(this);
   }
 
-  // ─────────── to'siqlar: uylar, minora, fontan, ko'l ───────────
+  // ─────────── to'siqlar: uylar, minoralar, fontan, ko'l ───────────
   buildObstacles() {
     const boxes = [];
     const v = new THREE.Vector3();
@@ -55,14 +62,29 @@ export class StreetMode {
     const tw = TOWER.w / 2 + 1.6,
       td = TOWER.d / 2 + 1.6;
     boxes.push({ x1: TOWER.x - tw, x2: TOWER.x + tw, z1: TOWER.z - td, z2: TOWER.z + td });
+    // biznes markazi binolari (eshigi shimol tomonda)
+    for (const s of BUSINESS) {
+      const hw = s.w / 2 + 1.6,
+        hd = s.d / 2 + 1.6;
+      const entry = [...this.world.entries.values()].find((e) => e.kind === 'building' && e.spec.slot === s.slot);
+      boxes.push({ x1: s.x - hw, x2: s.x + hw, z1: s.z - hd, z2: s.z + hd, entry, door: entry ? new THREE.Vector3(s.x, 0, s.z - hd - 1.2) : null });
+    }
+    for (const b of SKYLINE_BOXES) boxes.push(b);
     this.boxes = boxes;
+  }
+
+  /** Ko'prik ustidami (to'siqlar orasida) */
+  onBridge(x, z, r = 0) {
+    const B = BRIDGE;
+    return Math.abs(x - B.x) < B.w / 2 - 0.7 - r && z > B.z1 - 2 && z < B.z2 + 2;
   }
 
   blocked(x, z, r) {
     for (const b of this.boxes) if (x > b.x1 - r && x < b.x2 + r && z > b.z1 - r && z < b.z2 + r) return true;
     if (Math.hypot(x - PARK.x, z - PARK.z) < 5.5 + r) return true; // fontan
-    if (z > SHORE_Z - 2.4) return true; // ko'l
-    return Math.abs(x) > 700 || z < -760;
+    // ko'l: faqat ko'prik orqali o'tiladi
+    if (z > SHORE_Z - 2.4 - r && z < FAR_SHORE + 2 + r && !this.onBridge(x, z, r)) return true;
+    return x < -900 || x > 700 || z < -760 || z > 940;
   }
 
   _freeSpot(x, z, r) {
@@ -83,11 +105,11 @@ export class StreetMode {
     let start = at;
     if (!start) {
       const sel = w.entries.get(w.selected);
-      const box = sel && this.boxes.find((b) => b.entry === sel);
+      const box = sel && this.boxes.find((b) => b.entry === sel && b.door);
       start = box ? box.door.clone() : new THREE.Vector3(PARK.x, 0, PARK.z + 12);
     }
     const spot = this._freeSpot(start.x, start.z, 0.4);
-    this.pos.set(spot.x, 0, spot.z);
+    this.pos.set(spot.x, groundY(spot.x, spot.z), spot.z);
     this.vy = 0;
     const dir = w.controls.target.clone().sub(w.camera.position).setY(0);
     this.yaw = dir.lengthSq() > 0.01 ? Math.atan2(-dir.x, -dir.z) : 0;
@@ -98,6 +120,7 @@ export class StreetMode {
     w.controls.enabled = false;
     w.camera.fov = 70;
     w.camera.near = 0.1;
+    w.camera.far = Math.max(w.camera.far, 2600);
     w.camera.updateProjectionMatrix();
     w.pinLayer.style.display = 'none';
     w.ring.visible = false;
@@ -108,6 +131,8 @@ export class StreetMode {
 
   exit() {
     const w = this.world;
+    this.race.cancel(true);
+    this.jobs.cancel(true);
     if (this.driving) this.exitCar();
     this.active = false;
     w.setGameMode(false);
@@ -123,14 +148,34 @@ export class StreetMode {
     w.controls.update();
     w.pinLayer.style.display = '';
     this.prompt = null;
+    this.world.hooks.onPresence?.({ x: this.pos.x, y: this.pos.y, z: this.pos.z, ry: 0, mode: 'away' });
     this.emit();
   }
 
   emit() {
     const c = this.driving;
     this.world.hooks.onStreet?.(
-      this.active ? { active: true, driving: !!c, speed: c ? Math.round(Math.abs(c.speed) * 3.6) : 0, prompt: this.prompt } : null
+      this.active
+        ? {
+            active: true,
+            driving: !!c,
+            speed: c ? Math.round(Math.abs(c.speed) * 3.6) : 0,
+            prompt: this.prompt,
+            race: this.race.state(),
+            job: this.jobs.state(),
+            area: this.areaName(),
+          }
+        : null
     );
+  }
+
+  areaName() {
+    const { x, z } = this.pos;
+    if (z > SHORE_Z && z < FAR_SHORE) return "Ko'prik";
+    if (z >= FAR_SHORE) return x < -140 ? 'Qishloq (Bog\'li viloyat)' : 'Narigi qirg\'oq';
+    if (z < -235) return 'Poyga trassasi';
+    if (x > 185) return 'Biznes markaz';
+    return 'Sensey City';
   }
 
   // ─────────── boshqaruv ───────────
@@ -145,10 +190,10 @@ export class StreetMode {
 
   jump() {
     if (this.driving) {
-      if (this.driving.y <= 0.035) this.driving.vy = 5.5;
+      if (this.driving.y <= groundY(this.driving.x, this.driving.z) + 0.035) this.driving.vy = 5.5;
       return;
     }
-    if (this.pos.y <= 0.001) this.vy = JUMP_V;
+    if (this.pos.y <= groundY(this.pos.x, this.pos.z) + 0.001) this.vy = JUMP_V;
   }
 
   interact() {
@@ -168,11 +213,20 @@ export class StreetMode {
     const spot = this._freeSpot(this.pos.x + rx * 3.2, this.pos.z + rz * 3.2, CAR_R);
     // mashina o'yinchi qaragan tomonga qarab turadi
     const ry = Math.atan2(-Math.sin(this.yaw), -Math.cos(this.yaw));
-    this.enterCar({ x: spot.x, z: spot.z, ry, color: COLORS[Math.floor(Math.random() * COLORS.length)] });
+    this.enterCar({ x: spot.x, z: spot.z, ry, color: this.carColor });
+  }
+
+  /** Mashinani to'g'ridan-to'g'ri biror joyga qo'yish (poyga starti) */
+  placeCar(x, z, ry) {
+    if (!this.driving) this.enterCar({ x, z, ry, color: this.carColor });
+    const c = this.driving;
+    Object.assign(c, { x, z, ry, speed: 0, vy: 0, y: groundY(x, z) + 0.03 });
+    this.chaseYaw = 0;
+    this.world.camera.position.set(x - Math.sin(ry) * 7.5, c.y + 3, z - Math.cos(ry) * 7.5);
   }
 
   enterCar(car) {
-    this.driving = { x: car.x, z: car.z, y: 0.03, ry: car.ry, speed: 0, color: car.color, spin: 0, vy: 0 };
+    this.driving = { x: car.x, z: car.z, y: groundY(car.x, car.z) + 0.03, ry: car.ry, speed: 0, color: car.color, spin: 0, vy: 0 };
     this.world.traffic.setPlayer(this.driving);
     this.world.traffic.pedestrian = null;
     this.chaseYaw = 0;
@@ -184,14 +238,15 @@ export class StreetMode {
   exitCar() {
     const c = this.driving;
     if (!c) return;
+    this.race.cancel();
     const rx = Math.cos(c.ry),
       rz = -Math.sin(c.ry);
     const spot = this._freeSpot(c.x - rx * 2.4, c.z - rz * 2.4, 0.4);
-    this.pos.set(spot.x, 0, spot.z);
+    this.pos.set(spot.x, groundY(spot.x, spot.z), spot.z);
     this.yaw = Math.atan2(-Math.sin(c.ry), -Math.cos(c.ry));
     this.pitch = -0.05;
     this.world.traffic.setPlayer(null);
-    this.world.traffic.setParked('player', [{ x: c.x, z: c.z, ry: c.ry, color: c.color }]);
+    this.world.traffic.setParked('player', [{ x: c.x, y: groundY(c.x, c.z) + 0.03, z: c.z, ry: c.ry, color: c.color }]);
     this.driving = null;
     this.prompt = null;
     this.emit();
@@ -199,7 +254,7 @@ export class StreetMode {
 
   enterHouse(entry) {
     const w = this.world;
-    const id = entry.property?._id;
+    const id = entry?.property?._id;
     if (!id || id === 'draft') return;
     w.streetReturn = this.pos.clone();
     this.exit();
@@ -214,10 +269,23 @@ export class StreetMode {
     if (!this.active) return;
     if (this.driving) this._updateCar(dt);
     else this._updateWalk(dt);
+    this.race.update(dt);
+    this.jobs.update(dt);
     this._uiT += dt;
     if (this._uiT > 0.15) {
       this._uiT = 0;
       this.emit();
+    }
+    // do'stlarga joylashuvimizni yuboramiz (sekundiga 6 marta)
+    this._netT += dt;
+    if (this._netT > 0.16) {
+      this._netT = 0;
+      const c = this.driving;
+      this.world.hooks.onPresence?.(
+        c
+          ? { x: c.x, y: c.y, z: c.z, ry: c.ry, mode: 'car', color: c.color }
+          : { x: this.pos.x, y: this.pos.y, z: this.pos.z, ry: Math.atan2(-Math.sin(this.yaw), -Math.cos(this.yaw)), mode: 'walk' }
+      );
     }
   }
 
@@ -225,6 +293,8 @@ export class StreetMode {
     const k = this.world.keys;
     const f = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
     const s = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+    const ground0 = groundY(this.pos.x, this.pos.z);
+    const onGround = this.pos.y <= ground0 + 0.02;
     if (f || s) {
       const speed = (k.has('shift') ? 5.2 : 2.3) * dt;
       const fx = -Math.sin(this.yaw),
@@ -238,12 +308,18 @@ export class StreetMode {
       mz = (mz / len) * speed;
       if (!this.blocked(this.pos.x + mx, this.pos.z, 0.35)) this.pos.x += mx;
       if (!this.blocked(this.pos.x, this.pos.z + mz, 0.35)) this.pos.z += mz;
-      if (this.pos.y <= 0) this.bob += dt * (k.has('shift') ? 14 : 9);
+      if (onGround) this.bob += dt * (k.has('shift') ? 14 : 9);
     }
-    // sakrash va tortishish kuchi
-    this.vy -= GRAVITY * dt;
-    this.pos.y = Math.max(0, this.pos.y + this.vy * dt);
-    if (this.pos.y === 0) this.vy = Math.max(0, this.vy);
+    // sakrash va tortishish kuchi (ko'prik qiyaligida yer sathi balandroq)
+    const ground = groundY(this.pos.x, this.pos.z);
+    if (onGround && this.vy <= 0 && Math.abs(ground - ground0) < 0.4) {
+      this.pos.y = ground;
+      this.vy = 0;
+    } else {
+      this.vy -= GRAVITY * dt;
+      this.pos.y = Math.max(ground, this.pos.y + this.vy * dt);
+      if (this.pos.y === ground) this.vy = Math.max(0, this.vy);
+    }
     this.world.traffic.pedestrian = this.pos;
 
     // yaqin atrofda nima bor: mashina yoki uy eshigi
@@ -251,15 +327,17 @@ export class StreetMode {
     this._nearDoor = null;
     if (!this._nearCar)
       for (const b of this.boxes)
-        if (b.door && b.entry?.property && Math.hypot(b.door.x - this.pos.x, b.door.z - this.pos.z) < 3.2) {
+        if (b.door && b.entry?.property && Math.hypot(b.door.x - this.pos.x, b.door.z - this.pos.z) < 3.4) {
           this._nearDoor = b;
           break;
         }
-    const prompt = this._nearCar
-      ? 'E — mashinaga o\'tirish'
-      : this._nearDoor
-        ? `E — uyga kirish: ${this._nearDoor.entry.property.title}`
-        : null;
+    const prompt =
+      this.jobs.prompt() ||
+      (this._nearCar
+        ? "E — mashinaga o'tirish"
+        : this._nearDoor
+          ? `E — ichkariga kirish: ${this._nearDoor.entry.property.title}`
+          : null);
     if (prompt !== this.prompt) {
       this.prompt = prompt;
       this.emit();
@@ -269,7 +347,8 @@ export class StreetMode {
 
   _place() {
     const cam = this.world.camera;
-    const bob = this.pos.y > 0 ? 0 : Math.sin(this.bob) * 0.035;
+    const ground = groundY(this.pos.x, this.pos.z);
+    const bob = this.pos.y > ground + 0.02 ? 0 : Math.sin(this.bob) * 0.035;
     cam.position.set(this.pos.x, this.pos.y + EYE + bob, this.pos.z);
     cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     this.world.engine.focusShadows(this.pos, 45);
@@ -278,25 +357,34 @@ export class StreetMode {
   _updateCar(dt) {
     const c = this.driving;
     const k = this.world.keys;
-    const throttle = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+    const locked = this.race.locked();
+    const throttle = locked ? 0 : (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
     const steer = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
     const boost = k.has('shift') ? 1.5 : 1;
     if (throttle > 0) c.speed += (c.speed < 0 ? 16 : 9 * boost) * dt;
     else if (throttle < 0) c.speed -= (c.speed > 0 ? 18 : 6) * dt;
-    else c.speed *= Math.max(0, 1 - 0.9 * dt);
+    else c.speed *= Math.max(0, 1 - (locked ? 6 : 0.9) * dt);
     c.speed = THREE.MathUtils.clamp(c.speed, -7, 24 * boost);
     if (Math.abs(c.speed) < 0.05 && !throttle) c.speed = 0;
     c.ry += steer * 1.9 * THREE.MathUtils.clamp(c.speed / 7, -1, 1) * dt;
     const nx = c.x + Math.sin(c.ry) * c.speed * dt,
       nz = c.z + Math.cos(c.ry) * c.speed * dt;
+    const g0 = groundY(c.x, c.z) + 0.03;
+    const onGround = c.y <= g0 + 0.02;
     if (this.blocked(nx, nz, CAR_R)) c.speed *= -0.25;
     else {
       c.x = nx;
       c.z = nz;
     }
-    c.vy -= 18 * dt;
-    c.y = Math.max(0.03, c.y + c.vy * dt);
-    if (c.y <= 0.03) c.vy = Math.max(0, c.vy);
+    const g = groundY(c.x, c.z) + 0.03;
+    if (onGround && c.vy <= 0 && Math.abs(g - g0) < 0.6) {
+      c.y = g;
+      c.vy = 0;
+    } else {
+      c.vy -= 18 * dt;
+      c.y = Math.max(g, c.y + c.vy * dt);
+      if (c.y <= g) c.vy = Math.max(0, c.vy);
+    }
     c.spin -= (c.speed * dt) / 0.34;
     // kuzatuvchi kamera (mashina orqasida)
     this.chaseYaw *= 1 - Math.min(1, dt * 0.8);
@@ -305,7 +393,12 @@ export class StreetMode {
     const cam = this.world.camera;
     cam.position.lerp(desired, 1 - Math.exp(-dt * 6));
     cam.lookAt(c.x + Math.sin(c.ry) * 2, c.y + 1.1, c.z + Math.cos(c.ry) * 2);
-    this.pos.set(c.x, 0, c.z);
+    this.pos.set(c.x, c.y - 0.03, c.z);
     this.world.engine.focusShadows(this.pos, 60);
+    const prompt = this.jobs.prompt() || this.race.prompt() || 'E — mashinadan tushish';
+    if (prompt !== this.prompt) {
+      this.prompt = prompt;
+      this.emit();
+    }
   }
 }

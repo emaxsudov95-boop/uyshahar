@@ -11,6 +11,9 @@ import favoriteRoutes from './routes/favorites.js';
 import inquiryRoutes from './routes/inquiries.js';
 import statsRoutes from './routes/stats.js';
 import designRoutes from './routes/designs.js';
+import gameRoutes from './routes/game.js';
+import http from 'node:http';
+import { initRealtime } from './realtime.js';
 
 const app = express();
 
@@ -38,6 +41,7 @@ app.use('/api/favorites', favoriteRoutes);
 app.use('/api/inquiries', inquiryRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/designs', designRoutes);
+app.use('/api/game', gameRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Bunday manzil topilmadi' }));
 
@@ -54,7 +58,9 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = Number(process.env.PORT) || 5000;
-app.listen(PORT, () => console.log(`🚀 API ishga tushdi: http://localhost:${PORT}`));
+const server = http.createServer(app);
+initRealtime(server, origins); // do'stlar xonalari uchun real vaqt (socket.io)
+server.listen(PORT, () => console.log(`🚀 API ishga tushdi: http://localhost:${PORT}`));
 
 // MongoDB'ga ulanish: muvaffaqiyatsiz bo'lsa har 15 soniyada qayta urinadi
 async function connectWithRetry() {

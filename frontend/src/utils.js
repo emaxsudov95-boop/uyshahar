@@ -13,8 +13,25 @@ export const STATUS = {
     dot: 'bg-ok',
   },
   reserved: { label: () => 'Band qilingan', color: 'text-warn', dot: 'bg-warn' },
-  sold: { label: () => 'Sotilgan', color: 'text-bad', dot: 'bg-bad' },
+  sold: {
+    label: (p) => (p.holders?.length ? (p.dealType === 'own' ? "O'yinchi qurgan" : "O'yinchiniki") : 'Sotilgan'),
+    color: 'text-bad',
+    dot: 'bg-bad',
+  },
 };
+
+export const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('en-US');
+
+/** Mulk menikimi (egalaridan biriman) */
+export const isMine = (p, user) => !!user && (p.holders || []).some((h) => String(h.user) === String(user._id));
+
+/** Mulkning qisqa joylashuvi: uchastka / qavat / bino */
+export function placeLabel(p) {
+  if (p.kind === 'apartment') return `${p.towerFloor}-qavat`;
+  if (p.kind === 'building') return `${p.levels || ''} qavatli bino`;
+  if (p.plot >= 101) return `Qishloq · ${p.plot - 100}`;
+  return `${p.plot}-uchastka`;
+}
 
 export const INQUIRY_STATUS = { new: 'Yangi', contacted: "Bog'lanildi", closed: 'Yopildi' };
 

@@ -63,3 +63,31 @@ export const Designs = {
 export const Stats = {
   get: () => api.get('/stats').then(data),
 };
+
+// O'yin: hamyon, sotib olish/sotish, qurish, ish, poyga, do'stlar xonalari
+export const Game = {
+  me: () => api.get('/game/me').then(data),
+  buy: (id, useRoom = false) => api.post(`/game/buy/${id}`, { useRoom }).then(data),
+  sell: (id, mode, price) => api.post(`/game/sell/${id}`, { mode, price }).then(data),
+  unlist: (id) => api.post(`/game/unlist/${id}`).then(data),
+  demolish: (id) => api.post(`/game/demolish/${id}`).then(data),
+  build: (body) => api.post('/game/build', body).then(data),
+  work: (job, distance) => api.post('/game/work', { job, distance }).then(data),
+  race: (time) => api.post('/game/race', { time }).then(data),
+  races: () => api.get('/game/races').then(data),
+  leaders: () => api.get('/game/leaders').then(data),
+  room: () => api.get('/game/rooms/mine').then(data),
+  createRoom: (name) => api.post('/game/rooms', { name }).then(data),
+  joinRoom: (code) => api.post('/game/rooms/join', { code }).then(data),
+  leaveRoom: () => api.post('/game/rooms/leave').then(data),
+  contribute: (amount) => api.post('/game/rooms/contribute', { amount }).then(data),
+};
+
+/** Socket.io serveri manzili: GitHub Pages'da — Render, lokal/Render'da — shu sayt (Vite proxy yoki Render rewrite emas, to'g'ridan-to'g'ri API) */
+export function socketUrl() {
+  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '');
+  if (typeof location === 'undefined') return '';
+  const h = location.hostname;
+  if (h.endsWith('github.io') || h.endsWith('onrender.com')) return RENDER_API.replace(/\/api$/, '');
+  return ''; // lokal: Vite /socket.io proxy
+}

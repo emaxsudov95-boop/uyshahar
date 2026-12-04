@@ -67,6 +67,7 @@ export class People {
     const walk = clips.find((c) => /walk/i.test(c.name)) || clips[0];
     const idle = clips.find((c) => /idle/i.test(c.name));
     this._spawn(gltf.scene, walk, idle, this.count, 0, 1);
+    this.avatarSource = { scene: gltf.scene, walk, idle }; // do'stlar avatarlari uchun
     this.ready = true;
     // Ikkinchi model (oddiy kiyimdagi ayol) — o'sha Mixamo skeleti, shuning uchun yurish animatsiyasi mos keladi
     try {

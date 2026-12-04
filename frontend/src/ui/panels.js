@@ -1,6 +1,7 @@
 // Asosiy panellar: sarlavha, uylar ro'yxati, uy tafsilotlari, interyer turi paneli, kirish ekrani
 import { store, filtered } from '../store.js';
-import { ICONS, STATUS, STYLE_NAMES, esc, fmtPrice, h } from '../utils.js';
+import { ICONS, STATUS, STYLE_NAMES, esc, fmtPrice, h, isMine, money, placeLabel } from '../utils.js';
+import { citySalePrice, holdLeft } from '../../../backend/game/rules.js';
 
 const GRADIENTS = {
   modern: 'linear-gradient(135deg,#d9cdb8,#8a7a63)',
@@ -46,10 +47,12 @@ export function header(actions) {
       <select data-quality class="glass rounded-full text-xs px-3 py-2.5 outline-none hidden xl:block" title="Grafika sifati">
         <option value="high">Yuqori sifat</option><option value="medium">O'rtacha</option><option value="low">Tez (past)</option>
       </select>
+      <button data-wallet class="btn btn-ghost !py-2.5 tabular-nums" title="Hamyon: mulklarim, ish, poyga va reyting">💰 <span data-balance>$100,000</span></button>
+      <button data-friends class="btn btn-ghost !py-2.5 hidden md:inline-flex relative" title="Do'stlar bilan xona: birga pul yig'ish va uy qurish">👥 Do'stlar<span data-online class="hidden ml-1 text-[10px] font-bold rounded-full bg-ok text-ink px-1.5"></span></button>
       <button data-user class="btn btn-ghost !py-2.5">${ICONS.user}<span data-user-label>Kirish</span></button>
-      <button data-street class="btn btn-ghost !py-2.5 hidden md:inline-flex" title="Shaharda piyoda yuring, mashina haydang">🚶 Ko'chaga chiqish</button>
+      <button data-street class="btn btn-ghost !py-2.5 hidden md:inline-flex" title="Shaharda piyoda yuring, mashina haydang">🚶 Ko'chaga</button>
       <button data-build class="btn btn-ghost !py-2.5 hidden md:inline-flex">${ICONS.home} Uy qurish</button>
-      <button data-add class="btn btn-primary !py-2.5 hidden sm:inline-flex">${ICONS.plus} E'lon joylash</button>
+      <button data-add class="btn btn-primary !py-2.5 hidden" data-agent-only>${ICONS.plus} E'lon joylash</button>
     </div>
   </header>`);
   el.querySelector('[data-home]').onclick = () => actions.home();
@@ -61,6 +64,8 @@ export function header(actions) {
   el.querySelector('[data-add]').onclick = () => actions.openCabinet('add');
   el.querySelector('[data-build]').onclick = () => actions.openBuilder();
   el.querySelector('[data-street]').onclick = () => actions.enterStreet();
+  el.querySelector('[data-wallet]').onclick = () => actions.openWallet();
+  el.querySelector('[data-friends]').onclick = () => actions.openFriends();
   el.querySelectorAll('[data-nav]').forEach((b) => (b.onclick = () => actions.nav(b.dataset.nav)));
 
   const api = {
@@ -76,8 +81,26 @@ export function header(actions) {
       });
     },
     render() {
-      const u = store.get().user;
+      const s = store.get();
+      const u = s.user;
       el.querySelector('[data-user-label]').textContent = u ? u.name.split(' ')[0] : 'Kirish';
+      el.querySelector('[data-balance]').textContent = u && s.game ? money(s.game.balance) : '$100,000';
+      const add = el.querySelector('[data-add]');
+      const agent = u && (u.role === 'agent' || u.role === 'admin');
+      add.classList.toggle('hidden', !agent);
+      add.classList.toggle('sm:inline-flex', !!agent);
+      const on = el.querySelector('[data-online]');
+      const room = s.game?.room;
+      const n = room ? (room.online || []).length : 0;
+      on.textContent = room ? `${n}/${room.members.length}` : '';
+      on.classList.toggle('hidden', !room);
+    },
+    /** Hamyon raqamini "sakratish" (pul tushganda) */
+    flashWallet(up = true) {
+      const b = el.querySelector('[data-wallet]');
+      b.classList.remove('flash-up', 'flash-down');
+      void b.offsetWidth;
+      b.classList.add(up ? 'flash-up' : 'flash-down');
     },
   };
   return api;
@@ -105,7 +128,10 @@ export function listPanel(actions) {
         <span class="w-px bg-white/10 mx-0.5"></span>
         <button class="chip" data-kind="house">Uylar</button>
         <button class="chip" data-kind="apartment">Kvartiralar</button>
+        <button class="chip" data-kind="building">Binolar</button>
+        <button class="chip" data-kind="village">Qishloq</button>
         <button class="chip" data-kind="pool">Basseynli</button>
+        <button class="chip" data-kind="mine">🔑 Mening mulkim</button>
       </div>
       <div class="mt-3 grid grid-cols-2 gap-2">
         <select data-sort class="field !py-2 !text-xs">
@@ -170,8 +196,9 @@ export function listPanel(actions) {
         const fav = s.favorites.has(p._id);
         const card = h(`<button data-id="${p._id}" class="w-full text-left rounded-2xl p-2.5 flex gap-3 transition border hover:bg-white/[.04] ${s.selectedId === p._id ? 'bg-white/[.06] border-sand-300/30' : 'border-transparent'}">
           <div class="thumb w-[104px] h-[84px] rounded-xl shrink-0 relative overflow-hidden" style="${thumbStyle(p)}">
-            <span class="absolute left-1.5 top-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-black/55">${p.kind === 'apartment' ? `${p.towerFloor}-qavat` : `${p.plot}-uchastka`}</span>
+            <span class="absolute left-1.5 top-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-black/55">${placeLabel(p)}</span>
             ${fav ? `<span class="absolute right-1.5 top-1.5 text-bad">${ICONS.heartFill}</span>` : ''}
+            ${isMine(p, s.user) ? `<span class="absolute left-1.5 bottom-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sand-100 text-ink">🔑 Meniki</span>` : ''}
           </div>
           <div class="min-w-0 flex-1 py-0.5">
             <div class="text-[11px] text-mute flex items-center gap-1.5">${statusBadge(p)}<span>· ${STYLE_NAMES[p.style] || ''}</span></div>
@@ -203,6 +230,51 @@ export function listPanel(actions) {
   return api;
 }
 
+// ─────────────────────────── O'yin: sotib olish / sotish bloki ───────────────────────────
+function economyBlock(p, s) {
+  const u = s.user;
+  const owners = p.holders || [];
+  const mine = isMine(p, u);
+  const forSale = p.dealType === 'sale' && p.status === 'available';
+  const isHouse = (p.kind || 'house') === 'house';
+  const ownersHtml = owners.length
+    ? `<div class="text-xs text-mute mt-2">Egalari: ${owners
+        .map((o) => `<b class="text-sand-100">${esc(o.name)}</b>${owners.length > 1 ? ` <span class="opacity-70">${Math.round((o.share ?? 1) * 100)}%</span>` : ''}`)
+        .join(', ')}</div>`
+    : '';
+  let body = '';
+  if (s.offline) body = forSale || mine ? `<div class="text-xs text-mute">Sotib olish va sotish uchun server ulanishi kerak.</div>` : '';
+  else if (!u)
+    body = forSale
+      ? `<button data-buy class="btn btn-primary w-full">Sotib olish — ${money(p.price)}</button><div class="text-[11px] text-mute mt-1.5">Ro'yxatdan o'tgan har bir o'yinchiga $100,000 beriladi</div>`
+      : '';
+  else if (mine) {
+    const left = holdLeft(p);
+    const city = citySalePrice(p);
+    const bonus = p.buildCost && p.paidPrice === p.buildCost ? 40 : 12;
+    body = `
+      <div class="grid grid-cols-2 gap-2">
+        <button data-sell-city class="btn btn-primary !text-[12.5px]" ${left > 0 ? 'disabled' : ''}>Shaharga sotish<br>${money(city)}</button>
+        ${forSale ? `<button data-unlist class="btn btn-ghost !text-[12.5px]">Sotuvdan olish</button>` : `<button data-sell-market class="btn btn-ghost !text-[12.5px]">Bozorga qo'yish<br><span class="text-mute">o'z narxingizda</span></button>`}
+      </div>
+      <div class="text-[11px] text-mute mt-1.5">${left > 0 ? `Shaharga sotish ${Math.ceil(left)} daqiqadan keyin ochiladi · ` : ''}Shahar +${bonus}% foyda bilan sotib oladi</div>
+      <div data-market-form class="hidden mt-2 gap-2"><input data-market-price type="number" min="1000" step="1000" class="field !py-2" value="${Math.round((city * 1.3) / 1000) * 1000}"/><button data-market-ok class="btn btn-primary !py-2">Qo'yish</button></div>
+      ${forSale ? `<div class="text-[11px] text-ok mt-1.5">Bozorda ${money(p.price)} ga sotuvda — kimdir sotib olsa, pul egalariga tushadi</div>` : ''}
+      ${isHouse && owners.length === 1 ? `<button data-demolish class="mt-2 text-[11px] text-bad/80 hover:text-bad underline-offset-2 hover:underline">Uyni buzish — uchastka bo'shaydi, yangisini qurasiz</button>` : ''}`;
+  } else if (forSale) {
+    const room = s.game?.room;
+    const bal = s.game?.balance ?? 0;
+    body = `
+      <button data-buy class="btn btn-primary w-full">Sotib olish — ${money(p.price)}</button>
+      ${room ? `<button data-buy-room class="btn btn-ghost w-full mt-2">👥 Do'stlar hamyonidan · ${money(room.fund)}</button>` : `<div class="text-[11px] text-mute mt-1.5">Pul yetmasa — «Do'stlar» xonasida birga pul yig'ing</div>`}
+      ${bal < p.price ? `<div class="text-[11px] text-warn mt-1.5">Sizda ${money(bal)} bor — yana ${money(p.price - bal)} kerak. Taksi, kuryer yoki poygada ishlang!</div>` : ''}`;
+  } else if (owners.length) body = `<div class="text-xs text-mute">Bu mulk hozir sotuvda emas.</div>`;
+  if (!body && !ownersHtml) return '';
+  return `<div class="mt-4 rounded-2xl bg-white/[.04] border ${mine ? 'border-sand-300/30' : 'border-white/5'} p-3.5">
+    <div class="text-[11px] uppercase tracking-[0.2em] text-sand-300 mb-2">${mine ? '🔑 Sizning mulkingiz' : "O'yin · bozor"}</div>
+    ${body}${ownersHtml}</div>`;
+}
+
 // ─────────────────────────── Uy tafsilotlari ───────────────────────────
 export function detailPanel(actions) {
   const el = h(`<aside class="pe absolute right-5 top-[88px] bottom-5 w-[408px] max-w-[calc(100vw-2.5rem)] glass rounded-3xl overflow-hidden flex flex-col z-10 transition-all duration-500" style="transform:translateX(115%);opacity:0"></aside>`);
@@ -213,7 +285,8 @@ export function detailPanel(actions) {
       current = p;
       const s = store.get();
       const fav = s.favorites.has(p._id);
-      const isHouse = p.kind !== 'apartment';
+      const isHouse = (p.kind || 'house') === 'house';
+      const isBld = p.kind === 'building';
       const stat = (icon, val, label) =>
         `<div class="rounded-2xl bg-white/[.04] border border-white/5 p-3"><div class="text-sand-300">${icon}</div><div class="font-semibold mt-1.5 text-[15px]">${val}</div><div class="text-[10.5px] text-mute uppercase tracking-wider mt-0.5">${label}</div></div>`;
       el.innerHTML = `
@@ -221,7 +294,7 @@ export function detailPanel(actions) {
           <div data-hero class="absolute inset-0" style="${thumbStyle(p)}"></div>
           <div class="absolute inset-0 bg-gradient-to-t from-[#0e1014] via-transparent to-black/20"></div>
           <button data-close class="absolute right-4 top-4 w-9 h-9 rounded-full glass flex items-center justify-center">${ICONS.close}</button>
-          ${!isHouse ? `<button data-tower class="absolute left-4 top-4 glass rounded-full px-3.5 py-2 text-xs font-semibold flex items-center gap-1">${ICONS.arrowL} Sensey Tower</button>` : ''}
+          ${p.kind === 'apartment' ? `<button data-tower class="absolute left-4 top-4 glass rounded-full px-3.5 py-2 text-xs font-semibold flex items-center gap-1">${ICONS.arrowL} Sensey Tower</button>` : ''}
           <button data-fav class="absolute right-15 top-4 w-9 h-9 rounded-full glass flex items-center justify-center ${fav ? 'text-bad' : ''}" title="Sevimlilarga">${fav ? ICONS.heartFill : ICONS.heart}</button>
           <div class="absolute left-5 bottom-4 flex items-center gap-2 text-xs font-semibold">
             <span class="glass rounded-full px-3 py-1.5">${statusBadge(p)}</span>
@@ -233,11 +306,12 @@ export function detailPanel(actions) {
           <h2 class="font-serif text-[34px] leading-[1.05] mt-1.5">${esc(p.title)}</h2>
           <div class="text-sm text-mute mt-1.5">${esc(p.address)}</div>
           <div class="font-serif text-[40px] leading-none mt-5">${fmtPrice(p)}</div>
+          ${economyBlock(p, s)}
           <div class="grid grid-cols-3 gap-2 mt-5">
             ${stat(ICONS.area, `${p.area} m²`, 'Maydon')}
             ${stat(ICONS.bed, p.bedrooms, 'Yotoqxona')}
             ${stat(ICONS.bath, p.bathrooms, 'Hammom')}
-            ${stat(ICONS.floors, isHouse ? `${p.floors} qavat` : `${p.towerFloor}-qavat`, isHouse ? 'Qavatlar' : 'Joylashuv')}
+            ${stat(ICONS.floors, isHouse ? `${p.floors} qavat` : isBld ? `${p.levels} qavat` : `${p.towerFloor}-qavat`, isHouse || isBld ? 'Qavatlar' : 'Joylashuv')}
             ${stat(ICONS.car, p.garage ? `${p.garage} joy` : "Yo'q", isHouse ? 'Garaj' : 'Avtoturargoh')}
             ${stat(ICONS.pool, p.pool ? 'Bor' : "Yo'q", 'Basseyn')}
           </div>
@@ -264,6 +338,20 @@ export function detailPanel(actions) {
       el.querySelector('[data-tour]').onclick = () => actions.enterTour(p._id);
       el.querySelector('[data-inquiry]').onclick = () => actions.openInquiry(p);
       el.querySelector('[data-tower]')?.addEventListener('click', () => actions.openTower());
+      // o'yin: sotib olish / sotish
+      const on = (sel, fn) => el.querySelector(sel)?.addEventListener('click', fn);
+      on('[data-buy]', () => actions.buy(p, false));
+      on('[data-buy-room]', () => actions.buy(p, true));
+      on('[data-sell-city]', () => actions.sell(p, 'city'));
+      on('[data-unlist]', () => actions.unlist(p));
+      on('[data-demolish]', () => actions.demolish(p));
+      on('[data-sell-market]', () => {
+        const f = el.querySelector('[data-market-form]');
+        f.classList.toggle('hidden');
+        f.classList.toggle('flex');
+        f.querySelector('input').focus();
+      });
+      on('[data-market-ok]', () => actions.sell(p, 'market', Number(el.querySelector('[data-market-price]').value)));
       const g = el.querySelector('[data-garage]');
       if (g)
         g.onclick = () => {

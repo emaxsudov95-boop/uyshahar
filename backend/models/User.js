@@ -21,6 +21,12 @@ const userSchema = new mongoose.Schema(
     },
     role: { type: String, enum: ['user', 'agent', 'admin'], default: 'user' },
     favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Property' }],
+    // O'yin iqtisodi: har bir o'yinchi $100,000 bilan boshlaydi
+    balance: { type: Number, default: 100000, min: 0 },
+    earned: { type: Number, default: 0 },
+    lastWorkAt: { type: Date },
+    lastRaceAt: { type: Date },
+    room: { type: mongoose.Schema.Types.ObjectId, ref: 'Room' },
   },
   { timestamps: true }
 );

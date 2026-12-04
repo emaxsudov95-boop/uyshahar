@@ -49,12 +49,13 @@ function seeded(seed) {
 }
 
 export function makePlan(p) {
-  const apartment = p.kind === 'apartment';
+  // biznes binosining tepasidagi penthaus ham kvartira kabi quriladi
+  const apartment = p.kind === 'apartment' || p.kind === 'building';
   const floors = apartment ? 1 : clamp(p.floors || 1, 1, 2);
   const beds = clamp(p.bedrooms || 2, 1, 6);
   const style = apartment ? 'tower' : p.style || 'modern';
   // urug': uchastka/qavat raqami va uslubdan — har bir uy o'ziga xos rejaga ega bo'ladi
-  const seed = (p.plot || 0) * 101 + (p.towerFloor || 0) * 37 + ['modern', 'classic', 'dark', 'mediterranean', 'tower'].indexOf(style) * 7 + 1;
+  const seed = (p.plot || 0) * 101 + (p.towerFloor || 0) * 37 + (p.slot || 0) * 53 +['modern', 'classic', 'dark', 'mediterranean', 'tower'].indexOf(style) * 7 + 1;
   const rs = seeded(seed);
   const aspect = 1.3 + rs() * 0.45;
   const per = ((p.area || 150) * (apartment ? 0.9 : 0.8)) / floors;

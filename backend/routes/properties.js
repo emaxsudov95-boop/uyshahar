@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import Property, { PLOT_COUNT } from '../models/Property.js';
+import Property, { allPlots } from '../models/Property.js';
 import Design from '../models/Design.js';
 import { protect } from '../middleware/auth.js';
 
@@ -7,7 +7,7 @@ const router = Router();
 
 const EDITABLE = [
   'title', 'description', 'kind', 'style', 'dealType', 'status', 'price', 'area', 'landArea',
-  'bedrooms', 'bathrooms', 'floors', 'garage', 'pool', 'yearBuilt', 'plot', 'towerFloor',
+  'bedrooms', 'bathrooms', 'floors', 'garage', 'pool', 'yearBuilt', 'plot', 'towerFloor', 'slot', 'levels',
   'district', 'address', 'features', 'accent', 'agent',
 ];
 
@@ -52,9 +52,9 @@ router.get('/', async (req, res) => {
 // GET /api/properties/plots — bo'sh uchastkalar
 router.get('/plots', async (req, res) => {
   const used = (await Property.find({ plot: { $type: 'number' } }).select('plot')).map((p) => p.plot);
-  const free = [];
-  for (let i = 1; i <= PLOT_COUNT; i++) if (!used.includes(i)) free.push(i);
-  res.json({ total: PLOT_COUNT, used: used.sort((a, b) => a - b), free });
+  const all = allPlots();
+  const free = all.filter((n) => !used.includes(n));
+  res.json({ total: all.length, used: used.sort((a, b) => a - b), free });
 });
 
 // GET /api/properties/mine — agentning o'z e'lonlari
@@ -71,6 +71,12 @@ router.get('/:id', async (req, res) => {
 });
 
 async function validatePlacement(data, currentId) {
+  if (data.kind === 'building') {
+    data.plot = undefined;
+    if (!data.slot) return 'Bino uchun joy raqamini kiriting';
+    const taken = await Property.findOne({ kind: 'building', slot: data.slot, _id: { $ne: currentId } });
+    return taken ? `${data.slot}-joy band` : null;
+  }
   if (data.kind === 'apartment') {
     data.plot = undefined;
     if (!data.towerFloor) return 'Kvartira uchun qavat raqamini kiriting';
@@ -88,12 +94,8 @@ router.post('/', protect, async (req, res) => {
   data.kind = data.kind || 'house';
   const isAgent = req.user.role === 'agent' || req.user.role === 'admin';
   if (!isAgent) {
-    // oddiy foydalanuvchi faqat o'zi uchun uy qura oladi (sotuvga qo'yolmaydi)
-    if (data.dealType !== 'own' || data.kind !== 'house') {
-      return res.status(403).json({ message: "E'lon joylash uchun agent hisobi kerak. Siz o'zingiz uchun uy qura olasiz." });
-    }
-    const count = await Property.countDocuments({ owner: req.user._id, dealType: 'own' });
-    if (count >= 3) return res.status(400).json({ message: "Ko'pi bilan 3 ta shaxsiy uy qurish mumkin" });
+    // oddiy foydalanuvchi uyni faqat o'yin orqali (pul to'lab) quradi: POST /api/game/build
+    return res.status(403).json({ message: "Uy qurish uchun «Uy qurish» rejimidan foydalaning (qurilish pullik)." });
   }
   if (data.dealType === 'own') {
     data.price = 0;
@@ -127,11 +129,15 @@ async function loadOwned(req, res) {
 router.put('/:id', protect, async (req, res) => {
   const item = await loadOwned(req, res);
   if (!item) return;
-  const data = { kind: item.kind, plot: item.plot, towerFloor: item.towerFloor, ...pick(req.body || {}) };
   if (req.user.role === 'user') {
-    // oddiy foydalanuvchi shaxsiy uyini sotuvdagi e'longa aylantira olmaydi
-    Object.assign(data, { dealType: 'own', kind: 'house', price: 0 });
+    // oddiy foydalanuvchi faqat nom va tavsifni o'zgartiradi (narx/o'lcham — faqat o'yin API orqali)
+    const b = req.body || {};
+    if (b.title !== undefined) item.title = String(b.title).slice(0, 60);
+    if (b.description !== undefined) item.description = String(b.description).slice(0, 2000);
+    await item.save();
+    return res.json(item);
   }
+  const data = { kind: item.kind, plot: item.plot, towerFloor: item.towerFloor, slot: item.slot, ...pick(req.body || {}) };
   const err = await validatePlacement(data, item._id);
   if (err) return res.status(400).json({ message: err });
   Object.assign(item, data);
@@ -143,6 +149,10 @@ router.put('/:id', protect, async (req, res) => {
 router.delete('/:id', protect, async (req, res) => {
   const item = await loadOwned(req, res);
   if (!item) return;
+  // do'stlar bilan birga olingan mulkni bir kishi o'chirib yubormasin
+  if (req.user.role !== 'admin' && (item.holders || []).some((h) => h.user && !h.user.equals(req.user._id))) {
+    return res.status(403).json({ message: "Bu mulk do'stlaringiz bilan umumiy — uni o'chirib bo'lmaydi, sotish mumkin" });
+  }
   await item.deleteOne();
   await Design.deleteMany({ property: item._id });
   res.json({ ok: true });

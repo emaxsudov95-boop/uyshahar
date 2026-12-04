@@ -3,9 +3,10 @@ import User from '../models/User.js';
 import Inquiry from '../models/Inquiry.js';
 import Setting from '../models/Setting.js';
 import { properties } from './data.js';
-import { extraApartments, extraHouses } from './extra.js';
+import { extraApartments, extraBuildings, extraHouses, extraVillage } from './extra.js';
+import { START_BALANCE } from '../game/rules.js';
 
-const SEED_VERSION = 2;
+const SEED_VERSION = 3;
 
 async function ensureAdmin() {
   const email = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
@@ -27,6 +28,9 @@ async function ensureAdmin() {
  */
 export async function ensureSeed({ reset = false } = {}) {
   const admin = await ensureAdmin();
+  // o'yin paydo bo'lishidan oldin ro'yxatdan o'tganlarga ham boshlang'ich pul
+  const migrated = await User.updateMany({ balance: { $exists: false } }, { $set: { balance: START_BALANCE, earned: 0 } });
+  if (migrated.modifiedCount) console.log(`💰 ${migrated.modifiedCount} ta foydalanuvchiga $${START_BALANCE.toLocaleString('en-US')} berildi`);
   if (reset) {
     await Promise.all([Property.deleteMany({}), Inquiry.deleteMany({}), Setting.deleteOne({ key: 'seedVersion' })]);
     console.log('🧹 Uylar va arizalar tozalandi');
@@ -41,10 +45,13 @@ export async function ensureSeed({ reset = false } = {}) {
 
   const usedPlots = new Set((await Property.find({ plot: { $type: 'number' } }).select('plot')).map((p) => p.plot));
   const usedFloors = (await Property.find({ kind: 'apartment' }).select('towerFloor')).map((p) => p.towerFloor);
-  const houses = extraHouses().filter((h) => !usedPlots.has(h.plot));
-  const apts = extraApartments(usedFloors);
-  const docs = [...houses, ...apts].map((p) => ({ ...p, owner: admin?._id }));
+  const usedSlots = new Set((await Property.find({ kind: 'building' }).select('slot')).map((p) => p.slot));
+  const houses = ver < 2 ? extraHouses().filter((h) => !usedPlots.has(h.plot)) : [];
+  const apts = ver < 2 ? extraApartments(usedFloors) : [];
+  const village = extraVillage().filter((h) => !usedPlots.has(h.plot));
+  const towers = extraBuildings().filter((b) => !usedSlots.has(b.slot));
+  const docs = [...houses, ...apts, ...village, ...towers].map((p) => ({ ...p, owner: admin?._id }));
   if (docs.length) await Property.insertMany(docs);
   await Setting.findOneAndUpdate({ key: 'seedVersion' }, { value: SEED_VERSION }, { upsert: true });
-  console.log(`🏙️ Shahar kengaytirildi: ${houses.length} ta uy va ${apts.length} ta kvartira qo'shildi`);
+  console.log(`🏙️ Shahar kengaytirildi: +${houses.length} uy, +${apts.length} kvartira, +${village.length} qishloq uyi, +${towers.length} bino`);
 }

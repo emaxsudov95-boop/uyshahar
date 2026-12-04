@@ -260,6 +260,7 @@ export class Traffic {
     const obstacles = [...this.moving];
     if (this.player) obstacles.push({ pos: this.player });
     if (this.pedestrian) obstacles.push({ pos: this.pedestrian });
+    for (const r of this.remote || []) obstacles.push({ pos: r });
     // oldindagi mashinaga yaqinlashganda sekinlash
     for (const c of this.moving) {
       let free = 1;
@@ -285,6 +286,8 @@ export class Traffic {
       const p = this.player;
       this._writeCar(i++, p.x, p.y ?? 0.03, p.z, p.ry, p.color, p.spin || 0);
     }
+    // do'stlarning mashinalari (real vaqtda)
+    for (const p of this.remote || []) if (i < MAX) this._writeCar(i++, p.x, p.y ?? 0.03, p.z, p.ry, p.color, p.spin || 0);
     for (const c of this.moving) this._writeCar(i++, c.pos.x, c.pos.y, c.pos.z, c.ry, c.color, c.spin);
     if (this._rebuildStatic) {
       this._static = [];

@@ -1,7 +1,8 @@
 // "O'yin" rejimlari interfeysi: minora qavatlari, uy quruvchi va mebel muharriri panellari
 import { store } from '../store.js';
-import { ICONS, STATUS, STYLE_NAMES, esc, fmtPricePlain, h } from '../utils.js';
+import { ICONS, STATUS, STYLE_NAMES, esc, fmtPricePlain, h, money } from '../utils.js';
 import { CATALOG } from '../three/catalog.js';
+import { buildCost } from '../../../backend/game/rules.js';
 
 // ─────────────────────────── Sensey Tower: qavatlar ro'yxati ───────────────────────────
 export function towerPanel(actions) {
@@ -101,6 +102,13 @@ export function builderPanel(actions) {
       <div><div class="flex justify-between items-baseline"><span class="label">Yotoqxonalar</span><span data-out="bedrooms" class="text-sm font-semibold text-sand-100"></span></div><input type="range" data-k="bedrooms" min="1" max="6" step="1" class="w-full accent-[#dccbb0]"/></div>
       <div><div class="flex justify-between items-baseline"><span class="label">Hammomlar</span><span data-out="bathrooms" class="text-sm font-semibold text-sand-100"></span></div><input type="range" data-k="bathrooms" min="1" max="4" step="1" class="w-full accent-[#dccbb0]"/></div>
       <label class="flex items-center justify-between glass-light rounded-xl px-4 py-3 text-sm cursor-pointer"><span>Basseyn</span><input type="checkbox" data-k="pool" class="w-4 h-4 accent-[#dccbb0]"/></label>
+      <div data-costbox class="rounded-2xl bg-white/[.04] border border-white/5 p-3.5">
+        <div class="flex justify-between items-baseline"><span class="label !mb-0">Qurilish narxi</span><span data-cost class="font-serif text-[28px] tabular-nums"></span></div>
+        <div data-cost-sub class="text-[11px] text-mute mt-0.5"></div>
+        <div data-fund class="mt-2.5 flex gap-1.5"><button class="chip flex-1 justify-center !py-1.5" data-pay="me">O'z pulimdan</button><button class="chip flex-1 justify-center !py-1.5" data-pay="room">👥 Do'stlar hamyonidan</button></div>
+        <div class="text-[11px] text-mute mt-2">10 daqiqadan keyin shaharga <b class="text-sand-100">+40%</b> qimmatiga sotish mumkin.</div>
+      </div>
+      <div data-coop class="text-[11px] text-sand-200 leading-relaxed" style="display:none">👥 <b>Birga qurish</b> — sozlamalarni kim o'zgartirsa ham, xonadagi hammada darhol ko'rinadi. <span data-coop-last class="text-mute"></span></div>
       <div data-sale class="space-y-3" style="display:none">
         <div><label class="label">Maqsad</label><select data-k="dealType" class="field"><option value="own">O'zim uchun (shaxsiy)</option><option value="sale">Sotuvga qo'yish</option><option value="rent">Ijaraga berish</option></select></div>
         <div data-price style="display:none"><label class="label">Narx ($)</label><input data-k="price" type="number" min="0" class="field" value="250000"/></div>
@@ -112,14 +120,21 @@ export function builderPanel(actions) {
       <button data-save class="btn btn-primary">${ICONS.home} Qurish</button>
     </div>
   </aside>`);
-  const draft = { title: 'Mening uyim', style: 'modern', floors: 2, area: 220, bedrooms: 3, bathrooms: 2, garage: 1, pool: false, dealType: 'own', price: 250000 };
+  const draft = { title: 'Mening uyim', style: 'modern', floors: 2, area: 220, bedrooms: 3, bathrooms: 2, garage: 1, pool: false, dealType: 'own', price: 250000, pay: 'me' };
   let plotId = null;
   let timer = null;
+  let coop = false;
+  let freeList = [];
   const q = (s) => el.querySelector(s);
-  const changed = () => {
+  const SHARED = ['title', 'style', 'floors', 'area', 'bedrooms', 'bathrooms', 'garage', 'pool'];
+  const changed = (local = true) => {
     clearTimeout(timer);
     sync();
-    timer = setTimeout(() => plotId && actions.previewBuild(plotId, { ...draft }), 220);
+    timer = setTimeout(() => {
+      if (!plotId) return;
+      actions.previewBuild(plotId, { ...draft });
+      if (coop && local) actions.builderSync?.(plotId, Object.fromEntries(SHARED.map((k) => [k, draft[k]])));
+    }, 220);
   };
   const sync = () => {
     for (const k of ['area', 'bedrooms', 'bathrooms']) {
@@ -130,11 +145,29 @@ export function builderPanel(actions) {
     q('[data-k="title"]').value = draft.title;
     for (const [sel, key] of [['[data-style]', 'style'], ['[data-floors]', 'floors'], ['[data-garage]', 'garage']])
       q(sel).querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('active', String(draft[key]) === b.dataset.v));
-    const u = store.get().user;
+    const s = store.get();
+    const u = s.user;
     const agent = u && (u.role === 'agent' || u.role === 'admin');
     q('[data-sale]').style.display = agent ? '' : 'none';
     q('[data-price]').style.display = agent && draft.dealType !== 'own' ? '' : 'none';
+    // qurilish narxi (server bilan bir xil formula)
+    const listing = agent && draft.dealType !== 'own';
+    q('[data-costbox]').style.display = listing ? 'none' : '';
+    const room = s.game?.room;
+    if (!room && draft.pay === 'room') draft.pay = 'me';
+    const cost = buildCost({ ...draft, plot: plotId });
+    const have = draft.pay === 'room' ? room?.fund ?? 0 : s.game?.balance ?? 0;
+    q('[data-cost]').textContent = money(cost);
+    q('[data-cost-sub]').innerHTML = !u
+      ? "Qurish uchun tizimga kiring — har bir o'yinchiga $100,000 beriladi"
+      : `${draft.pay === 'room' ? 'Xona hamyonida' : 'Sizda'}: <b class="${have >= cost ? 'text-ok' : 'text-warn'}">${money(have)}</b>${have < cost ? ` · yana ${money(cost - have)} kerak` : ''}${plotId >= 101 ? ' · qishloqda 40% arzon' : ''}`;
+    q('[data-fund]').style.display = room ? '' : 'none';
+    q('[data-fund]').querySelectorAll('[data-pay]').forEach((b) => b.classList.toggle('active', b.dataset.pay === draft.pay));
+    q('[data-save]').innerHTML = listing ? `${ICONS.home} Qurish` : `${ICONS.home} Qurish — ${money(cost)}`;
+    q('[data-save]').disabled = !listing && !!u && have < cost; // pul yetmasa — tugma o'chiq
+    q('[data-coop]').style.display = coop ? '' : 'none';
   };
+  q('[data-fund]').querySelectorAll('[data-pay]').forEach((b) => (b.onclick = () => ((draft.pay = b.dataset.pay), sync())));
   for (const [sel, key, num] of [['[data-style]', 'style', false], ['[data-floors]', 'floors', true], ['[data-garage]', 'garage', true]])
     q(sel).querySelectorAll('[data-v]').forEach(
       (b) =>
@@ -145,7 +178,7 @@ export function builderPanel(actions) {
     );
   for (const k of ['area', 'bedrooms', 'bathrooms']) q(`[data-k="${k}"]`).oninput = (e) => ((draft[k] = Number(e.target.value)), changed());
   q('[data-k="pool"]').onchange = (e) => ((draft.pool = e.target.checked), changed());
-  q('[data-k="title"]').oninput = (e) => (draft.title = e.target.value);
+  q('[data-k="title"]').oninput = (e) => ((draft.title = e.target.value), coop && changed());
   q('[data-k="dealType"]').onchange = (e) => ((draft.dealType = e.target.value), sync());
   q('[data-k="price"]').oninput = (e) => (draft.price = Number(e.target.value));
   q('[data-k="plot"]').onchange = (e) => {
@@ -170,27 +203,65 @@ export function builderPanel(actions) {
     }
   };
 
+  const plotName = (p) => (p >= 101 ? `Qishloq · ${p - 100}-uchastka` : `${p}-uchastka`);
   const api = {
     el,
     get open() {
       return !!plotId;
     },
-    show(freePlots, startPlot) {
+    get plotId() {
+      return plotId;
+    },
+    get coop() {
+      return coop;
+    },
+    show(freePlots, startPlot, opts = {}) {
+      freeList = freePlots;
       const sel = q('[data-k="plot"]');
-      sel.innerHTML = freePlots.map((p) => `<option value="${p}">${p}-uchastka</option>`).join('');
+      sel.innerHTML = freePlots.map((p) => `<option value="${p}">${plotName(p)}</option>`).join('');
       plotId = startPlot || freePlots[0] || null;
       if (plotId) sel.value = plotId;
       draft.dealType = 'own';
+      coop = !!opts.coop;
+      if (coop) draft.pay = 'room';
+      if (opts.draft) Object.assign(draft, opts.draft);
+      q('[data-coop-last]').textContent = '';
       el.style.transform = '';
       el.style.opacity = '1';
       sync();
       if (plotId) {
         actions.focusPlot(plotId);
         actions.previewBuild(plotId, { ...draft });
+        if (coop) actions.builderSync?.(plotId, Object.fromEntries(SHARED.map((k) => [k, draft[k]])));
       }
+    },
+    /** Do'st quruvchida biror narsani o'zgartirdi */
+    applyRemote(remotePlot, remote, name) {
+      if (!plotId || !coop) return;
+      for (const k of SHARED) if (remote[k] !== undefined) draft[k] = remote[k];
+      draft.area = Math.min(420, Math.max(100, Number(draft.area) || 200));
+      draft.floors = Number(draft.floors) === 1 ? 1 : 2;
+      draft.garage = Math.min(2, Math.max(0, Number(draft.garage) || 0));
+      draft.bedrooms = Math.min(6, Math.max(1, Number(draft.bedrooms) || 2));
+      draft.bathrooms = Math.min(4, Math.max(1, Number(draft.bathrooms) || 1));
+      draft.pool = !!draft.pool;
+      draft.title = String(draft.title || '').slice(0, 60);
+      if (!['modern', 'classic', 'dark', 'mediterranean'].includes(draft.style)) draft.style = 'modern';
+      if (remotePlot !== plotId && freeList.includes(remotePlot)) {
+        actions.previewBuild(plotId, null);
+        plotId = remotePlot;
+        q('[data-k="plot"]').value = plotId;
+        actions.focusPlot(plotId);
+      }
+      q('[data-coop-last]').textContent = `Oxirgi o'zgarish: ${String(name || '').split(' ')[0]}`;
+      changed(false);
+    },
+    refresh() {
+      if (plotId) sync();
     },
     hide() {
       plotId = null;
+      coop = false;
       el.style.transform = 'translateX(115%)';
       el.style.opacity = '0';
     },
@@ -202,16 +273,28 @@ export function builderPanel(actions) {
 export function streetPanel(actions) {
   const el = h(`<div class="absolute inset-0 z-20 pointer-events-none" style="display:none">
     <div class="absolute left-1/2 -translate-x-1/2 top-24 glass rounded-full px-5 py-2.5 text-sm font-semibold text-sand-50 transition-opacity" data-prompt style="opacity:0"></div>
-    <div class="pe absolute left-1/2 -translate-x-1/2 bottom-5 glass rounded-[22px] p-3 flex flex-wrap items-center gap-3 w-[min(980px,calc(100vw-2.5rem))]">
+    <div data-race class="absolute left-1/2 -translate-x-1/2 top-[150px] text-center" style="display:none">
+      <div data-race-big class="font-serif text-[88px] leading-none text-sand-50 drop-shadow-[0_4px_18px_rgba(0,0,0,.6)] tabular-nums"></div>
+      <div data-race-sub class="glass rounded-full px-4 py-1.5 text-xs font-semibold inline-block mt-2"></div>
+    </div>
+    <div data-job class="absolute right-5 top-5 glass rounded-2xl px-4 py-3 flex items-center gap-3" style="display:none">
+      <div data-arrow class="w-10 h-10 rounded-full bg-sand-100 text-ink flex items-center justify-center text-xl font-bold transition-transform">↑</div>
+      <div><div data-job-text class="font-semibold text-sm"></div><div data-job-dist class="text-xs text-mute tabular-nums"></div></div>
+    </div>
+    <div data-wallet class="absolute left-5 top-5 glass rounded-full px-4 py-2 text-sm font-semibold tabular-nums"></div>
+    <div class="pe absolute left-1/2 -translate-x-1/2 bottom-5 glass rounded-[22px] p-3 flex flex-wrap items-center gap-3 w-[min(1180px,calc(100vw-2.5rem))]">
       <div class="pl-2 min-w-[170px]">
         <div data-mode class="font-serif text-[28px] leading-none"></div>
         <div data-sub class="text-[11px] uppercase tracking-[0.2em] text-mute mt-1.5"></div>
       </div>
       <div data-speed class="font-serif text-[34px] leading-none tabular-nums min-w-[110px]" style="display:none"></div>
-      <div data-keys class="flex-1 min-w-[260px] text-[11px] text-sand-100/75 leading-relaxed"></div>
+      <div data-keys class="flex-1 min-w-[240px] text-[11px] text-sand-100/75 leading-relaxed"></div>
       <div class="flex gap-1.5 flex-wrap">
+        <button data-taxi class="btn btn-ghost !py-2.5" title="Yo'lovchini manzilga olib borib pul ishlang">🚕 Taksi</button>
+        <button data-courier class="btn btn-ghost !py-2.5" title="Posilkani uyga yetkazib pul ishlang">📦 Kuryer</button>
+        <button data-racebtn class="btn btn-ghost !py-2.5" title="Poyga trassasiga borish va vaqtga yugurish">🏁 Poyga</button>
         <button data-game class="btn btn-ghost !py-2.5">🎮 O'yin rejimi</button>
-        <button data-car class="btn btn-ghost !py-2.5">🚗 Mashina chaqirish</button>
+        <button data-car class="btn btn-ghost !py-2.5">🚗 Mashina</button>
         <button data-exit class="btn btn-primary !py-2.5">${ICONS.close} Chiqish</button>
       </div>
     </div>
@@ -219,25 +302,63 @@ export function streetPanel(actions) {
   el.querySelector('[data-game]').onclick = () => actions.gameMode();
   el.querySelector('[data-car]').onclick = () => actions.streetCar();
   el.querySelector('[data-exit]').onclick = () => actions.exitStreet();
+  el.querySelector('[data-taxi]').onclick = () => actions.streetJob('taxi');
+  el.querySelector('[data-courier]').onclick = () => actions.streetJob('courier');
+  el.querySelector('[data-racebtn]').onclick = () => actions.streetRace();
   const key = (k) => `<b class="text-sand-50 px-1.5 py-0.5 rounded bg-white/10 mx-0.5">${k}</b>`;
+  const fmtT = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   return {
     el,
     render(s) {
       el.style.display = s ? '' : 'none';
       if (!s) return;
       el.querySelector('[data-mode]').textContent = s.driving ? '🚗 Mashinada' : '🚶 Ko\'chada';
-      el.querySelector('[data-sub]').textContent = s.driving ? 'Sensey City yo\'llari' : 'Piyoda sayr';
+      el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       const sp = el.querySelector('[data-speed]');
       sp.style.display = s.driving ? '' : 'none';
       sp.innerHTML = `${s.speed}<span class="text-xs font-sans text-mute ml-1">km/soat</span>`;
       el.querySelector('[data-keys]').innerHTML = s.driving
-        ? `${key('W')} gaz · ${key('S')} tormoz/orqaga · ${key('A')}${key('D')} rul · ${key('Shift')} tezlik · ${key('Space')} sakrash · ${key('E')} tushish`
-        : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina chaqirish`;
+        ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} tezlik · ${key('Space')} sakrash · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
+        : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina`;
       el.querySelector('[data-car]').style.display = s.driving ? 'none' : '';
       el.querySelector('[data-game]').style.display = s.driving ? 'none' : '';
+      const g = store.get();
+      el.querySelector('[data-wallet]').textContent = g.user && g.game ? `💰 ${money(g.game.balance)}` : '💰 Kirmagansiz';
+      // topshiriq tugmalari (faol bo'lsa — "bekor qilish")
+      const job = s.job;
+      el.querySelector('[data-taxi]').textContent = job?.kind === 'taxi' ? '✕ Taksini bekor qilish' : '🚕 Taksi';
+      el.querySelector('[data-courier]').textContent = job?.kind === 'courier' ? '✕ Kuryerni bekor qilish' : '📦 Kuryer';
+      el.querySelector('[data-racebtn]').textContent = s.race && s.race.mode !== 'done' ? '✕ Poygani to\'xtatish' : '🏁 Poyga';
       const pr = el.querySelector('[data-prompt]');
+      const showPrompt = s.prompt && (!s.driving || s.prompt !== 'E — mashinadan tushish');
       pr.textContent = s.prompt || '';
-      pr.style.opacity = s.prompt && !s.driving ? '1' : '0';
+      pr.style.opacity = showPrompt ? '1' : '0';
+      // poyga
+      const r = s.race;
+      const rb = el.querySelector('[data-race]');
+      rb.style.display = r ? '' : 'none';
+      if (r) {
+        const big = el.querySelector('[data-race-big]');
+        const sub = el.querySelector('[data-race-sub]');
+        if (r.mode === 'countdown') {
+          big.textContent = r.countdown > 0 ? r.countdown : 'START!';
+          sub.textContent = 'Tayyorlaning…';
+        } else if (r.mode === 'run') {
+          big.textContent = fmtT(r.time);
+          sub.textContent = `Nazorat nuqtasi ${r.cp}/${r.total} · oltin halqa tomon haydang`;
+        } else {
+          big.textContent = fmtT(r.last || 0);
+          sub.textContent = '🏁 Marra! Natija saqlandi';
+        }
+      }
+      // ish
+      const jb = el.querySelector('[data-job]');
+      jb.style.display = job ? '' : 'none';
+      if (job) {
+        el.querySelector('[data-job-text]').textContent = job.text;
+        el.querySelector('[data-job-dist]').textContent = `${job.dist} m`;
+        el.querySelector('[data-arrow]').style.transform = `rotate(${job.angle}rad)`;
+      }
     },
   };
 }

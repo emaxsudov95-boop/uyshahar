@@ -2,21 +2,26 @@ import './style.css';
 import { World } from './three/world.js';
 import { progress } from './three/assets.js';
 import { store } from './store.js';
-import { Auth, Designs, Favorites, Properties, Stats, TOKEN_KEY, errMsg } from './api.js';
+import { Auth, Designs, Favorites, Game, Properties, Stats, TOKEN_KEY, errMsg } from './api.js';
 import { detailPanel, header, intro, listPanel, thumbs, tourPanel } from './ui/panels.js';
 import { builderPanel, editorPanel, streetPanel, towerPanel } from './ui/game.js';
+import { friendsPanel, walletPanel } from './ui/economy.js';
 import { openAuth, openCabinet, openHow, openInquiry } from './ui/forms.js';
-import { loader, toast } from './ui/components.js';
-import { h } from './utils.js';
+import { confirmBox, loader, toast } from './ui/components.js';
+import { h, isMine, money } from './utils.js';
 import { PLOTS, plotById } from './three/layout.js';
+import { Net } from './net.js';
+import { holdLeft } from '../../backend/game/rules.js';
 import demoBase from './demo.json';
-import { extraApartments, extraHouses } from '../../backend/seed/extra.js';
+import { extraApartments, extraBuildings, extraHouses, extraVillage } from '../../backend/seed/extra.js';
 
 // Server ishlamaganda ko'rsatiladigan demo ma'lumotlar (backend'dagi boshlang'ich ma'lumotlar bilan bir xil)
 const demo = [
   ...demoBase,
   ...extraHouses().map((p) => ({ _id: 'demo-h' + p.plot, views: 0, ...p })),
   ...extraApartments(demoBase.filter((p) => p.kind === 'apartment').map((p) => p.towerFloor)).map((p) => ({ _id: 'demo-a' + p.towerFloor, views: 0, ...p })),
+  ...extraVillage().map((p) => ({ _id: 'demo-v' + p.plot, views: 0, ...p })),
+  ...extraBuildings().map((p) => ({ _id: 'demo-b' + p.slot, views: 0, ...p })),
 ];
 
 const app = document.getElementById('app');
@@ -36,8 +41,10 @@ const actions = {
     if (!p) return;
     if (store.get().tour) await world.exitTour();
     if (!inCity) actions.enterCity();
+    if (world.street.active) actions.exitStreet();
     if (builderUI.open) actions.closeBuilder(false);
     towerUI.hide();
+    hideSidePanels();
     store.set({ selectedId: id });
     detail.show(p);
     if (innerWidth < 1500 && list.open) list.collapse(true);
@@ -66,7 +73,7 @@ const actions = {
   },
   layout() {
     if (!world) return;
-    const right = detail.current ? 428 : towerUI?.open ? 428 : builderUI?.open ? 400 : 0;
+    const right = detail.current ? 428 : towerUI?.open ? 428 : builderUI?.open || walletUI?.open || friendsUI?.open ? 420 : 0;
     const left = list.open ? 392 : 0;
     world.setViewShift(innerWidth > 900 ? right - left : 0);
   },
@@ -144,6 +151,7 @@ const actions = {
     if (!inCity) actions.enterCity(false);
     if (builderUI.open) actions.closeBuilder(false);
     detail.hide();
+    hideSidePanels();
     store.set({ selectedId: null });
     if (innerWidth < 1500 && list.open) list.collapse(true);
     towerUI.show();
@@ -159,18 +167,25 @@ const actions = {
   },
 
   // ── Uy quruvchi ──
-  openBuilder(plot) {
+  openBuilder(plot, coop = false, startDraft = null) {
     if (store.get().tour) return;
     if (!inCity) actions.enterCity(false);
+    if (world.street.active) actions.exitStreet();
     detail.hide();
     towerUI.hide();
+    hideSidePanels();
     store.set({ selectedId: null });
     if (innerWidth < 1500 && list.open) list.collapse(true);
     const free = PLOTS.filter((pl) => world.plotEntries.get(pl.id)?.empty || pl.id === world.previewId).map((pl) => pl.id);
-    if (!free.length) return toast("Hozir bo'sh uchastka yo'q", 'warn');
-    builderUI.show(free, plot?.id && free.includes(plot.id) ? plot.id : free[0]);
+    if (!free.length) return toast("Hozir bo'sh uchastka yo'q — biror uyni sotib olib, buzib, o'rniga yangisini qurishingiz mumkin", 'warn');
+    const id = typeof plot === 'number' ? plot : plot?.id;
+    const room = !!store.get().game?.room;
+    builderUI.show(free, id && free.includes(id) ? id : free[0], { coop: coop && room, draft: startDraft });
     actions.layout();
-    if (!store.get().user) toast("Uyni saqlash uchun tizimga kirishingiz kerak bo'ladi", 'warn');
+    if (!store.get().user) toast("Uyni qurish uchun tizimga kirishingiz kerak bo'ladi", 'warn');
+  },
+  builderSync(plotId, draft) {
+    net.builder({ plot: plotId, ...draft });
   },
   previewBuild(plotId, draft) {
     if (!plotId) return;
@@ -189,6 +204,23 @@ const actions = {
     if (store.get().offline) throw new Error("Server bilan aloqa yo'q — saqlab bo'lmaydi");
     const agent = u.role === 'agent' || u.role === 'admin';
     const dealType = agent ? draft.dealType : 'own';
+    if (dealType === 'own') {
+      // o'yin: qurilish pullik (o'z pulim yoki do'stlar hamyoni)
+      try {
+        const res = await Game.build({ ...draft, plot: plotId, useRoom: draft.pay === 'room' });
+        builderUI.hide();
+        world.previewId = null;
+        world.previewDraft = null;
+        await refreshGame();
+        await refreshProperties(res.property._id);
+        topbar.flashWallet(false);
+        toast(`🏗️ Uy qurildi! Qurilish: ${money(res.cost)}. 10 daqiqadan keyin +40% ga sotish mumkin`);
+        actions.select(res.property._id);
+        return;
+      } catch (e) {
+        throw new Error(errMsg(e));
+      }
+    }
     try {
       const saved = await Properties.create({
         title: draft.title || 'Mening uyim',
@@ -211,6 +243,7 @@ const actions = {
       });
       builderUI.hide();
       world.previewId = null;
+      world.previewDraft = null;
       await reload();
       toast('Uyingiz qurildi! Endi ichiga kirib, mebellarni joylashtiring.');
       actions.select(saved._id);
@@ -234,15 +267,176 @@ const actions = {
     if (builderUI.open) actions.closeBuilder(false);
     detail.hide();
     towerUI.hide();
+    hideSidePanels();
+    store.set({ selectedId: null });
     list.collapse(true);
     world.setViewShift(0);
-    world.enterStreet();
+    if (!world.street.active) world.enterStreet();
   },
   exitStreet() {
     world.street.exit();
     actions.layout();
   },
   streetCar: () => world.street.summonCar(),
+  streetJob: (kind) => world.street.jobs.toggle(kind),
+  streetRace: () => world.street.race.toggle(),
+  /** Hamyondan: ishni boshlash (ko'chaga chiqib) */
+  startJob(kind) {
+    if (store.get().tour) return;
+    actions.enterStreet();
+    if (!world.street.active) return;
+    if (kind === 'race') world.street.race.start();
+    else world.street.jobs.start(kind);
+  },
+
+  // ── O'yin: hamyon, sotib olish/sotish ──
+  api: Game,
+  toast: (m, t) => toast(m, t),
+  openWallet() {
+    if (store.get().tour) return;
+    if (!inCity) actions.enterCity(false);
+    if (world.street.active) actions.exitStreet();
+    if (builderUI.open) actions.closeBuilder(false);
+    detail.hide();
+    towerUI.hide();
+    friendsUI.hide();
+    store.set({ selectedId: null });
+    if (innerWidth < 1500 && list.open) list.collapse(true);
+    walletUI.show();
+    actions.layout();
+    refreshGame();
+  },
+  closeWallet() {
+    walletUI.hide();
+    actions.layout();
+  },
+  openFriends() {
+    if (store.get().tour) return;
+    if (!inCity) actions.enterCity(false);
+    if (world.street.active) actions.exitStreet();
+    if (builderUI.open) actions.closeBuilder(false);
+    detail.hide();
+    towerUI.hide();
+    walletUI.hide();
+    store.set({ selectedId: null });
+    if (innerWidth < 1500 && list.open) list.collapse(true);
+    friendsUI.show();
+    actions.layout();
+    refreshGame();
+  },
+  closeFriends() {
+    friendsUI.hide();
+    actions.layout();
+  },
+  async buy(p, useRoom = false) {
+    const s = store.get();
+    if (!s.user) return openAuth('register', () => topbar.render());
+    if (s.offline || String(p._id).startsWith('demo')) return toast("Server bilan aloqa yo'q — sotib olib bo'lmaydi", 'warn');
+    const ok = await confirmBox({
+      title: `«${p.title}» ni sotib olasizmi?`,
+      text: `Narxi: ${money(p.price)}\nTo'lov: ${useRoom ? `do'stlar hamyonidan (${money(s.game?.room?.fund)})` : `o'z pulingizdan (${money(s.game?.balance)})`}${useRoom ? "\nMulk xona a'zolariga hissasiga qarab bo'linadi." : ''}`,
+      ok: `Sotib olish — ${money(p.price)}`,
+    });
+    if (!ok) return;
+    try {
+      const res = await Game.buy(p._id, useRoom);
+      topbar.flashWallet(false);
+      toast(`🔑 Tabriklaymiz! «${p.title}» endi ${useRoom ? 'sizlarniki' : 'sizniki'}`);
+      await refreshGame();
+      await refreshProperties(res.property?._id || p._id);
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    }
+  },
+  async sell(p, mode, price) {
+    try {
+      if (mode === 'city') {
+        const ok = await confirmBox({ title: 'Shaharga sotish', text: `«${p.title}» shaharga sotiladi. Pul egalariga ulushiga qarab tushadi.`, ok: 'Sotish' });
+        if (!ok) return;
+        const res = await Game.sell(p._id, 'city');
+        topbar.flashWallet(true);
+        toast(`💰 Sotildi: ${money(res.payout)} egalariga tushdi`);
+      } else {
+        if (!(price >= 1000)) return toast('Narxni kiriting', 'warn');
+        await Game.sell(p._id, 'market', price);
+        toast(`Bozorga qo'yildi: ${money(price)} — xaridor topilsa, pul avtomatik tushadi`);
+      }
+      await refreshGame();
+      await refreshProperties(p._id);
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    }
+  },
+  async unlist(p) {
+    try {
+      await Game.unlist(p._id);
+      toast('Sotuvdan olindi');
+      await refreshProperties(p._id);
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    }
+  },
+  async demolish(p) {
+    const ok = await confirmBox({
+      title: 'Uyni buzasizmi?',
+      text: `«${p.title}» butunlay buziladi, uchastka bo'shaydi va unga yangi uy qurishingiz mumkin. Pul qaytarilmaydi.`,
+      ok: 'Buzish',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      const res = await Game.demolish(p._id);
+      actions.deselect();
+      await refreshProperties();
+      await refreshGame();
+      toast("Uy buzildi — endi o'rniga yangisini quring");
+      actions.openBuilder(res.plot);
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    }
+  },
+
+  // ── Do'stlar xonasi ──
+  async createRoom(name) {
+    const room = await Game.createRoom(name).catch((e) => {
+      throw new Error(errMsg(e));
+    });
+    setRoom(room);
+    toast(`Xona yaratildi! ID: ${room.code} — do'stlaringizga yuboring`);
+  },
+  async joinRoom(code) {
+    const c = String(code || '').trim().toUpperCase();
+    if (c.length < 4) throw new Error('Xona ID sini kiriting');
+    const room = await Game.joinRoom(c).catch((e) => {
+      throw new Error(errMsg(e));
+    });
+    setRoom(room);
+    toast(`«${room.name}» xonasiga qo'shildingiz`);
+  },
+  async leaveRoom() {
+    const ok = await confirmBox({ title: 'Xonadan chiqasizmi?', text: "Umumiy hamyondagi ishlatilmagan hissangiz sizga qaytariladi. Birga olingan mulklardagi ulushingiz saqlanib qoladi.", ok: 'Chiqish', danger: true });
+    if (!ok) return;
+    try {
+      const res = await Game.leaveRoom();
+      net.leaveRoom();
+      world.friends.clear();
+      friendsUI.clearChat();
+      await refreshGame();
+      toast(res.refund ? `Xonadan chiqdingiz — ${money(res.refund)} qaytarildi` : 'Xonadan chiqdingiz');
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    }
+  },
+  async contribute(amount) {
+    if (!(amount > 0)) throw new Error('Summani kiriting');
+    const res = await Game.contribute(amount).catch((e) => {
+      throw new Error(errMsg(e));
+    });
+    const g = store.get().game;
+    store.set({ game: { ...g, balance: res.balance, room: res.room } });
+    topbar.flashWallet(false);
+  },
+  chat: (text) => net.chat(text),
 
   // ── O'yin rejimi va mebel muharriri ──
   gameMode: () => world.setGameMode(true),
@@ -281,10 +475,114 @@ const towerUI = towerPanel(actions);
 const builderUI = builderPanel(actions);
 const editorUI = editorPanel(actions);
 const streetUI = streetPanel(actions);
+const walletUI = walletPanel(actions);
+const friendsUI = friendsPanel(actions);
 const crosshair = h(`<div class="pointer-events-none" style="display:none"><div class="crosshair"></div>
   <div class="fixed left-1/2 -translate-x-1/2 top-6 glass rounded-full px-4 py-2 text-xs text-sand-100/80">🎮 O'yin rejimi · W A S D — yurish · Shift — yugurish · Space — sakrash · <b>Esc</b> — chiqish</div></div>`);
-app.append(topbar.el, list.el, list.openBtn, detail.el, towerUI.el, builderUI.el, tour.el, editorUI.el, streetUI.el, crosshair);
+app.append(topbar.el, list.el, list.openBtn, detail.el, towerUI.el, builderUI.el, walletUI.el, friendsUI.el, tour.el, editorUI.el, streetUI.el, crosshair);
 list.el.style.display = 'none';
+walletUI.hide();
+friendsUI.hide();
+
+function hideSidePanels() {
+  walletUI.hide();
+  friendsUI.hide();
+}
+
+// ─────────────────────────── O'yin holati va real vaqt ───────────────────────────
+const net = new Net({
+  onRoom(room) {
+    const g = store.get().game;
+    if (g) store.set({ game: { ...g, room } });
+  },
+  onOnline(ids) {
+    const g = store.get().game;
+    if (g?.room) store.set({ game: { ...g, room: { ...g.room, online: ids } } });
+  },
+  onPresence(p) {
+    if (p.id !== String(store.get().user?._id)) world.friends.upsert(p);
+  },
+  onPresenceLeave: (p) => world.friends.remove(p.id),
+  onChat(m) {
+    friendsUI.addChat(m);
+    if (!friendsUI.open && !m.system) toast(`💬 ${m.name.split(' ')[0]}: ${m.text}`);
+    else if (!friendsUI.open && m.system) toast(`👥 ${m.text}`);
+  },
+  onBuilder({ name, draft }) {
+    if (!draft || typeof draft !== 'object') return;
+    if (builderUI.open && builderUI.coop) return builderUI.applyRemote(Number(draft.plot), draft, name);
+    const now = Date.now();
+    if (now - (net._builderToast || 0) > 20000) {
+      net._builderToast = now;
+      toast(`🏗️ ${String(name).split(' ')[0]} uy qurmoqda — «Do'stlar» → «Birga uy qurish» bilan qo'shiling`);
+    }
+    net._lastDraft = draft;
+  },
+  onPropertyUpdate() {
+    clearTimeout(net._propT);
+    net._propT = setTimeout(() => {
+      refreshProperties();
+      if (store.get().user) refreshGame();
+    }, 600);
+  },
+  onRecord: ({ name, time }) => toast(`🏁 Yangi poyga rekordi: ${String(name).split(' ')[0]} — ${Number(time).toFixed(2)} s`),
+});
+
+function setRoom(room) {
+  const g = store.get().game || { balance: 0, earned: 0, properties: [] };
+  store.set({ game: { ...g, room } });
+  friendsUI.clearChat();
+  net.joinRoom();
+}
+
+/** Hamyon, mulklar va xonani serverdan yangilash */
+async function refreshGame() {
+  const s = store.get();
+  if (!s.user || s.offline) return;
+  try {
+    const g = await Game.me();
+    const prevRoom = s.game?.room?._id;
+    store.set({ game: g });
+    if (g.room && (!net.inRoom || prevRoom !== g.room._id)) net.joinRoom();
+    if (!g.room && net.inRoom) {
+      net.leaveRoom();
+      world.friends.clear();
+    }
+  } catch {
+    /* tarmoq xatosi — keyingi safar */
+  }
+}
+
+/** Uylar ro'yxatini yangilash (faqat o'zgargan uyning suratini qayta oladi) */
+async function refreshProperties(changedId) {
+  if (store.get().offline) return;
+  try {
+    const props = await Properties.list();
+    store.set({ properties: props });
+    world.setProperties(props);
+    detail.refresh();
+    if (builderUI.open && props.some((p) => p.plot === builderUI.plotId)) {
+      const coop = builderUI.coop;
+      actions.closeBuilder(false);
+      toast(coop ? "🏗️ Uy qurildi! Do'stlar bilan birga qurgan uyingiz shaharda" : 'Bu uchastkada boshqa uy qurildi');
+    }
+    const ids = changedId ? [changedId] : [];
+    for (const id of ids) {
+      const url = await world.snapshot(id);
+      if (url) thumbs.set(id, url);
+    }
+    list.refreshThumbs();
+    detail.refreshThumb();
+  } catch {
+    /* keyingi safar */
+  }
+}
+
+// shaharga sotish taymerini ko'rsatish uchun tafsilot panelini vaqti-vaqti bilan yangilaymiz
+setInterval(() => {
+  const p = detail.current;
+  if (p && isMine(p, store.get().user) && holdLeft(p) > 0 && !detail.el.contains(document.activeElement)) detail.refresh();
+}, 20000);
 
 const offlineChip = h(`<div class="pe absolute left-1/2 -translate-x-1/2 top-[84px] z-20 glass rounded-full px-4 py-2 text-xs text-warn hidden items-center gap-2">
   <span class="w-1.5 h-1.5 rounded-full bg-warn"></span>Server bilan aloqa yo'q — demo ma'lumotlar ko'rsatilmoqda</div>`);
@@ -301,9 +599,36 @@ store.subscribe((s, patch) => {
     topbar.render();
     list.render();
     detail.refresh();
+    onUserChanged();
   }
-  if ('offline' in patch) offlineChip.style.display = s.offline ? 'flex' : 'none';
+  if ('game' in patch) {
+    topbar.render();
+    if (walletUI.open) walletUI.render();
+    if (friendsUI.open) friendsUI.render();
+    builderUI.refresh();
+    if (!detail.el.contains(document.activeElement)) detail.refresh();
+    if (s.filters.kind === 'mine') list.render();
+  }
+  if ('offline' in patch) {
+    offlineChip.style.display = s.offline ? 'flex' : 'none';
+    if (!s.offline && !net.socket) net.connect();
+  }
 });
+
+/** Kirish/chiqishda: real vaqt aloqasini yangi token bilan qayta ulash va hamyonni yuklash */
+let lastUserId = null;
+function onUserChanged() {
+  const u = store.get().user;
+  const id = u?._id || null;
+  if (id === lastUserId) return;
+  lastUserId = id;
+  world?.friends.clear();
+  friendsUI.clearChat();
+  net.inRoom = false;
+  if (!store.get().offline) net.connect();
+  if (u) refreshGame();
+  else store.set({ game: null });
+}
 
 function filteredIds() {
   return list.el.querySelectorAll('[data-id]').length ? [...list.el.querySelectorAll('[data-id]')].map((x) => x.dataset.id) : [];
@@ -317,7 +642,7 @@ world = new World(document.getElementById('scene'), pins, {
     store.set({ tour: t });
     tour.render(t);
     const hide = !!t;
-    for (const el of [topbar.el, list.el, list.openBtn, offlineChip, towerUI.el, builderUI.el]) el.style.visibility = hide ? 'hidden' : '';
+    for (const el of [topbar.el, list.el, list.openBtn, offlineChip, towerUI.el, builderUI.el, walletUI.el, friendsUI.el]) el.style.visibility = hide ? 'hidden' : '';
   },
   onSelectTower: () => actions.openTower(),
   onSelectPlot: (plot) => actions.openBuilder(plot),
@@ -335,9 +660,34 @@ world = new World(document.getElementById('scene'), pins, {
   onEditor: (s) => editorUI.render(s),
   onStreet: (s) => {
     streetUI.render(s);
-    for (const el of [topbar.el, list.el, list.openBtn, offlineChip]) el.style.visibility = s ? 'hidden' : '';
+    for (const el of [topbar.el, list.el, list.openBtn, offlineChip, walletUI.el, friendsUI.el]) el.style.visibility = s ? 'hidden' : '';
   },
   onToast: (msg) => toast(msg, 'warn'),
+  onPresence: (p) => net.presence(p),
+  async onRaceFinish(time) {
+    const s = store.get();
+    if (!s.user || s.offline) return toast(`🏁 Natija: ${time.toFixed(2)} s — pul olish uchun tizimga kiring`, 'warn');
+    try {
+      const res = await Game.race(time);
+      store.set({ game: { ...s.game, balance: res.balance } });
+      topbar.flashWallet(true);
+      toast(`🏁 ${time.toFixed(2)} s${res.record ? ' — YANGI REKORD!' : ''} · +${money(res.reward)}`);
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    }
+  },
+  async onJobDone(kind, distance) {
+    const s = store.get();
+    if (!s.user || s.offline) return toast('Ish bajarildi! Pul olish uchun tizimga kiring', 'warn');
+    try {
+      const res = await Game.work(kind, distance);
+      store.set({ game: { ...s.game, balance: res.balance } });
+      topbar.flashWallet(true);
+      toast(`${kind === 'taxi' ? '🚕' : '📦'} Ish bajarildi · +${money(res.reward)}`);
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    }
+  },
   onLockChange: (locked) => (crosshair.style.display = locked ? '' : 'none'),
   onExitRequest: () => actions.exitTour(),
   onProgress: (p) => updateModelChip(p),
