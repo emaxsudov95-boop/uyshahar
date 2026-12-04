@@ -1,0 +1,33 @@
+# Render Blueprint: backend API (Node) + sayt (statik). Sayt /api so'rovlarini API serveriga yo'naltiradi.
+services:
+  - type: web
+    name: uyshahar-3d-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES
+        value: 7d
+      - key: CLIENT_URL
+        value: https://uyshahar-3d.onrender.com,https://emaxsudov95-boop.github.io,http://localhost:5173
+      - key: ADMIN_EMAIL
+        value: admin@uyshahar.uz
+      - key: ADMIN_PASSWORD
+        generateValue: true
+  - type: web
+    name: uyshahar-3d
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://uyshahar-3d-api.onrender.com/api/*
