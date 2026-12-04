@@ -44,6 +44,10 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 
 ## Imkoniyatlar
 
+- **Ko'chada yurish** (🚶 Ko'chaga chiqish): shaharda piyoda yurish, Space — sakrash, uy eshigi oldida **E** — uyga kirish.
+- **Mashina**: turgan mashina yonida **E** — o'tirish, **C** — mashina chaqirish; W/S — gaz/tormoz, A/D — rul, Space — sakrash.
+- **Har xil dizayn**: har bir uyning fasad, tom, rom, eshik ranglari, tom turi, balkoni, xonalar proporsiyasi va
+  ichki bezagi o'ziga xos.
 - **Uy ichida odamdek yurish**: W A S D (Shift — yugurish), sichqonchani surib qarash, devorlar to'sadi,
   eshiklardan o'tiladi, zinadan ikkinchi qavatga chiqiladi. 🎮 **O'yin rejimi** — sichqoncha qulflanadi (FPS kabi).
 - **Uy qurish** (har bir foydalanuvchi): bo'sh uchastkani tanlab, uslub, qavat, maydon, yotoqxona, garaj, basseynni
