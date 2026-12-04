@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-export const PLOT_COUNT = 16;
+export const PLOT_COUNT = 38;
 
 const propertySchema = new mongoose.Schema(
   {
@@ -12,7 +12,8 @@ const propertySchema = new mongoose.Schema(
       enum: ['modern', 'classic', 'dark', 'mediterranean', 'tower'],
       default: 'modern',
     },
-    dealType: { type: String, enum: ['sale', 'rent'], default: 'sale' },
+    // own — foydalanuvchi o'zi qurgan shaxsiy uy (sotilmaydi)
+    dealType: { type: String, enum: ['sale', 'rent', 'own'], default: 'sale' },
     status: { type: String, enum: ['available', 'reserved', 'sold'], default: 'available' },
     price: { type: Number, required: [true, 'Narx kiritilishi shart'], min: 0 },
     area: { type: Number, required: true, min: 20 },

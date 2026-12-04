@@ -7,7 +7,11 @@ export const STYLE_NAMES = {
 };
 
 export const STATUS = {
-  available: { label: (p) => (p.dealType === 'rent' ? 'Ijaraga' : 'Sotuvda'), color: 'text-ok', dot: 'bg-ok' },
+  available: {
+    label: (p) => (p.dealType === 'own' ? 'Shaxsiy uy' : p.dealType === 'rent' ? 'Ijaraga' : 'Sotuvda'),
+    color: 'text-ok',
+    dot: 'bg-ok',
+  },
   reserved: { label: () => 'Band qilingan', color: 'text-warn', dot: 'bg-warn' },
   sold: { label: () => 'Sotilgan', color: 'text-bad', dot: 'bg-bad' },
 };
@@ -15,11 +19,13 @@ export const STATUS = {
 export const INQUIRY_STATUS = { new: 'Yangi', contacted: "Bog'lanildi", closed: 'Yopildi' };
 
 export function fmtPrice(p) {
+  if (p.dealType === 'own') return 'Shaxsiy uy';
   const s = '$' + Number(p.price).toLocaleString('en-US');
   return p.dealType === 'rent' ? `${s} <span class="text-mute text-base font-sans">/ oy</span>` : s;
 }
 
 export function fmtPricePlain(p) {
+  if (p.dealType === 'own') return 'Shaxsiy uy';
   const s = '$' + Number(p.price).toLocaleString('en-US');
   return p.dealType === 'rent' ? `${s} / oy` : s;
 }

@@ -10,6 +10,7 @@ import propertyRoutes from './routes/properties.js';
 import favoriteRoutes from './routes/favorites.js';
 import inquiryRoutes from './routes/inquiries.js';
 import statsRoutes from './routes/stats.js';
+import designRoutes from './routes/designs.js';
 
 const app = express();
 
@@ -36,6 +37,7 @@ app.use('/api/properties', propertyRoutes);
 app.use('/api/favorites', favoriteRoutes);
 app.use('/api/inquiries', inquiryRoutes);
 app.use('/api/stats', statsRoutes);
+app.use('/api/designs', designRoutes);
 
 app.use((req, res) => res.status(404).json({ message: 'Bunday manzil topilmadi' }));
 

@@ -278,9 +278,10 @@ function buildFloorsAndCeilings(plan, floorsB, ceilB) {
       addFloor(room.x1, room.x2, vz2, room.z2);
       addFloor(vx2, room.x2, vz1, vz2);
       addFloor(room.x1, vx1, vz1, vz2);
-      // bo'shliq atrofida shisha panjara
-      B.box('glassRail', 0.02, 1.0, vz2 - vz1, vx2, fy + 0.5, (vz1 + vz2) / 2);
-      B.box('metalBlack', 0.05, 0.05, vz2 - vz1, vx2, fy + 1.0, (vz1 + vz2) / 2);
+      // bo'shliq atrofida shisha panjara (zinaning yuqori uchi ochiq — tushish uchun)
+      const rz1 = vz1 + (vz2 - vz1) * 0.25;
+      B.box('glassRail', 0.02, 1.0, vz2 - rz1, vx2, fy + 0.5, (rz1 + vz2) / 2);
+      B.box('metalBlack', 0.05, 0.05, vz2 - rz1, vx2, fy + 1.0, (rz1 + vz2) / 2);
       B.box('glassRail', vx2 - vx1, 1.0, 0.02, (vx1 + vx2) / 2, fy + 0.5, vz2);
       B.box('metalBlack', vx2 - vx1, 0.05, 0.05, (vx1 + vx2) / 2, fy + 1.0, vz2);
     } else addFloor(room.x1, room.x2, room.z1, room.z2);

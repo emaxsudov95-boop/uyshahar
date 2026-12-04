@@ -2,12 +2,22 @@ import './style.css';
 import { World } from './three/world.js';
 import { progress } from './three/assets.js';
 import { store } from './store.js';
-import { Auth, Favorites, Properties, Stats, TOKEN_KEY, errMsg } from './api.js';
+import { Auth, Designs, Favorites, Properties, Stats, TOKEN_KEY, errMsg } from './api.js';
 import { detailPanel, header, intro, listPanel, thumbs, tourPanel } from './ui/panels.js';
+import { builderPanel, editorPanel, towerPanel } from './ui/game.js';
 import { openAuth, openCabinet, openHow, openInquiry } from './ui/forms.js';
 import { loader, toast } from './ui/components.js';
 import { h } from './utils.js';
-import demo from './demo.json';
+import { PLOTS, plotById } from './three/layout.js';
+import demoBase from './demo.json';
+import { extraApartments, extraHouses } from '../../backend/seed/extra.js';
+
+// Server ishlamaganda ko'rsatiladigan demo ma'lumotlar (backend'dagi boshlang'ich ma'lumotlar bilan bir xil)
+const demo = [
+  ...demoBase,
+  ...extraHouses().map((p) => ({ _id: 'demo-h' + p.plot, views: 0, ...p })),
+  ...extraApartments(demoBase.filter((p) => p.kind === 'apartment').map((p) => p.towerFloor)).map((p) => ({ _id: 'demo-a' + p.towerFloor, views: 0, ...p })),
+];
 
 const app = document.getElementById('app');
 const boot = loader();
@@ -26,6 +36,8 @@ const actions = {
     if (!p) return;
     if (store.get().tour) await world.exitTour();
     if (!inCity) actions.enterCity();
+    if (builderUI.open) actions.closeBuilder(false);
+    towerUI.hide();
     store.set({ selectedId: id });
     detail.show(p);
     if (innerWidth < 1500 && list.open) list.collapse(true);
@@ -54,7 +66,7 @@ const actions = {
   },
   layout() {
     if (!world) return;
-    const right = detail.current ? 428 : 0;
+    const right = detail.current ? 428 : towerUI?.open ? 428 : builderUI?.open ? 400 : 0;
     const left = list.open ? 392 : 0;
     world.setViewShift(innerWidth > 900 ? right - left : 0);
   },
@@ -125,6 +137,121 @@ const actions = {
     }
     if (showList) list.collapse(false);
   },
+
+  // ── Sensey Tower ──
+  openTower() {
+    if (!inCity) actions.enterCity(false);
+    if (builderUI.open) actions.closeBuilder(false);
+    detail.hide();
+    store.set({ selectedId: null });
+    if (innerWidth < 1500 && list.open) list.collapse(true);
+    towerUI.show();
+    actions.layout();
+    world.focusTower();
+    history.replaceState(null, '', '#/tower');
+  },
+  closeTower() {
+    towerUI.hide();
+    actions.layout();
+    world.home();
+    history.replaceState(null, '', '#/');
+  },
+
+  // ── Uy quruvchi ──
+  openBuilder(plot) {
+    if (store.get().tour) return;
+    if (!inCity) actions.enterCity(false);
+    detail.hide();
+    towerUI.hide();
+    store.set({ selectedId: null });
+    if (innerWidth < 1500 && list.open) list.collapse(true);
+    const free = PLOTS.filter((pl) => world.plotEntries.get(pl.id)?.empty || pl.id === world.previewId).map((pl) => pl.id);
+    if (!free.length) return toast("Hozir bo'sh uchastka yo'q", 'warn');
+    builderUI.show(free, plot?.id && free.includes(plot.id) ? plot.id : free[0]);
+    actions.layout();
+    if (!store.get().user) toast("Uyni saqlash uchun tizimga kirishingiz kerak bo'ladi", 'warn');
+  },
+  previewBuild(plotId, draft) {
+    if (!plotId) return;
+    world.previewPlot(plotId, draft ? { ...draft, kind: 'house' } : null);
+  },
+  focusPlot: (id) => world.focusPlot(plotById(id)),
+  async saveBuild(plotId, draft) {
+    const u = store.get().user;
+    if (!u) {
+      openAuth('login', () => {
+        topbar.render();
+        actions.saveBuild(plotId, draft).catch((e) => toast(e.message, 'error'));
+      });
+      throw new Error('Avval tizimga kiring');
+    }
+    if (store.get().offline) throw new Error("Server bilan aloqa yo'q — saqlab bo'lmaydi");
+    const agent = u.role === 'agent' || u.role === 'admin';
+    const dealType = agent ? draft.dealType : 'own';
+    try {
+      const saved = await Properties.create({
+        title: draft.title || 'Mening uyim',
+        description: `${u.name} tomonidan UyShahar quruvchisida qurilgan uy.`,
+        kind: 'house',
+        style: draft.style,
+        floors: draft.floors,
+        area: draft.area,
+        bedrooms: draft.bedrooms,
+        bathrooms: draft.bathrooms,
+        garage: draft.garage,
+        pool: draft.pool,
+        plot: plotId,
+        dealType,
+        price: dealType === 'own' ? 0 : draft.price,
+        district: dealType === 'own' ? 'Shaxsiy uylar' : 'Yangi qurilish',
+        address: `${plotId}-uchastka`,
+        yearBuilt: new Date().getFullYear(),
+        features: draft.pool ? ['Basseyn', "O'zi qurgan"] : ["O'zi qurgan"],
+      });
+      builderUI.hide();
+      world.previewId = null;
+      await reload();
+      toast('Uyingiz qurildi! Endi ichiga kirib, mebellarni joylashtiring.');
+      actions.select(saved._id);
+    } catch (e) {
+      throw new Error(errMsg(e));
+    }
+  },
+  closeBuilder(goHome = true) {
+    builderUI.hide();
+    if (world.previewId) world.previewPlot(world.previewId, null);
+    world.previewId = null;
+    world.ring.visible = false;
+    actions.layout();
+    if (goHome) world.home();
+  },
+
+  // ── O'yin rejimi va mebel muharriri ──
+  gameMode: () => world.setGameMode(true),
+  editorToggle(on) {
+    const want = on ?? !world.editor.active;
+    if (want) world.editor.start();
+    else world.editor.stop();
+  },
+  editorPick: (type) => world.editor.pick(type),
+  editorRotate: () => world.editor.rotate(1),
+  editorRemove: () => world.editor.remove(),
+  editorClear: () => world.editor.clearAll(),
+  editorHideDefault: (on) => world.editor.setHideDefault(on),
+  async editorSave() {
+    const t = store.get().tour;
+    if (!t) return;
+    if (!store.get().user) return openAuth('login', () => (topbar.render(), actions.editorSave()));
+    if (store.get().offline || String(t.id).startsWith('demo')) return toast("Server bilan aloqa yo'q — dizaynni saqlab bo'lmaydi", 'warn');
+    try {
+      await Designs.save(t.id, world.editor.serialize());
+      world.editor.dirty = false;
+      world.editor.emit();
+      toast('Dizayn saqlandi — keyingi safar ham shunday turadi');
+    } catch (e) {
+      toast(errMsg(e), 'error');
+    }
+  },
 };
 
 // ─────────────────────────── UI ───────────────────────────
@@ -132,7 +259,12 @@ const topbar = header(actions);
 const list = listPanel(actions);
 const detail = detailPanel(actions);
 const tour = tourPanel(actions);
-app.append(topbar.el, list.el, list.openBtn, detail.el, tour.el);
+const towerUI = towerPanel(actions);
+const builderUI = builderPanel(actions);
+const editorUI = editorPanel(actions);
+const crosshair = h(`<div class="pointer-events-none" style="display:none"><div class="crosshair"></div>
+  <div class="fixed left-1/2 -translate-x-1/2 top-6 glass rounded-full px-4 py-2 text-xs text-sand-100/80">🎮 O'yin rejimi · W A S D — yurish · Shift — yugurish · <b>Esc</b> — chiqish</div></div>`);
+app.append(topbar.el, list.el, list.openBtn, detail.el, towerUI.el, builderUI.el, tour.el, editorUI.el, crosshair);
 list.el.style.display = 'none';
 
 const offlineChip = h(`<div class="pe absolute left-1/2 -translate-x-1/2 top-[84px] z-20 glass rounded-full px-4 py-2 text-xs text-warn hidden items-center gap-2">
@@ -166,8 +298,23 @@ world = new World(document.getElementById('scene'), pins, {
     store.set({ tour: t });
     tour.render(t);
     const hide = !!t;
-    for (const el of [topbar.el, list.el, list.openBtn, offlineChip]) el.style.visibility = hide ? 'hidden' : '';
+    for (const el of [topbar.el, list.el, list.openBtn, offlineChip, towerUI.el, builderUI.el]) el.style.visibility = hide ? 'hidden' : '';
   },
+  onSelectTower: () => actions.openTower(),
+  onSelectPlot: (plot) => actions.openBuilder(plot),
+  onTourEnter: (t) => {
+    world.editor.load(null);
+    const offline = store.get().offline || String(t.id).startsWith('demo');
+    if (store.get().user && !offline)
+      Designs.get(t.id)
+        .then((d) => world.tour?.id === t.id && world.editor.load(d))
+        .catch(() => {});
+  },
+  onTourExit: () => {
+    if (world.editor.dirty && world.editor.items.length) toast("Dizayn saqlanmadi — keyingi safar «Saqlash» tugmasini bosing", 'warn');
+  },
+  onEditor: (s) => editorUI.render(s),
+  onLockChange: (locked) => (crosshair.style.display = locked ? '' : 'none'),
   onExitRequest: () => actions.exitTour(),
   onProgress: (p) => updateModelChip(p),
 });
@@ -203,14 +350,15 @@ async function reload() {
 
 async function start() {
   boot.set(0.3);
-  let props;
-  try {
-    props = await Properties.list();
-    store.set({ offline: false });
-  } catch (e) {
-    console.warn('API ishlamayapti, demo maʼlumotlar:', errMsg(e));
+  // Bepul serverlar uxlab qolsa ~1 daqiqada uyg'onadi: 5 soniyadan ko'p kutmaymiz,
+  // demo bilan boshlaymiz va server javob berishi bilan haqiqiy ma'lumotlarga o'tamiz
+  const apiCall = loadFromApi();
+  let props = await Promise.race([apiCall, new Promise((r) => setTimeout(() => r(undefined), 5000))]);
+  if (props) store.set({ offline: false });
+  else {
     props = demo;
     store.set({ offline: true });
+    apiCall.then((real) => real && switchToLive(real));
   }
   store.set({ properties: props });
   boot.set(0.7);
@@ -222,11 +370,7 @@ async function start() {
   boot.set(1);
 
   // foydalanuvchi sessiyasi
-  if (localStorage.getItem(TOKEN_KEY) && !store.get().offline) {
-    Auth.me()
-      .then(({ user }) => store.set({ user, favorites: new Set((user.favorites || []).map(String)) }))
-      .catch(() => localStorage.removeItem(TOKEN_KEY));
-  }
+  if (!store.get().offline) restoreSession();
 
   // statistikalar
   const stats = store.get().offline
@@ -240,7 +384,9 @@ async function start() {
       if (m && props.find((p) => p._id === m[1])) {
         actions.enterCity(false);
         actions.select(m[1]).then(() => m[2] && setTimeout(() => actions.enterTour(m[1]), 2600));
-      } else {
+      } else if (location.hash === '#/tower') {
+        actions.openTower();
+      } else if (!inCity) {
         introUI = intro(actions);
         introUI.stats(stats);
         app.appendChild(introUI.el);
@@ -254,6 +400,43 @@ async function start() {
 function avg(list) {
   const s = list.filter((p) => p.dealType === 'sale');
   return s.length ? s.reduce((a, p) => a + p.price, 0) / s.length : 0;
+}
+
+/** Serverdan uylar ro'yxati: uyg'onayotgan serverni kutib, 3 marta urinadi. Muvaffaqiyatsiz bo'lsa — null */
+async function loadFromApi() {
+  for (let i = 0; i < 3; i++) {
+    try {
+      return await Properties.list(undefined, { timeout: 75000 });
+    } catch (e) {
+      console.warn('API javob bermadi:', errMsg(e));
+      if (e?.response?.status === 404) return null; // server umuman yo'q (masalan, statik hosting)
+      await new Promise((r) => setTimeout(r, 4000));
+    }
+  }
+  return null;
+}
+
+function restoreSession() {
+  if (!localStorage.getItem(TOKEN_KEY)) return;
+  Auth.me()
+    .then(({ user }) => store.set({ user, favorites: new Set((user.favorites || []).map(String)) }))
+    .catch((e) => e?.response?.status === 401 && localStorage.removeItem(TOKEN_KEY));
+}
+
+/** Demo rejimdan haqiqiy ma'lumotlarga o'tish (server kech uyg'onganda) */
+function switchToLive(real) {
+  const s = store.get();
+  const prev = s.properties.find((p) => p._id === s.selectedId);
+  store.set({ properties: real, offline: false });
+  world.setProperties(real);
+  restoreSession();
+  toast('Server ulandi — haqiqiy e\'lonlar yuklandi');
+  if (prev) {
+    const match = real.find((p) => (prev.plot && p.plot === prev.plot) || (prev.towerFloor && p.towerFloor === prev.towerFloor));
+    if (match) actions.select(match._id);
+    else actions.deselect();
+  }
+  setTimeout(snapAll, 800);
 }
 
 start();

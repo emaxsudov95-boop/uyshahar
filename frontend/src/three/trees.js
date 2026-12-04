@@ -131,6 +131,11 @@ function makeVariant(type) {
   }
 }
 
+const variants = {};
+function variant(type) {
+  return variants[type] || (variants[type] = makeVariant(type));
+}
+
 export class Trees {
   constructor() {
     this.items = { round: [], tall: [], bush: [], palm: [] };
@@ -140,11 +145,20 @@ export class Trees {
     this.r = rng(4242);
   }
 
-  add(type, x, z, s = 1, y = 0) {
-    this.items[type].push({ x, y, z, s: s * (0.85 + this.r() * 0.3), ry: this.r() * Math.PI * 2, tint: this.r() });
+  /** set — to'plam nomi (masalan, 'city' yoki 'plot12'), keyin uni alohida tozalash mumkin */
+  add(type, x, z, s = 1, y = 0, set = 'city') {
+    // tasodifiy qiymatlar joylashuvdan kelib chiqadi — uchastka qayta qurilganda daraxtlar "sakramaydi"
+    const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
+    const h2 = Math.abs(Math.sin(x * 39.346 + z * 11.135) * 24634.6345) % 1;
+    this.items[type].push({ x, y, z, s: s * (0.85 + h * 0.3), ry: h2 * Math.PI * 2, tint: (h + h2) % 1, set });
+  }
+
+  clearSet(set) {
+    for (const k of Object.keys(this.items)) this.items[k] = this.items[k].filter((it) => it.set !== set);
   }
 
   build() {
+    for (const c of this.group.children) c.dispose?.();
     this.group.clear();
     const m4 = new THREE.Matrix4(),
       q = new THREE.Quaternion(),
@@ -153,7 +167,7 @@ export class Trees {
       col = new THREE.Color();
     for (const [type, list] of Object.entries(this.items)) {
       if (!list.length) continue;
-      const v = makeVariant(type);
+      const v = variant(type);
       const leaves = new THREE.InstancedMesh(v.leaves, this.leafMat, list.length);
       leaves.castShadow = true;
       leaves.receiveShadow = true;

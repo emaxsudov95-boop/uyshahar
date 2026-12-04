@@ -3,9 +3,13 @@ import axios from 'axios';
 
 export const TOKEN_KEY = 'uys-token';
 
+// GitHub Pages'da sayt Render'dagi serverga murojaat qiladi, lokal ishlaganda — Vite proxy orqali
+export const RENDER_API = 'https://uyshahar-3d-api.onrender.com/api';
+const onPages = typeof location !== 'undefined' && location.hostname.endsWith('github.io');
+
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
-  timeout: 15000,
+  baseURL: import.meta.env.VITE_API_URL || (onPages ? RENDER_API : '/api'),
+  timeout: 20000,
 });
 
 api.interceptors.request.use((cfg) => {
@@ -31,7 +35,7 @@ export const Auth = {
 };
 
 export const Properties = {
-  list: (params) => api.get('/properties', { params }).then(data),
+  list: (params, opts = {}) => api.get('/properties', { params, ...opts }).then(data),
   get: (id) => api.get(`/properties/${id}`).then(data),
   plots: () => api.get('/properties/plots').then(data),
   mine: () => api.get('/properties/mine').then(data),
@@ -49,6 +53,11 @@ export const Inquiries = {
   create: (body) => api.post('/inquiries', body).then(data),
   list: () => api.get('/inquiries').then(data),
   setStatus: (id, status) => api.patch(`/inquiries/${id}`, { status }).then(data),
+};
+
+export const Designs = {
+  get: (propertyId) => api.get(`/designs/${propertyId}`).then(data),
+  save: (propertyId, body) => api.put(`/designs/${propertyId}`, body).then(data),
 };
 
 export const Stats = {

@@ -44,7 +44,14 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 
 ## Imkoniyatlar
 
-- **3D shaharcha**: 16 uchastka, 4 xil uslubdagi uylar (zamonaviy, klassik g'ishtli, grafit, O'rta yer dengizi),
+- **Uy ichida odamdek yurish**: W A S D (Shift — yugurish), sichqonchani surib qarash, devorlar to'sadi,
+  eshiklardan o'tiladi, zinadan ikkinchi qavatga chiqiladi. 🎮 **O'yin rejimi** — sichqoncha qulflanadi (FPS kabi).
+- **Uy qurish** (har bir foydalanuvchi): bo'sh uchastkani tanlab, uslub, qavat, maydon, yotoqxona, garaj, basseynni
+  sozlang — uy shaharda darhol quriladi va saqlanadi ("Shaxsiy uy").
+- **Mebel joylash (Dizayn rejimi)**: katalogdan buyum tanlab polga qo'ying, sudrab ko'chiring, R — burish,
+  Delete — o'chirish; dizayn har bir foydalanuvchi uchun bazada saqlanadi.
+- **Sensey Tower**: 28 qavatning har biri — alohida kvartira, minora panelida qavat bo'yicha tanlash.
+- **3D shaharcha**: 38 uchastka, 4 xil uslubdagi uylar (zamonaviy, klassik g'ishtli, grafit, O'rta yer dengizi),
   markaziy bog' va fontan, sohil bo'yi, 28 qavatli Sensey Tower, ko'l va uzoqdagi shahar siluetlari.
 - **Jonli shahar**: trotuarlarda yuruvchi odamlar, yo'llarda harakatlanuvchi mashinalar, hovli va garajlardagi mashinalar.
 - **Kun vaqti**: kunduz / oqshom / tun (tunda derazalar, ko'cha chiroqlari va faralar yonadi).
@@ -73,6 +80,7 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 | POST | `/api/inquiries` | Ko'rishga yozilish (mehmon ham yuborishi mumkin) |
 | GET · PATCH | `/api/inquiries` · `/api/inquiries/:id` | Arizalar / holatini o'zgartirish |
 | GET | `/api/stats` | Umumiy statistika |
+| GET · PUT | `/api/designs/:propertyId` | Foydalanuvchining shu uydagi mebel joylashuvi |
 
 ## 3D modellar
 

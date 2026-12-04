@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [tailwindcss()],
   server: {
     port: 5173,
+    // demo rejim backend'dagi boshlang'ich ma'lumotlar generatoridan foydalanadi (../backend/seed/extra.js)
+    fs: { allow: ['..'] },
     proxy: {
       '/api': { target: 'http://localhost:5000', changeOrigin: true },
     },

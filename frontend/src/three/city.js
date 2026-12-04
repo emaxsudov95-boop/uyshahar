@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Builder } from './builder.js';
 import { mat } from './materials.js';
 import { rng } from './textures.js';
-import { BLOCKS, EDGE, PARK, PLOT_W, ROADS, ROAD_W, SHORE_Z, SIDEWALK_W, TOWER } from './layout.js';
+import { BLOCKS, EDGE, EDGE_N, EDGE_X, PARK, PLOT_W, ROADS_X, ROADS_Z, ROAD_W, SHORE_Z, SIDEWALK_W, TOWER } from './layout.js';
 
 const SW_H = 0.15; // trotuar balandligi
 
@@ -38,27 +38,27 @@ export function buildCity(trees) {
 function buildRoads(b, r) {
   const y = 0.02;
   const half = ROAD_W / 2;
-  for (const zr of ROADS) {
-    for (let i = 0; i < ROADS.length - 1; i++) {
-      const x1 = ROADS[i] + half,
-        x2 = ROADS[i + 1] - half;
+  for (const zr of ROADS_Z) {
+    for (let i = 0; i < ROADS_X.length - 1; i++) {
+      const x1 = ROADS_X[i] + half,
+        x2 = ROADS_X[i + 1] - half;
       const len = x2 - x1,
         cx = (x1 + x2) / 2;
       b.flat('asphalt', len, ROAD_W, cx, y, zr);
       roadMarkings(b, 'x', cx, zr, len);
     }
   }
-  for (const xr of ROADS) {
-    for (let i = 0; i < ROADS.length - 1; i++) {
-      const z1 = ROADS[i] + half,
-        z2 = ROADS[i + 1] - half;
+  for (const xr of ROADS_X) {
+    for (let i = 0; i < ROADS_Z.length - 1; i++) {
+      const z1 = ROADS_Z[i] + half,
+        z2 = ROADS_Z[i + 1] - half;
       const len = z2 - z1,
         cz = (z1 + z2) / 2;
       b.flat('asphalt', ROAD_W, len, xr, y, cz);
       roadMarkings(b, 'z', xr, cz, len);
     }
   }
-  for (const xr of ROADS) for (const zr of ROADS) b.flat('asphalt', ROAD_W, ROAD_W, xr, y, zr);
+  for (const xr of ROADS_X) for (const zr of ROADS_Z) b.flat('asphalt', ROAD_W, ROAD_W, xr, y, zr);
 }
 
 function roadMarkings(b, axis, c1, c2, len) {
@@ -100,11 +100,12 @@ function buildSidewalks(b) {
     outer = inner + SIDEWALK_W;
   for (const bl of [...BLOCKS, PARK]) sidewalkRing(b, bl.x, bl.z, inner, outer);
   // shahar tashqarisidagi trotuarlar
-  const e = EDGE,
-    w = SIDEWALK_W;
-  b.box('sidewalk', (e + w) * 2, SW_H, w, 0, SW_H / 2, -e - w / 2);
-  b.box('sidewalk', w, SW_H, e * 2, -e - w / 2, SW_H / 2, 0);
-  b.box('sidewalk', w, SW_H, e * 2, e + w / 2, SW_H / 2, 0);
+  const w = SIDEWALK_W;
+  const zLen = EDGE - EDGE_N,
+    zMid = (EDGE + EDGE_N) / 2;
+  b.box('sidewalk', (EDGE_X + w) * 2, SW_H, w, 0, SW_H / 2, EDGE_N - w / 2);
+  b.box('sidewalk', w, SW_H, zLen, -EDGE_X - w / 2, SW_H / 2, zMid);
+  b.box('sidewalk', w, SW_H, zLen, EDGE_X + w / 2, SW_H / 2, zMid);
 }
 
 function lamp(b, x, z, ry) {
@@ -120,15 +121,19 @@ function lamp(b, x, z, ry) {
 
 function buildLamps(b) {
   const off = ROAD_W / 2 + 0.6;
-  for (const zr of ROADS)
-    for (let x = -100; x <= 100; x += 25) {
-      if (ROADS.some((xr) => Math.abs(xr - x) < 8)) continue;
+  const x0 = ROADS_X[0] + 5,
+    x1 = ROADS_X[ROADS_X.length - 1] - 5;
+  const z0 = ROADS_Z[0] + 5,
+    z1 = ROADS_Z[ROADS_Z.length - 1] - 5;
+  for (const zr of ROADS_Z)
+    for (let x = x0; x <= x1; x += 25) {
+      if (ROADS_X.some((xr) => Math.abs(xr - x) < 8 || Math.abs(xr - x - 12) < 8)) continue;
       lamp(b, x, zr - off, 0);
       lamp(b, x + 12, zr + off, Math.PI);
     }
-  for (const xr of ROADS)
-    for (let z = -100; z <= 100; z += 25) {
-      if (ROADS.some((zr) => Math.abs(zr - z) < 8)) continue;
+  for (const xr of ROADS_X)
+    for (let z = z0; z <= z1; z += 25) {
+      if (ROADS_Z.some((zr) => Math.abs(zr - z) < 8 || Math.abs(zr - z - 12) < 8)) continue;
       lamp(b, xr - off, z + 12, Math.PI / 2);
       lamp(b, xr + off, z, -Math.PI / 2);
     }
@@ -205,7 +210,7 @@ function buildPark(b, trees, r) {
 function buildWaterfront(b, trees, r) {
   const z1 = EDGE,
     z2 = SHORE_Z - 2;
-  const X = 175;
+  const X = EDGE_X + 60;
   // sohil bo'yi maydoni
   b.box('stoneSlabs', X * 2, SW_H, z2 - z1, 0, SW_H / 2, (z1 + z2) / 2);
   // dengiz devori
@@ -236,10 +241,10 @@ function buildWaterfront(b, trees, r) {
 
 function buildOutskirts(trees, r) {
   // shahar tashqarisidagi o'rmon
-  for (let i = 0; i < 1700; i++) {
-    const x = (r() - 0.5) * 1000,
-      z = -118 - Math.pow(r(), 1.4) * 560 + (r() < 0.45 ? r() * 650 : 0);
-    if (Math.abs(x) < EDGE + 8 && z > -EDGE - 8) continue;
+  for (let i = 0; i < 1900; i++) {
+    const x = (r() - 0.5) * 1200,
+      z = EDGE_N + 10 - Math.pow(r(), 1.4) * 520 + (r() < 0.5 ? r() * 640 : 0);
+    if (Math.abs(x) < EDGE_X + 8 && z > EDGE_N - 8) continue;
     if (z > EDGE + SIDEWALK_W - 2) continue;
     trees.add(r() < 0.35 ? 'tall' : 'round', x, z, 0.9 + r() * 0.5);
   }

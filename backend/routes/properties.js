@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import Property, { PLOT_COUNT } from '../models/Property.js';
-import { protect, requireRole } from '../middleware/auth.js';
+import Design from '../models/Design.js';
+import { protect } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -81,10 +82,24 @@ async function validatePlacement(data, currentId) {
   return null;
 }
 
-// POST /api/properties — yangi e'lon (agent/admin)
-router.post('/', protect, requireRole('agent', 'admin'), async (req, res) => {
+// POST /api/properties — yangi e'lon (agent/admin) yoki shaxsiy uy qurish (har qanday foydalanuvchi)
+router.post('/', protect, async (req, res) => {
   const data = pick(req.body || {});
   data.kind = data.kind || 'house';
+  const isAgent = req.user.role === 'agent' || req.user.role === 'admin';
+  if (!isAgent) {
+    // oddiy foydalanuvchi faqat o'zi uchun uy qura oladi (sotuvga qo'yolmaydi)
+    if (data.dealType !== 'own' || data.kind !== 'house') {
+      return res.status(403).json({ message: "E'lon joylash uchun agent hisobi kerak. Siz o'zingiz uchun uy qura olasiz." });
+    }
+    const count = await Property.countDocuments({ owner: req.user._id, dealType: 'own' });
+    if (count >= 3) return res.status(400).json({ message: "Ko'pi bilan 3 ta shaxsiy uy qurish mumkin" });
+  }
+  if (data.dealType === 'own') {
+    data.price = 0;
+    data.status = 'available';
+    data.kind = 'house';
+  }
   if (data.kind === 'apartment') data.style = 'tower';
   const err = await validatePlacement(data);
   if (err) return res.status(400).json({ message: err });
@@ -113,6 +128,10 @@ router.put('/:id', protect, async (req, res) => {
   const item = await loadOwned(req, res);
   if (!item) return;
   const data = { kind: item.kind, plot: item.plot, towerFloor: item.towerFloor, ...pick(req.body || {}) };
+  if (req.user.role === 'user') {
+    // oddiy foydalanuvchi shaxsiy uyini sotuvdagi e'longa aylantira olmaydi
+    Object.assign(data, { dealType: 'own', kind: 'house', price: 0 });
+  }
   const err = await validatePlacement(data, item._id);
   if (err) return res.status(400).json({ message: err });
   Object.assign(item, data);
@@ -125,6 +144,7 @@ router.delete('/:id', protect, async (req, res) => {
   const item = await loadOwned(req, res);
   if (!item) return;
   await item.deleteOne();
+  await Design.deleteMany({ property: item._id });
   res.json({ ok: true });
 });
 

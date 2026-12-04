@@ -47,6 +47,7 @@ export function header(actions) {
         <option value="high">Yuqori sifat</option><option value="medium">O'rtacha</option><option value="low">Tez (past)</option>
       </select>
       <button data-user class="btn btn-ghost !py-2.5">${ICONS.user}<span data-user-label>Kirish</span></button>
+      <button data-build class="btn btn-ghost !py-2.5 hidden md:inline-flex">${ICONS.home} Uy qurish</button>
       <button data-add class="btn btn-primary !py-2.5 hidden sm:inline-flex">${ICONS.plus} E'lon joylash</button>
     </div>
   </header>`);
@@ -57,6 +58,7 @@ export function header(actions) {
   q.onchange = () => actions.setQuality(q.value);
   el.querySelector('[data-user]').onclick = () => (store.get().user ? actions.openCabinet() : actions.openAuth('login'));
   el.querySelector('[data-add]').onclick = () => actions.openCabinet('add');
+  el.querySelector('[data-build]').onclick = () => actions.openBuilder();
   el.querySelectorAll('[data-nav]').forEach((b) => (b.onclick = () => actions.nav(b.dataset.nav)));
 
   const api = {
@@ -217,6 +219,7 @@ export function detailPanel(actions) {
           <div data-hero class="absolute inset-0" style="${thumbStyle(p)}"></div>
           <div class="absolute inset-0 bg-gradient-to-t from-[#0e1014] via-transparent to-black/20"></div>
           <button data-close class="absolute right-4 top-4 w-9 h-9 rounded-full glass flex items-center justify-center">${ICONS.close}</button>
+          ${!isHouse ? `<button data-tower class="absolute left-4 top-4 glass rounded-full px-3.5 py-2 text-xs font-semibold flex items-center gap-1">${ICONS.arrowL} Sensey Tower</button>` : ''}
           <button data-fav class="absolute right-15 top-4 w-9 h-9 rounded-full glass flex items-center justify-center ${fav ? 'text-bad' : ''}" title="Sevimlilarga">${fav ? ICONS.heartFill : ICONS.heart}</button>
           <div class="absolute left-5 bottom-4 flex items-center gap-2 text-xs font-semibold">
             <span class="glass rounded-full px-3 py-1.5">${statusBadge(p)}</span>
@@ -252,12 +255,13 @@ export function detailPanel(actions) {
         <div class="p-4 border-t border-white/5 grid grid-cols-2 gap-2 shrink-0">
           <button data-tour class="btn btn-primary col-span-2 !py-3 !text-[14px]">${ICONS.cube} Ichkariga kirish — 3D tur</button>
           ${isHouse && p.garage ? `<button data-garage class="btn btn-ghost">${ICONS.garage}<span>Garajni ochish</span></button>` : ''}
-          <button data-inquiry class="btn btn-ghost ${isHouse && p.garage ? '' : 'col-span-2'}" ${p.status === 'sold' ? 'disabled' : ''}>${p.status === 'sold' ? 'Sotilgan' : "Ko'rishga yozilish"}</button>
+          <button data-inquiry class="btn btn-ghost ${isHouse && p.garage ? '' : 'col-span-2'}" ${p.status === 'sold' || p.dealType === 'own' ? 'disabled' : ''}>${p.dealType === 'own' ? 'Shaxsiy uy' : p.status === 'sold' ? 'Sotilgan' : "Ko'rishga yozilish"}</button>
         </div>`;
       el.querySelector('[data-close]').onclick = () => actions.deselect();
       el.querySelector('[data-fav]').onclick = () => actions.toggleFav(p._id);
       el.querySelector('[data-tour]').onclick = () => actions.enterTour(p._id);
       el.querySelector('[data-inquiry]').onclick = () => actions.openInquiry(p);
+      el.querySelector('[data-tower]')?.addEventListener('click', () => actions.openTower());
       const g = el.querySelector('[data-garage]');
       if (g)
         g.onclick = () => {
@@ -309,8 +313,10 @@ export function tourPanel(actions) {
         <div data-rooms class="flex-1 min-w-0 flex gap-1.5 overflow-x-auto scroll-thin py-1"></div>
         <button data-next class="w-9 h-9 shrink-0 rounded-full btn-ghost flex items-center justify-center">${ICONS.arrowR}</button>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
+      <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
         <div data-floors class="flex gap-1"></div>
+        <button data-game class="btn btn-ghost !py-2.5" title="Sichqoncha qulflanadi: sudramasdan aylantiring, W A S D bilan yuring">🎮 <span>O'yin rejimi</span></button>
+        <button data-design class="btn btn-ghost !py-2.5">🛋️ <span>Dizayn</span></button>
         <button data-doll class="btn btn-ghost !py-2.5">${ICONS.cube}<span>3D reja</span></button>
         <button data-garage class="btn btn-ghost !py-2.5">${ICONS.garage}<span>Garaj</span></button>
         <button data-close class="btn btn-primary !py-2.5">${ICONS.close} Chiqish</button>
@@ -326,6 +332,8 @@ export function tourPanel(actions) {
     const open = actions.toggleGarage();
     el.querySelector('[data-garage] span').textContent = open ? 'Garajni yopish' : 'Garaj';
   };
+  el.querySelector('[data-game]').onclick = () => actions.gameMode();
+  el.querySelector('[data-design]').onclick = () => actions.editorToggle();
 
   return {
     el,
@@ -344,7 +352,10 @@ export function tourPanel(actions) {
         ? `${room.type === 'garage' ? 'Garaj' : `${room.floor + 1}-qavat`} · ${(room.x2 - room.x1) * (room.z2 - room.z1) > 0 ? Math.round((room.x2 - room.x1) * (room.z2 - room.z1)) + ' m²' : ''}`
         : `${t.floors > 1 ? `${t.floor + 1}-qavat · ` : ''}xonani tanlang`;
       el.querySelector('[data-hint]').textContent =
-        t.mode === 'room' ? "Sichqoncha bilan aylantiring · polni bosib yuring · W A S D · g'ildirak — yaqinlashtirish" : 'Xonani bosing yoki pastdan tanlang · aylantirish uchun torting';
+        t.mode === 'room'
+          ? 'W A S D — yurish · Shift — yugurish · sichqonchani suring — qarash · 🎮 yoki ikki marta bosish — o\'yin rejimi'
+          : 'Xonani bosing yoki pastdan tanlang · aylantirish uchun torting · W A S D — surish';
+      el.querySelector('[data-game]').style.display = t.mode === 'room' ? '' : 'none';
       const rooms = el.querySelector('[data-rooms]');
       rooms.innerHTML = '';
       for (const r of t.rooms) {

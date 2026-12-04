@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Engine } from './engine.js';
 import { buildCity, buildTower } from './city.js';
-import { buildPlot } from './plot.js';
+import { buildBuilding, buildLot } from './plot.js';
+import { Builder } from './builder.js';
 import { buildInterior } from './interior.js';
 import { makePlan, floorY, BASE_Y, FLOOR_H } from './plan.js';
 import { PLOTS, TOWER, towerFloorY, PLOT_W, PLOT_D } from './layout.js';
@@ -11,11 +12,14 @@ import { Trees } from './trees.js';
 import { Traffic } from './traffic.js';
 import { People } from './people.js';
 import { progress } from './assets.js';
+import { Walker } from './walker.js';
+import { FurnitureEditor } from './editor.js';
 
 const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 const STATUS_COLOR = { available: '#7fc8a0', reserved: '#e6c27a', sold: '#e08a7a' };
 
 export function shortPrice(p) {
+  if (p.dealType === 'own') return 'Shaxsiy uy';
   const v = p.price;
   const s = v >= 1e6 ? `$${(v / 1e6).toFixed(v % 1e6 ? 2 : 0)}M` : v >= 1000 && p.dealType === 'sale' ? `$${Math.round(v / 1000)}K` : `$${v.toLocaleString('en-US')}`;
   return p.dealType === 'rent' ? `${s}/oy` : s;
@@ -42,6 +46,7 @@ export class World {
     this._buildStatic();
     this._setupInput();
     this._setupTourLights();
+    this.editor = new FurnitureEditor(this);
     this.engine.add({ update: (dt, t) => this._update(dt, t) });
 
     progress.listeners.add((p) => this.hooks.onProgress?.(p));
@@ -54,12 +59,11 @@ export class World {
     this.trees = new Trees();
     this.city = buildCity(this.trees);
     this.scene.add(this.city);
-    this.scene.add(this.trees.build());
     this.tower = buildTower();
     this.scene.add(this.tower.group);
     this.traffic = new Traffic();
     this.scene.add(this.traffic.group);
-    this.people = new People(36);
+    this.people = new People(60);
     this.scene.add(this.people.group);
 
     // tanlangan uy atrofidagi yorug' ramka
@@ -93,7 +97,7 @@ export class World {
     c.dampingFactor = 0.06;
     c.maxPolarAngle = 1.38;
     c.minDistance = 12;
-    c.maxDistance = 520;
+    c.maxDistance = 720;
     c.target.set(0, 0, 20);
     c.zoomSpeed = 0.9;
     c.rotateSpeed = 0.6;
@@ -120,39 +124,35 @@ export class World {
   }
 
   // ─────────────────────────── Ma'lumotlar ───────────────────────────
-  setProperties(list) {
+  setProperties(list, overrides = new Map()) {
     this.properties = list;
     const byPlot = new Map(list.filter((p) => p.kind !== 'apartment' && p.plot).map((p) => [p.plot, p]));
+    let changed = false;
     for (const plot of PLOTS) {
-      const prop = byPlot.get(plot.id) || null;
+      // overrides — uy quruvchi rejimida vaqtinchalik (saqlanmagan) uy
+      const prop = overrides.get(plot.id) || byPlot.get(plot.id) || null;
       const old = this.plotEntries.get(plot.id);
-      const sig = prop ? JSON.stringify([prop._id, prop.style, prop.floors, prop.bedrooms, prop.area, prop.garage, prop.pool]) : 'empty';
+      const sig = prop ? JSON.stringify([prop._id, prop.style, prop.floors, prop.bedrooms, prop.area, prop.garage, prop.pool, prop.kind]) : 'empty';
       if (old && old.sig === sig) {
-        if (prop) {
-          old.property = prop;
-          this.entries.set(prop._id, old);
-        }
+        old.property = prop;
+        if (prop?._id) this.entries.set(prop._id, old);
         continue;
       }
       if (old) this._disposeEntry(old);
-      const e = buildPlot(plot, prop);
-      e.sig = sig;
-      e.plot = plot;
-      e.key = 'plot' + plot.id;
-      e.property = prop;
-      e.kind = 'house';
+      const e = buildBuilding(plot, prop);
+      Object.assign(e, { sig, plot, key: 'plot' + plot.id, property: prop, kind: 'house' });
       this.scene.add(e.root);
       this.plotEntries.set(plot.id, e);
-      if (prop) this.entries.set(prop._id, e);
+      if (prop?._id) this.entries.set(prop._id, e);
+      changed = true;
     }
     // eskirgan yozuvlarni tozalash
     for (const [id, e] of this.entries) {
-      if (!list.find((p) => p._id === id)) this.entries.delete(id);
+      if (!list.find((p) => p._id === id) && !(e.kind === 'house' && e.property?._id === id)) this.entries.delete(id);
       else if (e.kind === 'house' && e.property?._id !== id) this.entries.delete(id);
     }
-    // minora kvartiralari
-    const aps = list.filter((p) => p.kind === 'apartment');
-    aps.forEach((p, i) => {
+    // minora kvartiralari (har bir qavat — alohida kvartira)
+    for (const p of list.filter((x) => x.kind === 'apartment')) {
       const y = towerFloorY(p.towerFloor || 10);
       let e = this.entries.get(p._id);
       if (!e) {
@@ -163,12 +163,38 @@ export class World {
       }
       e.property = p;
       e.proxy.position.set(TOWER.x, y + TOWER.floorH / 2, TOWER.z);
-      e.pinWorld = new THREE.Vector3(TOWER.x + (i % 3) * 7 - 7, y + TOWER.floorH * 0.6, TOWER.z - TOWER.d / 2 - 0.4);
       e.proxy.userData.entry = e;
-    });
+    }
     for (const e of this.plotEntries.values()) if (e.proxy) e.proxy.userData.entry = e;
+    if (changed || !this.lotMesh) this._rebuildLots();
     this._syncParked();
     this._buildPins();
+  }
+
+  /** Barcha hovlilarni bitta mesh'ga va hovli daraxtlarini umumiy instanced daraxtlarga qayta yig'ish */
+  _rebuildLots() {
+    const b = new Builder();
+    for (const e of this.plotEntries.values()) {
+      this.trees.clearSet('plot' + e.plot.id);
+      buildLot(b, this.trees, e.plot, e.property, e.plan);
+    }
+    if (this.lotMesh) {
+      this.scene.remove(this.lotMesh);
+      this.lotMesh.traverse((o) => o.geometry?.dispose());
+    }
+    this.lotMesh = b.build({ name: 'lots' });
+    this.scene.add(this.lotMesh);
+    if (this.treesGroup) this.scene.remove(this.treesGroup);
+    this.treesGroup = this.trees.build();
+    this.scene.add(this.treesGroup);
+  }
+
+  /** Uy quruvchi: tanlangan uchastkada saqlanmagan uyni ko'rsatish (null — oldingi holatga qaytarish) */
+  previewPlot(plotId, draft) {
+    const overrides = new Map();
+    if (draft) overrides.set(plotId, { ...draft, _id: draft._id || 'draft', plot: plotId });
+    this.setProperties(this.properties, overrides);
+    this.previewId = draft ? plotId : null;
   }
 
   _disposeEntry(e) {
@@ -199,12 +225,11 @@ export class World {
     this.pins = [];
     for (const [id, e] of this.entries) {
       const p = e.property;
-      if (!p) continue;
+      if (!p || e.kind !== 'house' || id === 'draft') continue;
       const el = document.createElement('div');
       el.className = 'pin';
-      el.innerHTML = `<div class="pin-inner"><span class="pin-dot" style="background:${STATUS_COLOR[p.status] || '#ccc'}"></span>${
-        p.kind === 'apartment' ? `<span style="opacity:.7;font-weight:600">${p.towerFloor}-qavat ·</span>` : ''
-      }${shortPrice(p)}</div>`;
+      const color = p.dealType === 'own' ? '#9fb7e0' : STATUS_COLOR[p.status] || '#ccc';
+      el.innerHTML = `<div class="pin-inner"><span class="pin-dot" style="background:${color}"></span>${shortPrice(p)}</div>`;
       el.addEventListener('click', (ev) => {
         ev.stopPropagation();
         this.hooks.onSelect?.(p);
@@ -212,14 +237,36 @@ export class World {
       el.addEventListener('mouseenter', () => this.hooks.onHover?.(p));
       el.addEventListener('mouseleave', () => this.hooks.onHover?.(null));
       this.pinLayer.appendChild(el);
-      let world = e.pinWorld;
-      if (!world && e.pinLocal) {
-        e.root.updateMatrixWorld(true);
-        world = e.root.localToWorld(e.pinLocal.clone());
-      }
-      this.pins.push({ id, el, world, entry: e });
+      e.root.updateMatrixWorld(true);
+      this.pins.push({ id, el, world: e.root.localToWorld(e.pinLocal.clone()), entry: e });
+    }
+    // Sensey Tower — barcha kvartiralar uchun bitta belgi
+    const apts = this.properties.filter((p) => p.kind === 'apartment');
+    if (apts.length) {
+      const free = apts.filter((p) => p.status === 'available').length;
+      const el = document.createElement('div');
+      el.className = 'pin';
+      el.innerHTML = `<div class="pin-inner"><span class="pin-dot" style="background:#e3c99a"></span>Sensey Tower <span style="opacity:.7;font-weight:600">· ${apts.length} kvartira, ${free} bo'sh</span></div>`;
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.hooks.onSelectTower?.();
+      });
+      this.pinLayer.appendChild(el);
+      const top = TOWER.baseH + TOWER.floors * TOWER.floorH + 8;
+      this.pins.push({ id: 'tower', el, world: new THREE.Vector3(TOWER.x, top, TOWER.z), entry: null, tower: true });
     }
     this._applyFilter();
+  }
+
+  /** Minorani ko'rsatish (kvartira tanlash uchun) */
+  focusTower() {
+    this.selected = 'tower';
+    this.ring.visible = false;
+    this.band.visible = false;
+    this.controls.autoRotate = false;
+    this._markPins();
+    const h = TOWER.baseH + TOWER.floors * TOWER.floorH;
+    return this.flyTo(new THREE.Vector3(TOWER.x - 105, h * 0.5, TOWER.z - 175), new THREE.Vector3(TOWER.x, h * 0.45, TOWER.z), 2.4);
   }
 
   setFilter(ids) {
@@ -228,7 +275,10 @@ export class World {
   }
 
   _applyFilter() {
-    for (const pin of this.pins || []) pin.el.classList.toggle('dim', !!this.filterIds && !this.filterIds.has(pin.id));
+    for (const pin of this.pins || []) {
+      const show = pin.tower ? !this.filterIds || this.properties.some((p) => p.kind === 'apartment' && this.filterIds.has(p._id)) : !this.filterIds || this.filterIds.has(pin.id);
+      pin.el.classList.toggle('dim', !show);
+    }
   }
 
   // ─────────────────────────── Kamera ───────────────────────────
@@ -250,10 +300,10 @@ export class World {
   }
 
   intro() {
-    this.camera.position.set(-330, 230, 420);
-    this.controls.target.set(0, 0, 40);
+    this.camera.position.set(-460, 330, 560);
+    this.controls.target.set(0, 0, 0);
     this.controls.update();
-    return this.flyTo(new THREE.Vector3(-150, 95, 215), new THREE.Vector3(0, 0, 25), 5).then(() => {
+    return this.flyTo(new THREE.Vector3(-230, 150, 290), new THREE.Vector3(0, 0, -10), 5).then(() => {
       if (!this.selected && !this.tour) this.controls.autoRotate = true;
     });
   }
@@ -263,7 +313,22 @@ export class World {
     this.ring.visible = false;
     this.band.visible = false;
     this._markPins();
-    return this.flyTo(new THREE.Vector3(-150, 95, 215), new THREE.Vector3(0, 0, 25), 2.4);
+    return this.flyTo(new THREE.Vector3(-230, 150, 290), new THREE.Vector3(0, 0, -10), 2.4);
+  }
+
+  /** Bo'sh uchastkani ko'rsatish (uy qurish uchun) */
+  focusPlot(plot) {
+    this.selected = null;
+    this._markPins();
+    this.controls.autoRotate = false;
+    this.band.visible = false;
+    this.ring.visible = true;
+    this.ring.position.set(plot.x, 0, plot.z);
+    this.ring.rotation.y = plot.rot;
+    const fwd = new THREE.Vector3(Math.sin(plot.rot), 0, Math.cos(plot.rot));
+    const right = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    const c = new THREE.Vector3(plot.x, 2, plot.z);
+    return this.flyTo(c.clone().addScaledVector(fwd, 30).addScaledVector(right, -16).add(new THREE.Vector3(0, 22, 0)), c, 2.2);
   }
 
   entryCenter(e) {
@@ -354,7 +419,12 @@ export class World {
     }
     root.updateMatrixWorld(true);
     const center = root.localToWorld(new THREE.Vector3(0, floorY(0), 0));
-    this.tour = { id, entry: e, interior, root, plan, mode: 'dollhouse', floor: 0, room: null, center, yaw: 0, pitch: 0, fov: 60 };
+    const rootQuatInv = root.getWorldQuaternion(new THREE.Quaternion()).invert();
+    this.tour = {
+      id, entry: e, interior, root, plan, mode: 'dollhouse', floor: 0, room: null, center,
+      yaw: 0, pitch: 0, fov: 60, walker: new Walker(plan), walk: { x: 0, z: 0, y: floorY(0) }, bob: 0, rootQuatInv,
+    };
+    this.hooks.onTourEnter?.(this.tour);
     this.pinLayer.style.display = 'none';
     this.engine.setInteriorMode(true);
     this.engine.focusShadows(center, Math.max(plan.W, plan.D) * 0.9 + 6);
@@ -391,6 +461,7 @@ export class World {
   dollhouse(first = false) {
     const t = this.tour;
     if (!t) return;
+    this.setGameMode(false);
     t.mode = 'dollhouse';
     t.room = null;
     this._applyTourVisibility();
@@ -460,9 +531,26 @@ export class World {
     }
   }
 
+  /** Yuruvchining joyiga kamerani qo'yish (+ yurganda bosh tebranishi) va xonani aniqlash */
+  _placeWalker() {
+    const t = this.tour;
+    const w = t.walk;
+    const bob = Math.sin(t.bob) * 0.025;
+    this.camera.position.copy(t.root.localToWorld(new THREE.Vector3(w.x, w.y + 1.6 + bob, w.z)));
+    const room = t.walker.roomAt(w.x, w.z, w.y);
+    if (room && room.id !== t.room) {
+      t.room = room.id;
+      t.floor = t.walker.floorOf(w.y);
+      this._emitTour();
+    }
+  }
+
   _setLook(pos, look) {
     const t = this.tour;
     this.camera.position.copy(pos);
+    const lp = t.root.worldToLocal(pos.clone());
+    const room = t.interior.rooms.find((r) => r.id === t.room);
+    t.walk = { x: lp.x, z: lp.z, y: room ? room.fy : floorY(t.floor) };
     const d = look.clone().sub(pos).normalize();
     t.yaw = Math.atan2(-d.x, -d.z);
     t.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
@@ -523,6 +611,9 @@ export class World {
   async exitTour() {
     const t = this.tour;
     if (!t) return;
+    this.setGameMode(false);
+    this.hooks.onTourExit?.(t);
+    this.editor.detach();
     await this._fade(true);
     const e = t.entry;
     t.root.parent.remove(t.root);
@@ -539,7 +630,7 @@ export class World {
     this.pinLayer.style.display = '';
     this.controls.enabled = true;
     this.controls.minDistance = 12;
-    this.controls.maxDistance = 520;
+    this.controls.maxDistance = 720;
     this.controls.maxPolarAngle = 1.38;
     this.camera.fov = 42;
     this.camera.updateProjectionMatrix();
@@ -559,29 +650,59 @@ export class World {
     const el = this.canvas;
     let down = null;
     this.keys = new Set();
+    this.locked = false;
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === el;
+      this._lockChanged = performance.now();
+      this.hooks.onLockChange?.(this.locked);
+    });
     el.addEventListener('pointerdown', (e) => {
+      if (this.locked) return;
       down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0, id: e.pointerId };
+      this.pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      if (e.button === 0 && this.editor?.pointerDown(e)) {
+        down.editor = true;
+        this.controls.enabled = false;
+        return;
+      }
       if (this.tour?.mode === 'room') el.setPointerCapture(e.pointerId);
     });
     el.addEventListener('pointermove', (e) => {
+      // O'yin rejimi (sichqoncha qulflangan): sudramasdan qarash
+      if (this.locked && this.tour?.mode === 'room') {
+        this._look(-e.movementX * 0.0022, -e.movementY * 0.0022);
+        return;
+      }
       this.pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      if (down?.editor) {
+        this.editor.pointerMove();
+        return;
+      }
       if (down) {
         const dx = e.clientX - down.lx,
           dy = e.clientY - down.ly;
         down.moved += Math.abs(dx) + Math.abs(dy);
         down.lx = e.clientX;
         down.ly = e.clientY;
+        // xona ichida: sichqonchani qaysi tomonga sursangiz, ko'rinish o'sha tomonga buriladi
         if (this.tour?.mode === 'room' && !this.tweens.some((t) => t.custom)) {
-          const t = this.tour;
-          t.yaw += dx * 0.0032 * (t.fov / 60);
-          t.pitch = THREE.MathUtils.clamp(t.pitch + dy * 0.0032 * (t.fov / 60), -1.25, 1.25);
-          this._applyLook();
+          const k = 0.0032 * (this.tour.fov / 60);
+          this._look(-dx * k, -dy * k);
         }
-      } else this._hover();
+      } else {
+        this.editor?.pointerMove();
+        this._hover();
+      }
     });
     el.addEventListener('pointerup', (e) => {
-      if (down && down.moved < 6) this._click(e);
+      if (down?.editor) {
+        this.editor.pointerUp();
+        if (!this.tour || this.tour.mode === 'dollhouse') this.controls.enabled = true;
+      } else if (down && down.moved < 6) this._click(e);
       down = null;
+    });
+    el.addEventListener('dblclick', () => {
+      if (this.tour?.mode === 'room' && !this.editor?.active) this.setGameMode(true);
     });
     el.addEventListener(
       'wheel',
@@ -596,10 +717,39 @@ export class World {
     );
     addEventListener('keydown', (e) => {
       if (e.target.closest?.('input,textarea,select')) return;
-      this.keys.add(e.key.toLowerCase());
-      if (this.tour && e.key === 'Escape') this.tour.mode === 'room' ? this.dollhouse() : this.hooks.onExitRequest?.();
+      const k = e.key.toLowerCase();
+      // klaviatura tartibidan qat'i nazar (kirill/lotin) — jismoniy tugma bo'yicha
+      const code = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }[e.code] || k;
+      this.keys.add(code);
+      if (e.shiftKey) this.keys.add('shift');
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(code)) e.preventDefault();
+      if (this.editor?.keyDown(e)) return;
+      if (e.key === 'Escape') {
+        // Esc bilan o'yin rejimidan chiqish brauzerning o'zida bo'ladi — ikkinchi amalni bajarmaymiz
+        if (performance.now() - (this._lockChanged || 0) < 250) return;
+        if (this.tour) this.tour.mode === 'room' ? this.dollhouse() : this.hooks.onExitRequest?.();
+      }
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    addEventListener('keyup', (e) => {
+      const code = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }[e.code] || e.key.toLowerCase();
+      this.keys.delete(code);
+      if (!e.shiftKey) this.keys.delete('shift');
+    });
+    addEventListener('blur', () => this.keys.clear());
+  }
+
+  _look(dyaw, dpitch) {
+    const t = this.tour;
+    if (!t) return;
+    t.yaw += dyaw;
+    t.pitch = THREE.MathUtils.clamp(t.pitch + dpitch, -1.3, 1.3);
+    this._applyLook();
+  }
+
+  /** O'yin rejimi: sichqoncha qulflanadi, sudramasdan aylantiriladi, WASD bilan yuriladi */
+  setGameMode(on) {
+    if (on && this.tour?.mode === 'room') this.canvas.requestPointerLock?.();
+    else if (!on && document.pointerLockElement) document.exitPointerLock();
   }
 
   _raycast(objects) {
@@ -615,10 +765,9 @@ export class World {
       } else this.canvas.style.cursor = 'grab';
       return;
     }
-    const proxies = [...this.entries.values()].filter((e) => e.proxy && e.property).map((e) => e.proxy);
-    const hit = this._raycast(proxies);
+    const hit = this._raycast(this._cityProxies());
     const p = hit?.object.userData.entry?.property || null;
-    this.canvas.style.cursor = p ? 'pointer' : '';
+    this.canvas.style.cursor = p || hit?.object.userData.entry?.empty ? 'pointer' : '';
     if (p?._id !== this._hoverId) {
       this._hoverId = p?._id;
       this.hooks.onHover?.(p);
@@ -641,21 +790,41 @@ export class World {
       const hit = this._raycast(this._visibleProxies());
       if (!hit) return;
       const room = hit.object.userData.room;
+      if (this.editor?.active) return;
       if (t.mode === 'dollhouse') return this.goRoom(room.id);
-      // xona ichida: bosilgan nuqtaga yurish
+      // xona ichida: bosilgan nuqtaga yurish (devor to'sib qo'ysa — devorgacha)
       const local = t.root.worldToLocal(hit.point.clone());
-      const target = t.root.localToWorld(new THREE.Vector3(local.x, room.fy + 1.55, local.z));
-      if (room.floor !== t.floor && room.type !== 'garage') return;
-      t.room = room.id;
-      this._emitTour();
-      const p0 = this.camera.position.clone();
-      this.tweens.push({ custom: true, t: 0, dur: 0.9, step: (k) => this.camera.position.lerpVectors(p0, target, ease(k)), resolve: () => {} });
+      if (t.walker.floorOf(t.walk.y) !== t.walker.floorOf(room.fy + 0.01)) return;
+      const end = t.walker.reach(t.walk, { x: local.x, z: local.z });
+      const from = { ...t.walk };
+      const dist = Math.hypot(end.x - from.x, end.z - from.z);
+      if (dist < 0.2) return;
+      this.tweens.push({
+        custom: true,
+        t: 0,
+        dur: Math.min(2.2, 0.35 + dist / 2.2),
+        step: (k) => {
+          const e = ease(k);
+          t.walk.x = from.x + (end.x - from.x) * e;
+          t.walk.z = from.z + (end.z - from.z) * e;
+          t.walk.y = t.walker.heightAt(t.walk.x, t.walk.z, t.walk.y);
+          this._placeWalker();
+        },
+        resolve: () => {},
+      });
       return;
     }
-    const proxies = [...this.entries.values()].filter((en) => en.proxy && en.property).map((en) => en.proxy);
-    const hit = this._raycast(proxies);
-    const p = hit?.object.userData.entry?.property;
-    if (p) this.hooks.onSelect?.(p);
+    const hit = this._raycast(this._cityProxies());
+    const en = hit?.object.userData.entry;
+    if (en?.empty) return this.hooks.onSelectPlot?.(en.plot);
+    if (en?.property && en.property._id !== 'draft') this.hooks.onSelect?.(en.property);
+  }
+
+  _cityProxies() {
+    const list = [];
+    for (const e of this.entries.values()) if (e.proxy && e.property) list.push(e.proxy);
+    for (const e of this.plotEntries.values()) if (e.empty && e.proxy) list.push(e.proxy);
+    return list;
   }
 
   // ─────────────────────────── Kadr yangilanishi ───────────────────────────
@@ -679,23 +848,30 @@ export class World {
     const t = this.tour;
     if (!t || t.mode === 'dollhouse') this.controls.update();
 
-    // xona ichida klaviatura bilan yurish
-    if (t?.mode === 'room' && this.keys.size && !this.tweens.some((tw) => tw.custom)) {
-      const f = (this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0) - (this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0);
-      const s = (this.keys.has('d') || this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('a') || this.keys.has('arrowleft') ? 1 : 0);
-      if (f || s) {
-        const fw = new THREE.Vector3(-Math.sin(t.yaw), 0, -Math.cos(t.yaw));
-        const rt = new THREE.Vector3(-fw.z, 0, fw.x);
-        const local = t.root.worldToLocal(this.camera.position.clone());
-        const mv = fw.multiplyScalar(f).add(rt.multiplyScalar(s)).normalize().multiplyScalar(dt * 1.8);
-        const lim = (v, a, b) => Math.max(a, Math.min(b, v));
-        const nx = local.x + mv.x,
-          nz = local.z + mv.z;
-        const xMax = t.plan.garage && t.floor === 0 ? t.plan.garage.x2 : t.plan.xR;
-        local.x = lim(nx, t.plan.xL + 0.4, xMax - 0.4);
-        local.z = lim(nz, t.plan.zB + 0.4, t.plan.zF - 0.4);
-        this.camera.position.copy(t.root.localToWorld(local));
-      }
+    // Klaviatura: W A S D / strelkalar (Shift — tezroq)
+    const kf = (this.keys.has('w') || this.keys.has('arrowup') ? 1 : 0) - (this.keys.has('s') || this.keys.has('arrowdown') ? 1 : 0);
+    const ks = (this.keys.has('d') || this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('a') || this.keys.has('arrowleft') ? 1 : 0);
+    const run = this.keys.has('shift') ? 1.9 : 1;
+    if (t?.mode === 'room' && (kf || ks) && !this.tweens.some((tw) => tw.custom)) {
+      // xona ichida odamdek yurish: harakat kamera qaragan tomonga nisbatan, devorlar to'sadi
+      const fw = new THREE.Vector3(-Math.sin(t.yaw), 0, -Math.cos(t.yaw));
+      const rt = new THREE.Vector3(-fw.z, 0, fw.x);
+      const mv = fw.multiplyScalar(kf).add(rt.multiplyScalar(ks)).normalize().multiplyScalar(dt * 1.7 * run);
+      mv.applyQuaternion(t.rootQuatInv); // dunyo yo'nalishini uy koordinatalariga o'tkazamiz
+      t.walker.move(t.walk, mv.x, mv.z);
+      t.bob += dt * 9 * run;
+      this._placeWalker();
+    } else if ((!t || t.mode === 'dollhouse') && (kf || ks)) {
+      // shahar va 3D reja: kamerani yer bo'ylab surish
+      const fw = this.controls.target.clone().sub(this.camera.position).setY(0).normalize();
+      const rt = new THREE.Vector3(-fw.z, 0, fw.x);
+      const dist = this.camera.position.distanceTo(this.controls.target);
+      const sp = (t ? 6 : Math.max(12, dist * 0.7)) * run * dt;
+      const mv = fw.multiplyScalar(kf * sp).add(rt.multiplyScalar(ks * sp));
+      this.camera.position.add(mv);
+      this.controls.target.add(mv);
+      this.controls.autoRotate = false;
+      this.tweens = this.tweens.filter((tw) => !tw.camera);
     }
 
     // soyalar kamerasi kuzatsin
