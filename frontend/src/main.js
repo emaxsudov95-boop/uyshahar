@@ -407,9 +407,26 @@ const actions = {
     toast(`Xona yaratildi! ID: ${room.code} — do'stlaringizga yuboring`);
   },
   async joinRoom(code) {
-    const c = String(code || '').trim().toUpperCase();
-    if (c.length < 4) throw new Error('Xona ID sini kiriting');
-    const room = await Game.joinRoom(c).catch((e) => {
+    // "ID: ab 12cd" kabi yozilsa ham — faqat harf va raqamlar
+    const c = String(code || '')
+      .toUpperCase()
+      .replace(/^\s*ID\s*[:\-]?\s*/, '')
+      .replace(/[^A-Z0-9]/g, '');
+    if (c.length !== 6) throw new Error('Xona ID si 6 ta belgidan iborat (masalan: KX7M2P)');
+    const cur = store.get().game?.room;
+    if (cur && cur.code === c) throw new Error('Siz allaqachon shu xonadasiz');
+    if (cur) {
+      // boshqa xonaga o'tish: avval joriy xonadan chiqamiz (ishlatilmagan hissa qaytadi)
+      const ok = await confirmBox({ title: `${c} xonasiga o'tasizmi?`, text: `«${cur.name}» xonasidan chiqasiz — umumiy hamyondagi ishlatilmagan hissangiz qaytariladi.`, ok: "O'tish" });
+      if (!ok) return;
+      await Game.leaveRoom().catch((e) => {
+        throw new Error(errMsg(e));
+      });
+      net.leaveRoom();
+      world.friends.clear();
+    }
+    const room = await Game.joinRoom(c).catch(async (e) => {
+      if (cur) await refreshGame();
       throw new Error(errMsg(e));
     });
     setRoom(room);

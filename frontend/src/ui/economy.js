@@ -146,6 +146,33 @@ export function friendsPanel(actions) {
     msgBox.scrollTop = msgBox.scrollHeight;
   };
 
+  // ID maydoni: kichik harf, bo'sh joy, "ID:" yozilsa ham — faqat 6 ta harf/raqam qoladi
+  const wireJoin = (body, errBox) => {
+    const inp = body.querySelector('[data-code]');
+    const btn = body.querySelector('[data-join]');
+    inp.oninput = () => {
+      const pos = inp.selectionStart;
+      const clean = inp.value.toUpperCase().replace(/^\s*ID\s*[:\-]?\s*/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      if (clean !== inp.value) {
+        inp.value = clean;
+        inp.setSelectionRange(Math.min(pos, clean.length), Math.min(pos, clean.length));
+      }
+      errBox.textContent = '';
+    };
+    inp.onkeydown = (e) => e.key === 'Enter' && btn.click();
+    btn.onclick = async () => {
+      errBox.textContent = '';
+      btn.disabled = true;
+      try {
+        await actions.joinRoom(inp.value);
+      } catch (e) {
+        errBox.textContent = e.message;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  };
+
   const api = {
     el,
     open: false,
@@ -171,6 +198,27 @@ export function friendsPanel(actions) {
       renderMsgs();
     },
     render() {
+      const body = el.querySelector('[data-body]');
+      // panel serverdan kelgan har yangilanishda qayta chiziladi — yozilayotgan matn va kursor yo'qolmasin
+      const kept = {};
+      body.querySelectorAll('[data-keep]').forEach((i) => (kept[i.dataset.keep] = i.value));
+      const act = document.activeElement;
+      const focusKey = body.contains(act) ? act.dataset?.keep : null;
+      const caret = focusKey ? [act.selectionStart, act.selectionEnd] : null;
+      api._render();
+      body.querySelectorAll('[data-keep]').forEach((i) => {
+        if (kept[i.dataset.keep]) i.value = kept[i.dataset.keep];
+        if (i.dataset.keep === focusKey) {
+          i.focus();
+          try {
+            i.setSelectionRange(...caret);
+          } catch {
+            /* number maydonida tanlash yo'q */
+          }
+        }
+      });
+    },
+    _render() {
       const s = store.get();
       const room = s.game?.room;
       const body = el.querySelector('[data-body]');
@@ -194,20 +242,20 @@ export function friendsPanel(actions) {
         body.innerHTML = `
           <section class="rounded-2xl bg-white/[.04] border border-white/5 p-4 space-y-2">
             <div class="font-semibold">Yangi xona yaratish</div>
-            <input data-room-name class="field" maxlength="40" placeholder="Xona nomi (ixtiyoriy)"/>
+            <input data-room-name data-keep="name" class="field" maxlength="40" placeholder="Xona nomi (ixtiyoriy)"/>
             <button data-create class="btn btn-primary w-full">Xona yaratish</button>
           </section>
           <section class="rounded-2xl bg-white/[.04] border border-white/5 p-4 space-y-2">
             <div class="font-semibold">ID bilan qo'shilish</div>
-            <input data-code class="field uppercase tracking-[0.3em] font-semibold text-center" maxlength="6" placeholder="AB12CD"/>
-            <button data-join class="btn btn-ghost w-full">Qo'shilish</button>
+            <div class="text-[11px] text-mute">Do'stingiz yuborgan 6 belgili ID ni yozing yoki qo'ying (Ctrl+V).</div>
+            <input data-code data-keep="code" class="field uppercase tracking-[0.3em] font-semibold text-center" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AB12CD"/>
+            <button data-join class="btn btn-primary w-full">Qo'shilish</button>
           </section>
           <div class="text-[11px] text-mute leading-relaxed">Xonada: umumiy hamyonga pul qo'shasiz, birga uy quriladi (quruvchi sozlamalari hammada ko'rinadi), shaharda bir-biringizni ko'rasiz. Sotilganda pul har kimga qo'shgan hissasiga qarab bo'linadi.</div>
           <div data-err class="text-bad text-sm"></div>`;
         const err = body.querySelector('[data-err]');
         body.querySelector('[data-create]').onclick = () => actions.createRoom(body.querySelector('[data-room-name]').value).catch((e) => (err.textContent = e.message));
-        body.querySelector('[data-join]').onclick = () => actions.joinRoom(body.querySelector('[data-code]').value).catch((e) => (err.textContent = e.message));
-        body.querySelector('[data-code]').onkeydown = (e) => e.key === 'Enter' && body.querySelector('[data-join]').click();
+        wireJoin(body, err);
         return;
       }
       const online = new Set(room.online || []);
@@ -224,7 +272,7 @@ export function friendsPanel(actions) {
           <div class="font-serif text-[36px] leading-none mt-1 tabular-nums">${money(room.fund)}</div>
           <div class="text-[11px] text-mute mt-1">Sizda: ${money(s.game.balance)}</div>
           <div class="flex gap-1.5 mt-3">${[10000, 50000, 100000].map((v) => `<button data-add="${v}" class="chip flex-1 justify-center !py-1.5">+${v / 1000}K</button>`).join('')}</div>
-          <div class="flex gap-2 mt-2"><input data-amount type="number" min="1" step="1000" class="field !py-2" placeholder="Summa ($)"/><button data-contrib class="btn btn-primary !py-2">Qo'shish</button></div>
+          <div class="flex gap-2 mt-2"><input data-amount data-keep="amount" type="number" min="1" step="1000" class="field !py-2" placeholder="Summa ($)"/><button data-contrib class="btn btn-primary !py-2">Qo'shish</button></div>
           <div data-err class="text-bad text-xs mt-1.5"></div>
         </section>
         <section>
@@ -242,8 +290,17 @@ export function friendsPanel(actions) {
           <button data-build class="btn btn-primary">🏗️ Birga uy qurish</button>
           <button data-street class="btn btn-ghost">🚶 Shaharda uchrashish</button>
         </div>
-        <button data-leave class="text-[11px] text-bad/80 hover:text-bad">Xonadan chiqish (ishlatilmagan hissangiz qaytariladi)</button>`;
+        <section class="rounded-2xl bg-white/[.04] border border-white/5 p-4 space-y-2">
+          <div class="font-semibold text-sm">Do'stingizning xonasiga o'tish</div>
+          <div class="flex gap-2">
+            <input data-code data-keep="code2" class="field !py-2 uppercase tracking-[0.25em] font-semibold text-center" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ID: AB12CD"/>
+            <button data-join class="btn btn-ghost !py-2 shrink-0">O'tish</button>
+          </div>
+          <div data-join-err class="text-bad text-xs"></div>
+        </section>
+        <button data-leave class="w-full btn btn-ghost !py-2 !text-xs !text-bad/90">Xonadan chiqish (ishlatilmagan hissangiz qaytariladi)</button>`;
       const err = body.querySelector('[data-err]');
+      wireJoin(body, body.querySelector('[data-join-err]'));
       body.querySelector('[data-copy]').onclick = () => {
         navigator.clipboard?.writeText(room.code);
         actions.toast("ID nusxalandi — do'stlaringizga yuboring");

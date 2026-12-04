@@ -265,7 +265,10 @@ router.post('/rooms', async (req, res) => {
 });
 
 router.post('/rooms/join', async (req, res) => {
-  const code = String(req.body?.code || '').trim().toUpperCase();
+  const code = String(req.body?.code || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 12);
   const room = await Room.findOne({ code });
   if (!room) return fail(res, 404, 'Bunday ID bilan xona topilmadi');
   if (req.user.room && !req.user.room.equals(room._id)) return fail(res, 400, 'Avval joriy xonadan chiqing');
