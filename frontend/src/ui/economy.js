@@ -3,6 +3,9 @@
 import { store } from '../store.js';
 import { ICONS, esc, h, money, placeLabel } from '../utils.js';
 
+// telefon klaviaturasida yoki nusxada kirill harflari kelsa — shakli bir xil lotin harfi
+const LOOKALIKE = { А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', Р: 'P', С: 'C', Т: 'T', Х: 'X', У: 'Y', Ү: 'Y' };
+
 const panelShell = (inner) =>
   h(`<aside class="pe absolute right-5 top-[88px] bottom-5 w-[400px] max-w-[calc(100vw-2.5rem)] glass rounded-3xl overflow-hidden flex flex-col z-20 transition-all duration-500" style="transform:translateX(115%);opacity:0">${inner}</aside>`);
 
@@ -146,20 +149,41 @@ export function friendsPanel(actions) {
     msgBox.scrollTop = msgBox.scrollHeight;
   };
 
-  // ID maydoni: kichik harf, bo'sh joy, "ID:" yozilsa ham — faqat 6 ta harf/raqam qoladi
+  // ID maydoni: kichik harf, bo'sh joy, "ID:" yozilsa ham — faqat 6 ta harf/raqam qoladi.
+  // Klaviatura kirillda bo'lsa ham yoziladi: tugma joyiga qarab lotin harfi qo'yiladi (Ц → W, К → R ...)
   const wireJoin = (body, errBox) => {
     const inp = body.querySelector('[data-code]');
     const btn = body.querySelector('[data-join]');
+    const clean = (v) =>
+      [...v.toUpperCase().replace(/^\s*(ID|ИД)\s*[:\-]?\s*/, '')]
+        .map((ch) => LOOKALIKE[ch] || ch)
+        .join('')
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 6);
     inp.oninput = () => {
       const pos = inp.selectionStart;
-      const clean = inp.value.toUpperCase().replace(/^\s*ID\s*[:\-]?\s*/, '').replace(/[^A-Z0-9]/g, '').slice(0, 6);
-      if (clean !== inp.value) {
-        inp.value = clean;
-        inp.setSelectionRange(Math.min(pos, clean.length), Math.min(pos, clean.length));
+      const raw = inp.value;
+      const v = clean(raw);
+      if (v !== raw) {
+        inp.value = v;
+        inp.setSelectionRange(Math.min(pos, v.length), Math.min(pos, v.length));
       }
-      errBox.textContent = '';
+      const dropped = [...raw.toUpperCase().replace(/^\s*(ID|ИД)/, '')].some((ch) => !/[A-Z0-9\s:\-]/.test(ch) && !LOOKALIKE[ch]);
+      errBox.textContent = dropped ? 'ID faqat lotin harflari va raqamlardan iborat (masalan: KX7M2P)' : '';
     };
-    inp.onkeydown = (e) => e.key === 'Enter' && btn.click();
+    inp.onkeydown = (e) => {
+      if (e.key === 'Enter') return btn.click();
+      // kirill (yoki boshqa) tartib: jismoniy tugma bo'yicha lotin harfini qo'yamiz
+      const m = /^Key([A-Z])$/.exec(e.code || '');
+      if (m && !e.ctrlKey && !e.metaKey && !e.altKey && !/^[a-z]$/i.test(e.key)) {
+        e.preventDefault();
+        const s = inp.selectionStart ?? inp.value.length,
+          en = inp.selectionEnd ?? s;
+        inp.value = inp.value.slice(0, s) + m[1] + inp.value.slice(en);
+        inp.setSelectionRange(s + 1, s + 1);
+        inp.oninput();
+      }
+    };
     btn.onclick = async () => {
       errBox.textContent = '';
       btn.disabled = true;
