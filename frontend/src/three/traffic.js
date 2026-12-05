@@ -2,8 +2,7 @@
 // Har xil turlar: sport (GLB modeli), sedan, hetchbek, SUV, taksi, furgon, pikap va shahar avtobusi.
 // Barcha mashinalar InstancedMesh orqali chiziladi (har bir tur va detal uchun bitta draw call).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { SPECS, buildKind, lightSpots, wheelGeometries } from './carModels.js';
 import { loadGLTF, loadTexture, MODELS } from './assets.js';
 import { carLoops } from './layout.js';
 import { mat } from './materials.js';
@@ -15,24 +14,11 @@ const PAINTS = [
 ];
 const FIXED = { taxi: [0xf2c230], bus: [0xd23a2a, 0x2c6fb7, 0xf2f2f0, 0x2f8a55] };
 // yo'lda yuradigan mashinalar ketma-ketligi (har xil bo'lsin)
-const ROAD_MIX = ['sedan', 'suv', 'hatch', 'taxi', 'sport', 'van', 'pickup', 'sedan', 'bus', 'suv', 'hatch', 'sedan', 'taxi', 'pickup', 'sport', 'suv', 'van', 'hatch'];
+const ROAD_MIX = ['sedan', 'suv', 'hatch', 'taxi', 'sport', 'coupe', 'van', 'pickup', 'sedan', 'bus', 'suv', 'hatch', 'coupe', 'sedan', 'taxi', 'pickup', 'sport', 'suv', 'van', 'hatch'];
 // hovlilarda turadiganlar (avtobus va taksisiz)
-const PARK_MIX = ['sedan', 'suv', 'sport', 'hatch', 'pickup', 'suv', 'sedan', 'van', 'sport', 'hatch'];
+const PARK_MIX = ['sedan', 'suv', 'sport', 'coupe', 'hatch', 'pickup', 'suv', 'sedan', 'van', 'coupe', 'hatch'];
 const MAX = 80;
 const LANE = 2.5;
-
-// Tur o'lchamlari (metr): L — uzunlik, W — kenglik, clear — yerdan balandlik, cab* — salon (oynali qism),
-// tf/tb — old/orqa oyna qiyaligi, wr — g'ildirak radiusi, axF/axR — o'qlar, speed — tezlik koeffitsienti
-const SPECS = {
-  sedan: { L: 4.75, W: 1.84, clear: 0.3, bodyH: 0.66, cabL: 2.6, cabH: 0.6, cabZ: -0.2, tf: 0.66, tb: 0.46, wr: 0.34, axF: 1.45, axR: -1.4 },
-  hatch: { L: 4.05, W: 1.76, clear: 0.28, bodyH: 0.66, cabL: 2.4, cabH: 0.64, cabZ: -0.35, tf: 0.62, tb: 0.14, wr: 0.32, axF: 1.25, axR: -1.25 },
-  suv: { L: 4.85, W: 1.96, clear: 0.42, bodyH: 0.82, cabL: 3.15, cabH: 0.72, cabZ: -0.32, tf: 0.52, tb: 0.1, wr: 0.42, axF: 1.5, axR: -1.45 },
-  taxi: { L: 4.75, W: 1.84, clear: 0.3, bodyH: 0.66, cabL: 2.6, cabH: 0.6, cabZ: -0.2, tf: 0.66, tb: 0.46, wr: 0.34, axF: 1.45, axR: -1.4, sign: true },
-  van: { L: 5.2, W: 2.0, clear: 0.36, bodyH: 0.85, cabL: 4.3, cabH: 1.15, cabZ: -0.38, tf: 0.62, tb: 0.02, wr: 0.38, axF: 1.75, axR: -1.7, panel: 0.62, speed: 0.9 },
-  pickup: { L: 5.35, W: 1.98, clear: 0.46, bodyH: 0.8, cabL: 2.05, cabH: 0.76, cabZ: 0.5, tf: 0.48, tb: 0.06, wr: 0.42, axF: 1.75, axR: -1.65, bed: true },
-  bus: { L: 11.5, W: 2.5, clear: 0.36, bodyH: 0.95, cabL: 11.1, cabH: 1.5, cabZ: 0, tf: 0.12, tb: 0, wr: 0.5, axF: 3.9, axR: -3.5, roof: 0.34, speed: 0.72 },
-  sport: { L: 4.5, W: 1.95 },
-};
 
 function loopPath(L) {
   // O'ng tomonlama harakat: soat yo'nalishida (ekranda) — ichki qator, aksincha — tashqi qator
@@ -96,81 +82,6 @@ function samplePath(path, s, outPos) {
   return Math.atan2(seg.b.x - seg.a.x, seg.b.z - seg.a.z);
 }
 
-/** Bitta qism (box) — ixtiyoriy ravishda tepasi qiyalangan (oyna, kapot) */
-function part(list, w, h, d, x, y, z, taper, round = 0) {
-  let g = round ? new RoundedBoxGeometry(w, h, d, 2, round) : new THREE.BoxGeometry(w, h, d);
-  if (g.index) g = g.toNonIndexed();
-  if (taper) {
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      // tepaga qarab asta-sekin torayadi (yumaloq qirralar buzilmasin)
-      const t = Math.max(0, p.getY(i) / (h / 2));
-      if (!t) continue;
-      p.setX(i, p.getX(i) * (1 + ((taper.x ?? 1) - 1) * t));
-      p.setZ(i, p.getZ(i) > 0 ? p.getZ(i) - (taper.f || 0) * t : p.getZ(i) + (taper.b || 0) * t);
-    }
-    if (!round) g.computeVertexNormals(); // yumaloq qismda silliq normallar saqlanadi
-  }
-  g.translate(x, y, z);
-  list.push(g);
-}
-
-/** Protsedural mashina geometriyasi: { paint, glass, dark, lit } (+z — oldi) */
-function buildKind(S) {
-  const paint = [],
-    glass = [],
-    dark = [],
-    lit = [];
-  const { L, W, clear, bodyH, cabL, cabH, cabZ, tf, tb } = S;
-  const top = clear + bodyH;
-  // kuzov: yuqori qirralari biroz yumaloq (tepasi torroq), kapot va bagaj qiyaroq
-  part(paint, W, bodyH, L, 0, clear + bodyH / 2, 0, { x: 0.97, f: S.bus ? 0.05 : 0.22, b: 0.12 }, Math.min(0.16, bodyH * 0.24));
-  // salon (oynalar) va tom
-  const cw = W * 0.88;
-  part(glass, cw, cabH, cabL, 0, top + cabH / 2, cabZ, { x: 0.9, f: tf, b: tb }, S.bus ? 0 : 0.06);
-  const roofL = cabL - tf - tb;
-  const roofZ = cabZ + (tb - tf) / 2;
-  part(paint, cw * 0.9 + 0.02, S.roof || 0.07, roofL + 0.02, 0, top + cabH + (S.roof || 0.07) / 2 - 0.01, roofZ);
-  // oyna orasidagi ustunlar (B-ustun) va eshik chiziqlari
-  if (!S.bus) {
-    part(paint, cw * 0.95, cabH * 0.92, 0.12, 0, top + cabH * 0.46, cabZ + (S.panel ? cabL * 0.18 : 0.05), { x: 0.94 });
-    part(dark, W + 0.01, 0.02, 0.02, 0, clear + bodyH * 0.55, 0.05);
-  }
-  // furgon: salonning orqa qismi — metall panel (oyna faqat oldinda)
-  if (S.panel) {
-    const pl = cabL * S.panel;
-    part(paint, cw * 0.9 + 0.03, cabH, pl, 0, top + cabH / 2, cabZ - cabL / 2 + pl / 2);
-  }
-  // avtobus: yon oynalar orasidagi ustunlar, eshiklar
-  if (S.bus) {
-    for (let z = -L / 2 + 1.2; z < L / 2 - 1; z += 1.55) part(paint, cw + 0.02, cabH, 0.14, 0, top + cabH / 2, z);
-    part(dark, 0.05, cabH + bodyH * 0.8, 1.1, W / 2 + 0.01, clear + (cabH + bodyH * 0.8) / 2 + 0.15, L / 2 - 1.4);
-    part(dark, 0.05, cabH + bodyH * 0.8, 1.1, W / 2 + 0.01, clear + (cabH + bodyH * 0.8) / 2 + 0.15, 0.2);
-    part(lit, 1.6, 0.26, 0.04, 0, top + cabH - 0.2, L / 2 + 0.01); // marshrut tablosi
-  }
-  // pikap: ochiq kuzov (bort devorlari)
-  if (S.bed) {
-    const bz1 = -L / 2 + 0.08,
-      bz2 = cabZ - cabL / 2 - 0.1;
-    const bl = bz2 - bz1;
-    for (const s of [-1, 1]) part(paint, 0.08, 0.42, bl, s * (W / 2 - 0.06), top + 0.21, (bz1 + bz2) / 2);
-    part(paint, W - 0.04, 0.42, 0.08, 0, top + 0.21, bz1 + 0.04);
-    part(dark, W - 0.2, 0.02, bl - 0.1, 0, top + 0.01, (bz1 + bz2) / 2);
-  }
-  // taksi: tomidagi chiroqli belgi
-  if (S.sign) part(lit, 0.62, 0.2, 0.26, 0, top + cabH + 0.17, roofZ, { x: 0.85, f: 0.04, b: 0.04 });
-  // ko'zgular
-  if (!S.bus) for (const s of [-1, 1]) part(paint, 0.2, 0.12, 0.1, s * (cw / 2 + 0.08), top + 0.1, cabZ + cabL / 2 - tf - 0.1);
-  // bamperlar, panjara, ostki qora qism
-  for (const s of [-1, 1]) part(dark, W + 0.04, 0.24, 0.16, 0, clear + 0.1, s * (L / 2 + 0.02));
-  part(dark, W * 0.5, bodyH * 0.32, 0.03, 0, clear + bodyH * 0.45, L / 2 + 0.01);
-  part(dark, W - 0.12, 0.2, L - 0.8, 0, clear - 0.06, 0);
-  // g'ildirak arkalari (qora)
-  for (const z of [S.axF, S.axR]) for (const s of [-1, 1]) part(dark, 0.06, S.wr * 0.5, S.wr * 2.3, s * (W / 2 + 0.005), clear + 0.08, z);
-  const merge = (l) => (l.length ? mergeGeometries(l, false) : null);
-  return { paint: merge(paint), glass: merge(glass), dark: merge(dark), lit: merge(lit) };
-}
-
 export class Traffic {
   constructor() {
     this.group = new THREE.Group();
@@ -196,31 +107,36 @@ export class Traffic {
 
   async load() {
     // ── protsedural turlar (model yuklanmasa ham ishlaydi) ──
-    const paintP = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.5, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.06 });
-    const glassP = new THREE.MeshStandardMaterial({ color: 0x0e141a, metalness: 0.75, roughness: 0.04 });
-    const darkP = new THREE.MeshStandardMaterial({ color: 0x1a1b1d, roughness: 0.62, metalness: 0.2 });
+    // metall bo'yoq (lak qatlami bilan), tonirovka oynalar, xrom, qora plastik, raqam taxtasi
+    const paintP = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.62, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 });
+    const glassP = new THREE.MeshPhysicalMaterial({ color: 0x0b1015, metalness: 0.2, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0 });
+    const darkP = new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.55, metalness: 0.15 });
+    const chromeP = new THREE.MeshStandardMaterial({ color: 0xe6e8ea, metalness: 1, roughness: 0.14 });
+    const plateP = new THREE.MeshStandardMaterial({ color: 0xf1f0ea, roughness: 0.45 });
     this.kinds = {};
     for (const [k, S] of Object.entries(SPECS)) {
       if (k === 'sport') continue;
       const g = buildKind(S);
-      this.kinds[k] = {
+      const K = {
         S,
+        L: lightSpots(S),
         paint: this._inst(g.paint, paintP, MAX, true),
         glass: this._inst(g.glass, glassP),
         dark: this._inst(g.dark, darkP),
+        chrome: g.chrome ? this._inst(g.chrome, chromeP) : null,
+        plate: this._inst(g.plate, plateP),
         lit: g.lit ? this._inst(g.lit, mat('carLight')) : null,
       };
+      K.paint.castShadow = K.glass.castShadow = true;
+      this.kinds[k] = K;
     }
-    // g'ildiraklar (barcha protsedural turlar uchun umumiy): shina + disk
-    const tire = new THREE.CylinderGeometry(1, 1, 1, 18);
-    tire.rotateZ(Math.PI / 2);
-    const hub = new THREE.CylinderGeometry(0.62, 0.62, 1.06, 12);
-    hub.rotateZ(Math.PI / 2);
-    this.tires = this._inst(tire, new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.92 }), MAX * 4);
-    this.hubs = this._inst(hub, new THREE.MeshStandardMaterial({ color: 0xc9ccd0, metalness: 1, roughness: 0.3 }), MAX * 4);
+    // g'ildiraklar (barcha protsedural turlar uchun umumiy): yumaloq shina + 5 parrakli alyuminiy disk
+    const wg = wheelGeometries();
+    this.tires = this._inst(wg.tire, new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.88 }), MAX * 4);
+    this.hubs = this._inst(wg.rim, new THREE.MeshStandardMaterial({ color: 0xc4c8cd, metalness: 1, roughness: 0.26 }), MAX * 4);
 
-    // faralar va stop-chiroqlar
-    const lights = new THREE.BoxGeometry(0.3, 0.09, 0.05);
+    // faralar va stop-chiroqlar (kuzovdan biroz chiqib turadi)
+    const lights = new THREE.BoxGeometry(0.36, 0.09, 0.16);
     this.head = this._inst(lights, mat('carLight'), MAX * 2);
     this.tail = this._inst(lights, mat('carTail'), MAX * 2);
 
@@ -379,13 +295,16 @@ export class Traffic {
       K.paint.setColorAt(i, C);
       K.glass.setMatrixAt(i, M);
       K.dark.setMatrixAt(i, M);
+      K.plate.setMatrixAt(i, M);
+      if (K.chrome) K.chrome.setMatrixAt(i, M);
       if (K.lit) K.lit.setMatrixAt(i, M);
-      // g'ildiraklar (dumaloq bo'lgani uchun aylanishi ko'rinmaydi — faqat joylashuv)
+      // g'ildiraklar: disklar yurganda aylanadi (spin — sport modeli bilan bir xil hisob)
+      const roll = (-(car.spin || 0) * 0.34) / S.wr;
       for (const az of [S.axF, S.axR])
         for (const s of [-1, 1]) {
           const w = cnt.wheel++;
           if (w >= MAX * 4) continue;
-          T.makeScale(0.24, S.wr, S.wr).setPosition(s * (S.W / 2 - 0.14), S.wr, az);
+          T.makeRotationX(roll).scale(V.set(0.25, S.wr, S.wr)).setPosition(s * (S.W / 2 - 0.15), S.wr, az);
           T.premultiply(M);
           this.tires.setMatrixAt(w, T);
           this.hubs.setMatrixAt(w, T);
@@ -407,11 +326,12 @@ export class Traffic {
     const rx = Math.cos(ry),
       rz = -Math.sin(ry);
     const sport = kind === 'sport';
-    const hf = sport ? 2.18 : S.L / 2 + 0.01,
-      hb = sport ? 2.2 : S.L / 2 + 0.01;
-    const hy = sport ? 0.66 : S.clear + S.bodyH * 0.68,
-      ty = sport ? 0.78 : S.clear + S.bodyH * 0.74;
-    const lx = sport ? 0.62 : S.W / 2 - 0.3;
+    const LS = sport ? null : this.kinds[kind].L;
+    const hf = sport ? 2.18 : LS.hz,
+      hb = sport ? 2.2 : -LS.tz;
+    const hy = sport ? 0.66 : LS.hy,
+      ty = sport ? 0.78 : LS.ty;
+    const lx = sport ? 0.62 : LS.x;
     for (let s = 0; s < 2; s++) {
       const side = s ? lx : -lx;
       R.makeRotationY(ry);
@@ -502,7 +422,7 @@ export class Traffic {
     for (const p of this.parts || []) flush(p.im, cnt.sport);
     for (const k in this.kinds) {
       const K = this.kinds[k];
-      for (const im of [K.paint, K.glass, K.dark, K.lit]) if (im) flush(im, cnt[k]);
+      for (const im of [K.paint, K.glass, K.dark, K.chrome, K.plate, K.lit]) if (im) flush(im, cnt[k]);
     }
     flush(this.tires, cnt.wheel);
     flush(this.hubs, cnt.wheel);

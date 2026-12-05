@@ -92,17 +92,20 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 - **3D shaharcha**: 38 uchastka, 4 xil uslubdagi uylar (zamonaviy, klassik g'ishtli, grafit, O'rta yer dengizi),
   markaziy bog' va fontan, sohil bo'yi, 28 qavatli Sensey Tower, ko'l va uzoqdagi shahar siluetlari.
 - **Jonli shahar**: trotuarlarda yuruvchi odamlar, yo'llarda harakatlanuvchi mashinalar, hovli va garajlardagi mashinalar.
-  Mashinalar har xil: sport, sedan, hetchbek, SUV, sariq taksi (tomida chiroq), furgon, pikap va shahar avtobusi — har biri
-  o'z rangida; hovlidagi istalgan mashinaga o'tirib haydash mumkin.
+  Mashinalar har xil: sport, sedan, kupe, hetchbek, SUV, sariq taksi (tomida chiroq), furgon, pikap va shahar avtobusi — har biri
+  o'z rangida; hovlidagi istalgan mashinaga o'tirib haydash mumkin. Kuzovlar silliq, yumaloq qirrali (metall bo'yoq + lak),
+  g'ildirak arkalari, xrom disklar, faralar, radiator panjarasi, raqam belgisi, ko'zgu va eshik tutqichlari bilan.
 - **Kun vaqti**: kunduz / oqshom / tun (tunda derazalar, ko'cha chiroqlari va faralar yonadi).
 - **Interyer turi**: reja asosida avtomatik quriladigan xonalar va mebellar (mehmonxona, oshxona, yotoqxonalar,
   hammom, kirish zali, zinapoya, garaj). Polni bosib yurish, W A S D, sichqoncha bilan aylantirish.
 - **Garaj**: eshik animatsiya bilan ochiladi, ichida mashina turadi.
 - **Svet tugmasi**: uy ichida 💡 tugmasi yoki **L** — shu xonaning shift chiroqlari va LED yoritgichi yoqiladi/o'chiriladi
   (3D rejada — hamma xonalar). Kechasi svet o'chsa xona qorong'i bo'ladi, kunduzi derazadan yorug' tushadi.
-- **Lift**: kvartiralarning kirish zalida po'lat lift eshiklari va qavat tablosi bor. 🛗 **Lift** tugmasi — shu binoning
-  istalgan qavatini tanlang, lift qavatlarni sanab o'sha kvartiraning zaliga olib boradi. 2 qavatli uylarda lift
-  birinchi va ikkinchi qavat orasida yuradi.
+- **Lift (ichiga kirib yuriladi)**: kvartiraning kirish zalida po'lat lift eshigi bor. Eshik oldiga boring — **E** (yoki
+  ekrandagi tugma) liftni chaqiradi, eshik ochiladi. Kabinaga kiring (oyna, tutqich, chiroq bor) — o'ng tomonda qavat
+  tugmalari paneli chiqadi. Qavatni bosing: eshik yopiladi, lift qavatlarni sanab yuradi va yangi qavatda eshik ochiladi —
+  chiqib, o'sha kvartirani ko'rasiz. Hech kim kirmasa eshik 3 soniyada o'zi yopiladi. 🛗 **Lift** tugmasi — tezkor yo'l.
+  2 qavatli uylarda lift birinchi va ikkinchi qavat orasida yuradi.
 - **E'lonlar**: filtrlar (sotuv/ijara, uy/kvartira, basseyn, yotoqxona soni), saralash, qidiruv,
   3D sahnadan olingan haqiqiy suratlar.
 - **Foydalanuvchilar** (JWT): ro'yxatdan o'tish (xaridor yoki agent), sevimlilar, ko'rishga yozilish.

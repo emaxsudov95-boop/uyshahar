@@ -531,3 +531,29 @@ select.field option {
     box-shadow: 0 0 0 16px rgba(224, 138, 122, 0);
   }
 }
+
+/* Lift kabinasi ichidagi tugmalar paneli */
+.lift-panel {
+  background: linear-gradient(160deg, #3a3f46 0%, #23272d 45%, #2e3339 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.lift-screen {
+  min-width: 52px; padding: 4px 10px; border-radius: 8px; text-align: center;
+  background: #07090b; color: #ff8a3d; font: 600 20px/1.1 ui-monospace, monospace;
+  text-shadow: 0 0 8px rgba(255, 138, 61, 0.8); border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lift-key {
+  position: relative; width: 100%; aspect-ratio: 1; border-radius: 9999px;
+  display: flex; align-items: center; justify-content: center;
+  font: 600 13px/1 ui-sans-serif, system-ui; color: #e8e4dc;
+  background: radial-gradient(circle at 35% 30%, #6b717a, #343940 70%);
+  border: 2px solid #8a9099; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+  transition: transform 0.08s, box-shadow 0.2s, color 0.2s;
+}
+.lift-key:hover { border-color: #c9ced6; }
+.lift-key:active { transform: scale(0.94); }
+.lift-key.on { color: #ffb46b; border-color: #ff9a4a; box-shadow: 0 0 12px rgba(255, 154, 74, 0.75), inset 0 0 6px rgba(255, 154, 74, 0.5); }
+.lift-key i { position: absolute; top: 5px; right: 7px; width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
+.lift-key i.free { background: #5fd38a; }
+.lift-key.\!w-auto { aspect-ratio: auto; padding: 8px 0; }

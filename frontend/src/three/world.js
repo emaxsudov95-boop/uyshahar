@@ -506,6 +506,7 @@ export class World {
       id, entry: e, interior, root, plan, mode: 'dollhouse', floor: 0, room: null, center,
       yaw: 0, pitch: 0, fov: 60, walker: new Walker(plan), walk: { x: 0, z: 0, y: floorY(0) }, bob: 0, rootQuatInv,
     };
+    if (interior.lift) this.tour.liftState = { open: 0, target: 0, idle: 0 }; // lift eshigi holati
     this.hooks.onTourEnter?.(this.tour);
     this.pinLayer.style.display = 'none';
     this.engine.setInteriorMode(true);
@@ -531,6 +532,8 @@ export class World {
             lightOn: !t.interior.rooms.find((r) => r.id === t.room)?.lightOff,
             allOff: t.interior.rooms.every((r) => r.lightOff),
             lift: !!t.plan.lift || t.plan.floors > 1,
+            liftNear: !!t.liftState?.near && !t.liftState.isOpen,
+            liftInside: !!t.liftState?.inside,
           }
         : null
     );
@@ -763,7 +766,7 @@ export class World {
     await this._fade(false);
   }
 
-  /** Kvartiradan boshqa qavatdagi kvartiraga lift bilan o'tish: to'g'ridan-to'g'ri kirish zaliga */
+  /** Kvartiradan boshqa qavatdagi kvartiraga lift bilan o'tish: yangi qavatda kabina ichida paydo bo'lamiz (eshik yopiq) */
   async enterByLift(id) {
     if (this.tour) await this.exitTour({ lift: true });
     await this.enterTour(id, { lift: true });
@@ -773,18 +776,82 @@ export class World {
     t.mode = 'room';
     t.room = hall.id;
     t.floor = hall.floor;
+    this.tweens = []; // tugallanmagan kamera uchishlari kabinadan tortib ketmasin
     this.controls.enabled = false;
     this._applyTourVisibility();
-    // lift eshigi oldida turib, kvartira ichiga qaraymiz
     const lift = t.plan.lift;
-    const pos = lift ? new THREE.Vector3(lift.x, hall.fy + 1.6, hall.z2 - 0.9) : hall.view.pos.clone();
-    const look = lift ? new THREE.Vector3(lift.x - 0.3, hall.fy + 1.3, hall.z1 - 2) : hall.view.look.clone();
+    let pos, look;
+    if (lift) {
+      // kabina ichida, eshikka qarab turamiz
+      const zc = t.walker.lift.z0 + lift.cd * 0.62;
+      pos = new THREE.Vector3(lift.x, hall.fy + 1.6, zc);
+      look = new THREE.Vector3(lift.x, hall.fy + 1.45, t.plan.zF - 3);
+      t.liftState.arrived = true;
+    } else {
+      pos = hall.view.pos.clone();
+      look = hall.view.look.clone();
+    }
     this._setLook(t.root.localToWorld(pos), t.root.localToWorld(look));
-    this._sound('ding');
     this._emitTour();
     await this._fade(false);
   }
 
+  /** Lift eshigini ochish (yetib kelganda yoki chaqirilganda) */
+  liftOpenDoors() {
+    const s = this.tour?.liftState;
+    if (!s) return;
+    if (s.target !== 1) this._sound('ding');
+    s.target = 1;
+    s.idle = 0;
+  }
+
+  /** E tugmasi / «Liftni chaqirish»: eshik oldida yoki kabina ichida — eshik ochiladi */
+  liftCall() {
+    const t = this.tour;
+    const s = t?.liftState;
+    if (!s) return false;
+    if (!t.walker.nearLift(t.walk) && !t.walker.inLift(t.walk)) return false;
+    this.liftOpenDoors();
+    return true;
+  }
+
+  /** Eshikni yopish (qavat tanlanganda) — yopilib bo'lguncha kutadi */
+  liftClose() {
+    const s = this.tour?.liftState;
+    if (!s || s.open <= 0) return Promise.resolve();
+    s.target = 0;
+    return new Promise((r) => setTimeout(r, 1150));
+  }
+
+  /** Har kadrda: eshik animatsiyasi, o'tish ruxsati, avtomatik yopilish, UI holati */
+  _updateLift(dt) {
+    const t = this.tour;
+    const L = t.interior.lift;
+    const s = t.liftState;
+    const w = t.walk;
+    const inside = t.walker.inLift(w);
+    const near = t.walker.nearLift(w);
+    const inDoor = Math.abs(w.z - t.plan.zF) < 0.45 && Math.abs(w.x - t.plan.lift.x) < 0.75;
+    if (inDoor && s.open > 0.02) s.target = 1; // odam eshik oralig'ida — eshik yopilmaydi
+    if (s.target === 1 && !inside && !near && !inDoor) {
+      s.idle += dt;
+      if (s.idle > 3) s.target = 0; // hech kim kirmasa — yopiladi
+    } else s.idle = 0;
+    s.open = s.target > s.open ? Math.min(s.target, s.open + dt / 1.1) : Math.max(s.target, s.open - dt / 1.1);
+    const e = ease(s.open);
+    L.doors.forEach((d, i) => (d.position.x = L.closedX[i] + (i ? 1 : -1) * 0.6 * e));
+    t.walker.liftOpen = s.open > 0.8;
+    if (!inside && s.arrived && !inDoor) s.arrived = false; // kabinadan chiqdi
+    const isOpen = s.open > 0.5;
+    if (inside !== s.inside || near !== s.near || isOpen !== s.isOpen) {
+      const entered = inside && !s.inside && !s.arrived;
+      s.inside = inside;
+      s.near = near;
+      s.isOpen = isOpen;
+      if (entered) this.setGameMode(false); // tugmalarni bosish uchun sichqoncha bo'shatiladi
+      this._emitTour();
+    }
+  }
   async exitTour(opt = {}) {
     const t = this.tour;
     if (!t) return;
@@ -930,6 +997,7 @@ export class World {
         return;
       }
       if (this.tour && !e.repeat && e.code === 'KeyL') this.toggleLight();
+      if (this.tour && !e.repeat && e.code === 'KeyE') this.liftCall();
       if (this.street.active && !e.repeat) {
         if (e.code === 'KeyE') this.street.interact();
         if (e.code === 'KeyC') this.street.summonCar();
@@ -1155,6 +1223,9 @@ export class World {
     } else if (this.tourAmbient.intensity) {
       this.tourAmbient.intensity = 0;
     }
+
+    // lift eshiklari va kabina
+    if (t?.liftState) this._updateLift(dt);
 
     // garaj eshiklari
     for (const e of this.plotEntries.values()) for (const d of e.garageDoors || []) this._animateDoor(d, dt);

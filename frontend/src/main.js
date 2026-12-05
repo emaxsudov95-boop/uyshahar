@@ -101,6 +101,8 @@ const actions = {
     }
   },
   toggleLight: () => world.toggleLight(),
+  liftCall: () => world.liftCall(),
+  liftCloseDoors: () => world.liftClose(),
   liftFloor: (f) => world.liftToFloor(f),
   /** Shu binodagi barcha kvartiralar (lift tugmalari uchun), yuqoridan pastga */
   liftUnits() {
@@ -117,6 +119,7 @@ const actions = {
     const p = store.get().properties.find((x) => x._id === id);
     if (!cur || !p || cur.id === id || liftBusy) return;
     liftBusy = true;
+    await world.liftClose(); // kabina ichida bo'lsa — avval eshik yopiladi
     const from = cur.property.towerFloor || 1,
       to = p.towerFloor || 1;
     const ov = document.getElementById('lift-ov');
@@ -141,6 +144,7 @@ const actions = {
       ov.classList.remove('on');
       liftBusy = false;
     }
+    setTimeout(() => world.liftOpenDoors(), 450); // yetib keldik — eshik ochiladi
   },
   dollhouse: () => world.dollhouse(),
   goRoom: (rid) => world.goRoom(rid),

@@ -5,6 +5,7 @@ import { Builder } from './builder.js';
 import { buildShell } from './houseShell.js';
 import { EXT_T, INT_T, WALL_H, floorY, freeSpans } from './plan.js';
 import * as F from './furniture.js';
+import { mat } from './materials.js';
 import { rng } from './textures.js';
 
 const OPP = { N: 'S', S: 'N', W: 'E', E: 'W' };
@@ -393,26 +394,8 @@ const LAYOUT = {
   },
 };
 
-/** Kvartira kirish zalidagi lift: po'lat eshiklar, chaqirish tugmasi va qavat tablosi */
-function buildLift(plan, property) {
-  const hall = plan.rooms.find((r) => r.type === 'hall');
-  const fy = hall.fy;
-  const zi = hall.z2 - EXT_T / 2 - 0.005;
-  const L = new Builder();
-  L.push(plan.lift.x, fy, zi, Math.PI); // lokal +z — zal ichiga
-  L.box('stoneSlabs', 1.9, 2.62, 0.04, 0, 1.31, 0.02); // tosh qoplama
-  for (const s of [-1, 1]) L.box('steel', 0.09, 2.34, 0.09, s * 0.7, 1.17, 0.07);
-  L.box('steel', 1.49, 0.12, 0.09, 0, 2.4, 0.07);
-  for (const s of [-1, 1]) L.box('steel', 0.63, 2.28, 0.03, s * 0.33, 1.14, 0.055);
-  L.box('metalBlack', 0.014, 2.28, 0.04, 0, 1.14, 0.06);
-  L.box('metalBlack', 1.36, 0.02, 0.16, 0, 0.01, 0.1);
-  // chaqirish tugmalari
-  L.box('metalBlack', 0.11, 0.26, 0.025, 0.92, 1.15, 0.05);
-  L.cyl('led', 0.022, 0.022, 0.02, 0.92, 1.21, 0.065, 12, { rx: Math.PI / 2 });
-  L.cyl('steel', 0.022, 0.022, 0.02, 0.92, 1.09, 0.065, 12, { rx: Math.PI / 2 });
-  L.pop();
-  const g = L.build({ name: 'lift' });
-  // qavat tablosi (raqamli)
+/** Qavat tablosi (raqamli, to'q sariq) */
+function floorScreen(text, w = 0.42, h = 0.13) {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 80;
@@ -423,16 +406,76 @@ function buildLift(plan, property) {
   x.font = '700 54px Manrope, monospace';
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.fillText(`▲ ${property.towerFloor || 1}`, 128, 44);
+  x.fillText(text, 128, 44);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.13), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
-  scr.position.set(plan.lift.x, fy + 2.56, zi - 0.045);
-  scr.rotation.y = Math.PI;
-  g.add(scr);
-  return g;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
 }
 
+/**
+ * Kvartira kirish zalidagi lift: devordagi eshik o'rni, ikki tabaqali surma po'lat eshik (animatsiya world.js'da),
+ * devor ortidagi kabina (oyna, tutqich, shift chirog'i, qavat tugmalari paneli) va tablolar.
+ * @returns {{ group, doors: THREE.Mesh[], closedX: number[], spot: object }}
+ */
+function buildLift(plan, property) {
+  const hall = plan.rooms.find((r) => r.type === 'hall');
+  const fy = hall.fy;
+  const { x: cx, cw, cd } = plan.lift;
+  const zi = plan.zF - EXT_T / 2; // devorning zal tomonidagi yuzasi
+  const zo = plan.zF + EXT_T / 2; // kabina tomonidagi yuzasi
+  const B = new Builder();
+  // ── zal tomoni: tosh qoplama (eshik o'rni ochiq), po'lat rom, chaqirish tugmasi ──
+  B.push(cx, fy, zi, Math.PI); // lokal +z — zal ichiga
+  for (const s of [-1, 1]) B.box('stoneSlabs', 0.35, 2.62, 0.04, s * 0.775, 1.31, 0.02);
+  B.box('stoneSlabs', 1.9, 0.42, 0.04, 0, 2.41, 0.02);
+  for (const s of [-1, 1]) B.box('steel', 0.08, 2.3, 0.1, s * 0.64, 1.15, 0.03);
+  B.box('steel', 1.36, 0.1, 0.1, 0, 2.3, 0.03);
+  B.box('metalBlack', 1.2, 0.02, 0.34, 0, 0.01, 0.05); // ostona
+  B.box('metalBlack', 0.11, 0.26, 0.025, 0.8, 1.15, 0.05);
+  B.cyl('led', 0.022, 0.022, 0.02, 0.8, 1.21, 0.065, 12, { rx: Math.PI / 2 });
+  B.cyl('steel', 0.022, 0.022, 0.02, 0.8, 1.09, 0.065, 12, { rx: Math.PI / 2 });
+  B.pop();
+  // ── kabina (devor ortida) ──
+  const kz = zo + cd / 2;
+  B.box('walnut', cw, 0.06, cd, cx, fy - 0.03, kz); // pol
+  B.box('stoneSlabs', cw - 0.1, 0.005, cd - 0.1, cx, fy + 0.003, kz);
+  for (const s of [-1, 1]) {
+    B.box('steel', 0.04, 2.5, cd, cx + s * (cw / 2 + 0.02), fy + 1.25, kz); // yon devorlar
+    B.cyl('steel', 0.02, 0.02, cd - 0.3, cx + s * (cw / 2 - 0.05), fy + 0.92, kz, 10, { rx: Math.PI / 2 }); // tutqich
+    B.box('steel', 0.04, 2.5, 0.06, cx + s * (cw / 2 - 0.25), fy + 1.25, zo + 0.03); // old devor (eshik yonlari)
+  }
+  B.box('steel', cw, 0.3, 0.06, cx, fy + 2.35, zo + 0.03);
+  B.box('steel', cw + 0.08, 2.5, 0.04, cx, fy + 1.25, zo + cd + 0.02); // orqa devor
+  B.box('mirror', cw - 0.3, 1.3, 0.01, cx, fy + 1.55, zo + cd - 0.005); // oyna
+  B.cyl('steel', 0.02, 0.02, cw - 0.3, cx, fy + 0.92, zo + cd - 0.06, 10, { rz: Math.PI / 2 });
+  B.box('cabinetWhite', cw + 0.08, 0.06, cd + 0.06, cx, fy + 2.53, kz); // shift
+  B.box('bulb', cw - 0.5, 0.01, cd - 0.5, cx, fy + 2.495, kz); // shift chirog'i
+  // ichki tugmalar paneli (o'ng devorda, eshik yonida)
+  const px = cx + cw / 2 - 0.005;
+  B.box('metalBlack', 0.015, 0.62, 0.24, px, fy + 1.2, zo + 0.32);
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) B.cyl(i === 5 && j === 0 ? 'led' : 'steel', 0.024, 0.024, 0.02, px - 0.012, fy + 0.96 + i * 0.085, zo + 0.27 + j * 0.1, 12, { rz: Math.PI / 2 });
+  const group = B.build({ name: 'lift' });
+  // ── surma eshiklar (alohida mesh — ochiladi/yopiladi) ──
+  const doors = [];
+  const closedX = [];
+  for (const s of [-1, 1]) {
+    const d = new THREE.Mesh(new THREE.BoxGeometry(0.61, 2.2, 0.04), mat('steel'));
+    d.position.set(cx + s * 0.305, fy + 1.1, plan.zF);
+    d.castShadow = true;
+    group.add(d);
+    doors.push(d);
+    closedX.push(d.position.x);
+  }
+  // tablolar: zal tomonida va kabina ichida (eshik tepasida)
+  const out = floorScreen(`▲ ${property.towerFloor || 1}`);
+  out.position.set(cx, fy + 2.5, zi - 0.045);
+  out.rotation.y = Math.PI;
+  group.add(out);
+  const inn = floorScreen(`${property.towerFloor || 1}`, 0.3, 0.1);
+  inn.position.set(cx, fy + 2.3, zo + 0.065);
+  group.add(inn);
+  return { group, doors, closedX, spot: { room: { id: 'lift', floor: 0, lightOff: false }, pos: new THREE.Vector3(cx, fy + 2.3, kz) } };
+}
 // O'chirilgan chiroq uchun materiallar (nur chiqarmaydi)
 const offCache = new Map();
 function offMat(m) {
@@ -497,7 +540,12 @@ export function buildInterior(plan, property) {
   }
 
   shell.parts.floors.forEach((g, i) => g.add(fb[i].build({ name: 'furniture' + i })));
-  if (plan.lift) shell.parts.floors[0].add(buildLift(plan, property));
+  let lift = null;
+  if (plan.lift) {
+    lift = buildLift(plan, property);
+    shell.parts.floors[0].add(lift.group);
+    lightSpots.push(lift.spot);
+  }
 
   // xonalarni bosish uchun ko'rinmas tekisliklar
   const proxies = [];
@@ -521,5 +569,6 @@ export function buildInterior(plan, property) {
     garageDoors: shell.garageDoors,
     proxies,
     lightSpots,
+    lift,
   };
 }

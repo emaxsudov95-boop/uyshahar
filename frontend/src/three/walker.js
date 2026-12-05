@@ -2,7 +2,7 @@
 // Barcha hisob-kitoblar uyning lokal koordinatalarida (reja koordinatalari) olib boriladi.
 import { EXT_T, FLOOR_H, INT_T, floorY } from './plan.js';
 
-const PASSABLE = new Set(['door', 'arch']);
+const PASSABLE = new Set(['door', 'arch', 'lift']);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Walker {
@@ -30,6 +30,12 @@ export class Walker {
           w.axis === 'x' ? { x1: s, x2: e, z1: w.c - T / 2, z2: w.c + T / 2 } : { x1: w.c - T / 2, x2: w.c + T / 2, z1: s, z2: e }
         );
       }
+    }
+    // Lift: eshik yopiq bo'lsa o'tib bo'lmaydi; ochiq bo'lsa devor ortidagi kabinaga kiriladi
+    const L = plan.lift;
+    if (L) {
+      this.lift = { x1: L.x - L.dw / 2, x2: L.x + L.dw / 2, cx1: L.x - L.cw / 2, cx2: L.x + L.cw / 2, z0: plan.zF + EXT_T / 2, z2: plan.zF + EXT_T / 2 + L.cd };
+      this.liftOpen = false;
     }
     const st = plan.stairs;
     if (st) {
@@ -67,6 +73,13 @@ export class Walker {
     const r = this.r;
     for (const s of this.rects[floor]) if (x > s.x1 - r && x < s.x2 + r && z > s.z1 - r && z < s.z2 + r) return true;
     const p = this.plan;
+    const Lf = this.lift;
+    if (Lf && floor === 0 && z > p.zF - EXT_T / 2 - r) {
+      // eshik yopiq — eshik oralig'idan o'tilmaydi
+      if (!this.liftOpen && x > Lf.x1 - r && x < Lf.x2 + r && z < Lf.z0 + r) return true;
+      // devor ortida faqat kabina ichida yurish mumkin
+      if (z > p.zF - r) return !(x > Lf.cx1 + r && x < Lf.cx2 - r && z < Lf.z2 - r);
+    }
     let xMax = p.xR;
     if (floor === 0 && p.garage && z >= p.garage.z1 + r && z <= p.garage.z2 - r) xMax = p.garage.x2;
     return x < p.xL + r || x > xMax - r || z < p.zB + r || z > p.zF - r;
@@ -97,6 +110,20 @@ export class Walker {
       last = { x, z };
     }
     return last;
+  }
+
+  /** Odam lift kabinasi ichidami */
+  inLift(pos) {
+    const L = this.lift;
+    return !!L && this.floorOf(pos.y) === 0 && pos.z > L.z0 + 0.15 && pos.x > L.cx1 && pos.x < L.cx2;
+  }
+
+  /** Lift eshigi oldida (zal tomonda) turibdimi */
+  nearLift(pos) {
+    const L = this.lift;
+    if (!L || this.floorOf(pos.y) !== 0) return false;
+    const cx = (L.x1 + L.x2) / 2;
+    return Math.abs(pos.x - cx) < 1.3 && pos.z > this.plan.zF - 2.2 && pos.z <= L.z0 + 0.15;
   }
 
   roomAt(x, z, y) {

@@ -159,8 +159,10 @@ export function makePlan(p) {
   // Kvartiralarda kirish zalining old devorida lift eshigi (mebel u yerga qo'yilmaydi)
   let lift = null;
   if (apartment && hall) {
-    const lx = r1((hall.x1 + hall.x2) / 2);
-    lift = { x: lx, z: zF, w: 1.4 };
+    const lo = walls.flatMap((w) => w.openings).find((o) => o.kind === 'lift');
+    const lx = lo ? lo.c : (hall.x1 + hall.x2) / 2;
+    // dw — eshik kengligi, cw/cd — kabina kengligi va chuqurligi (devor ortida)
+    lift = { x: lx, z: zF, dw: 1.2, cw: 1.7, cd: 1.6 };
     hall.sides.S.push({ c: lx, w: 1.9, kind: 'lift' });
   }
 
@@ -273,7 +275,8 @@ function computeWalls(fr, floor, style, stairs) {
     if (style === 'tower') {
       if (t === 'bath') add(mid, Math.min(1.2, L - 1), 1.3, 2.4);
       else if (t === 'hall') {
-        if (side !== 'S') add(mid, Math.min(1.6, L - 1), 0.05, 2.75, 'glass'); // S devorida — lift eshigi
+        if (side !== 'S') add(mid, Math.min(1.6, L - 1), 0.05, 2.75, 'glass');
+        else w.openings.push({ c: mid, w: 1.2, sill: 0, top: 2.2, kind: 'lift' }); // S devorida — lift eshigi (kabina devor ortida)
       }
       else {
         const n = Math.max(1, Math.round(L / 6));

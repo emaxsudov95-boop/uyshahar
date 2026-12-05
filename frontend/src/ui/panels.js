@@ -438,6 +438,23 @@ export function tourPanel(actions) {
       <div class="leading-tight"><div data-title class="font-semibold text-sm"></div><div data-price class="text-xs text-sand-300"></div></div>
     </div>
     <div class="absolute right-5 top-6 text-[11px] text-sand-100/70 glass rounded-full px-4 py-2 hidden md:block" data-hint></div>
+    <button data-lprompt class="pe absolute left-1/2 -translate-x-1/2 bottom-[150px] glass rounded-full pl-2 pr-5 py-2 flex items-center gap-3 text-sm hover:bg-white/10 transition" style="display:none">
+      <span class="w-8 h-8 rounded-full bg-sand-100 text-ink font-bold flex items-center justify-center">E</span>
+      <span>Lift tugmasini bosish — chaqirish</span>
+    </button>
+    <div data-cabin class="pe absolute right-6 top-1/2 -translate-y-1/2 w-[230px] rounded-[26px] p-4 lift-panel" style="display:none">
+      <div class="flex items-center justify-between mb-3">
+        <div class="text-[10px] uppercase tracking-[0.25em] text-sand-300">Elyor Tower</div>
+        <div data-cabfloor class="lift-screen">1</div>
+      </div>
+      <div class="text-xs text-sand-100/80 mb-2">Qavatni tanlang</div>
+      <div data-cabgrid class="grid grid-cols-4 gap-2 max-h-[46vh] overflow-y-auto scroll-thin pr-1"></div>
+      <div class="flex gap-2 mt-3">
+        <button data-cabopen class="lift-key flex-1 !w-auto !rounded-xl text-[11px]">◀▶ Ochish</button>
+        <button data-cabclose class="lift-key flex-1 !w-auto !rounded-xl text-[11px]">▶◀ Yopish</button>
+      </div>
+      <div class="text-[10px] text-mute mt-2 leading-snug">Yashil nuqta — sotuvda. Tugmani bosing — lift yuradi.</div>
+    </div>
     <div class="pe absolute left-1/2 -translate-x-1/2 bottom-5 w-[min(1240px,calc(100vw-2.5rem))] glass rounded-[22px] p-3 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2">
       <div class="pl-3 min-w-[190px] flex-1 xl:flex-none">
         <div data-room class="font-serif text-[30px] leading-none"></div>
@@ -502,15 +519,46 @@ export function tourPanel(actions) {
     liftBox.style.display = '';
   };
 
+  // Lift chaqirish tugmasi va kabina ichidagi qavat paneli
+  const lPrompt = el.querySelector('[data-lprompt]');
+  const cabin = el.querySelector('[data-cabin]');
+  lPrompt.onclick = () => actions.liftCall();
+  el.querySelector('[data-cabopen]').onclick = () => actions.liftCall();
+  el.querySelector('[data-cabclose]').onclick = () => actions.liftCloseDoors();
+  let cabFor = null;
+  const buildCabin = (t) => {
+    const grid = el.querySelector('[data-cabgrid]');
+    grid.innerHTML = '';
+    for (const u of actions.liftUnits()) {
+      const here = u._id === t.id;
+      const free = u.status === 'available';
+      const b = h(`<button class="lift-key ${here ? 'on' : ''}" title="${u.towerFloor}-qavat · ${esc(u.title)}">${u.towerFloor}<i class="${free ? 'free' : ''}"></i></button>`);
+      b.onclick = () => {
+        if (here) return actions.liftCall();
+        b.classList.add('on');
+        actions.liftTo(u._id);
+      };
+      grid.appendChild(b);
+    }
+    el.querySelector('[data-cabfloor]').textContent = t.property.towerFloor || 1;
+    setTimeout(() => grid.querySelector('.on')?.scrollIntoView({ block: 'center' }), 30);
+  };
+
   return {
     el,
     render(t) {
       if (!t) {
         el.style.display = 'none';
+        cabFor = null;
         return;
       }
       el.style.display = '';
       if (cur?.id !== t.id) liftBox.style.display = 'none';
+      lPrompt.style.display = t.liftNear && t.mode === 'room' ? '' : 'none';
+      const showCab = !!t.liftInside && t.mode === 'room';
+      cabin.style.display = showCab ? '' : 'none';
+      if (showCab && cabFor !== t.id) buildCabin(t);
+      cabFor = showCab ? t.id : null;
       cur = t;
       const p = t.property;
       el.querySelector('[data-title]').textContent = p.title;
@@ -522,7 +570,7 @@ export function tourPanel(actions) {
         : `${t.floors > 1 ? `${t.floor + 1}-qavat · ` : ''}xonani tanlang`;
       el.querySelector('[data-hint]').textContent =
         t.mode === 'room'
-          ? 'W A S D — yurish · Shift — yugurish · L — svet · sichqonchani suring — qarash · 🎮 yoki ikki marta bosish — o\'yin rejimi'
+          ? 'W A S D — yurish · Shift — yugurish · L — svet · E — lift · sichqonchani suring — qarash · 🎮 yoki ikki marta bosish — o\'yin rejimi'
           : 'Xonani bosing yoki pastdan tanlang · aylantirish uchun torting · W A S D — surish';
       el.querySelector('[data-game]').style.display = t.mode === 'room' ? '' : 'none';
       const rooms = el.querySelector('[data-rooms]');
