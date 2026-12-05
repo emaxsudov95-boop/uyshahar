@@ -55,9 +55,10 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 - **O'z uyini qurish**: bo'sh uchastkada qurilish pullik (uslub, maydon, qavat, garaj, basseynga qarab); qishloqda 40% arzon.
 - **Sotish**: shaharga (10 daqiqadan keyin, o'zi qurgan uy +40%, sotib olingani +12%) yoki bozorga o'z narxingizda
   e'lon qilish — boshqa o'yinchi sotib olsa, pul egalariga ulushiga qarab tushadi. Qurgan uyni buzish ham mumkin.
-- **Osmono'par binolar (qavatma-qavat)**: shahar markazidagi 56 qavatli **Markaz Tower** va biznes markazdagi 6 ta minora
+- **Osmono'par binolar (qavatma-qavat)**: shahar markazidagi 56 qavatli **Markaz Tower**, shimoliy maydondagi 64 qavatli
+  **Elyor Tower** (eng baland bino; Sensey Tower — Markaz Tower — Elyor Tower bir chiziqda turadi) va biznes markazdagi 6 ta minora
   (Sensey Business Center, Oltin Tower, Zenit Tower, Nur Plaza…). Sensey Tower kabi har bir qavat — alohida kvartira
-  (jami 219 ta, eng tepa 2 qavat — penthaus, $1.9M gacha). Belgini bosing yoki ko'chada eshik oldida **E** — qavatlar
+  (jami 282 ta, eng tepa 2 qavat — penthaus, $1.9M gacha). Belgini bosing yoki ko'chada eshik oldida **E** — qavatlar
   ro'yxati ochiladi, qavat tanlansa binoda yoritiladi va ichiga kirish mumkin.
 - **Menyu**: yuqori paneldagi «Menyu» ochiladigan ro'yxati — sahifalar, ko'chaga chiqish, do'stlar, ish, kun vaqti va
   grafika sifati; alohida faqat hamyon, Kirish, Uy qurish va E'lon qoladi.
@@ -91,10 +92,17 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 - **3D shaharcha**: 38 uchastka, 4 xil uslubdagi uylar (zamonaviy, klassik g'ishtli, grafit, O'rta yer dengizi),
   markaziy bog' va fontan, sohil bo'yi, 28 qavatli Sensey Tower, ko'l va uzoqdagi shahar siluetlari.
 - **Jonli shahar**: trotuarlarda yuruvchi odamlar, yo'llarda harakatlanuvchi mashinalar, hovli va garajlardagi mashinalar.
+  Mashinalar har xil: sport, sedan, hetchbek, SUV, sariq taksi (tomida chiroq), furgon, pikap va shahar avtobusi — har biri
+  o'z rangida; hovlidagi istalgan mashinaga o'tirib haydash mumkin.
 - **Kun vaqti**: kunduz / oqshom / tun (tunda derazalar, ko'cha chiroqlari va faralar yonadi).
 - **Interyer turi**: reja asosida avtomatik quriladigan xonalar va mebellar (mehmonxona, oshxona, yotoqxonalar,
   hammom, kirish zali, zinapoya, garaj). Polni bosib yurish, W A S D, sichqoncha bilan aylantirish.
 - **Garaj**: eshik animatsiya bilan ochiladi, ichida mashina turadi.
+- **Svet tugmasi**: uy ichida 💡 tugmasi yoki **L** — shu xonaning shift chiroqlari va LED yoritgichi yoqiladi/o'chiriladi
+  (3D rejada — hamma xonalar). Kechasi svet o'chsa xona qorong'i bo'ladi, kunduzi derazadan yorug' tushadi.
+- **Lift**: kvartiralarning kirish zalida po'lat lift eshiklari va qavat tablosi bor. 🛗 **Lift** tugmasi — shu binoning
+  istalgan qavatini tanlang, lift qavatlarni sanab o'sha kvartiraning zaliga olib boradi. 2 qavatli uylarda lift
+  birinchi va ikkinchi qavat orasida yuradi.
 - **E'lonlar**: filtrlar (sotuv/ijara, uy/kvartira, basseyn, yotoqxona soni), saralash, qidiruv,
   3D sahnadan olingan haqiqiy suratlar.
 - **Foydalanuvchilar** (JWT): ro'yxatdan o'tish (xaridor yoki agent), sevimlilar, ko'rishga yozilish.

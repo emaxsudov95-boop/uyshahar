@@ -384,10 +384,12 @@ function buildFloorsAndCeilings(plan, floorsB, ceilB, kit) {
     // LED yashirin yoritish (mehmonxona va yotoqxonada)
     if (room.type === 'living' || room.type === 'master') {
       const ins = 0.45;
-      C.box('led', w - ins * 2, 0.02, 0.03, cx, ch - 0.12, room.z1 + ins);
-      C.box('led', w - ins * 2, 0.02, 0.03, cx, ch - 0.12, room.z2 - ins);
-      C.box('led', 0.03, 0.02, d - ins * 2, room.x1 + ins, ch - 0.12, cz);
-      C.box('led', 0.03, 0.02, d - ins * 2, room.x2 - ins, ch - 0.12, cz);
+      // LED chiziqlar xonaning o'z svet tugmasiga bog'liq — alohida yig'iladi (interior.js)
+      const LB = (room._ledB = new Builder());
+      LB.box('led', w - ins * 2, 0.02, 0.03, cx, ch - 0.12, room.z1 + ins);
+      LB.box('led', w - ins * 2, 0.02, 0.03, cx, ch - 0.12, room.z2 - ins);
+      LB.box('led', 0.03, 0.02, d - ins * 2, room.x1 + ins, ch - 0.12, cz);
+      LB.box('led', 0.03, 0.02, d - ins * 2, room.x2 - ins, ch - 0.12, cz);
       // tushirilgan shift (gipsokarton) chetlari
       C.box('ceiling', w, 0.12, ins - 0.05, cx, ch - 0.06, room.z1 + (ins - 0.05) / 2);
       C.box('ceiling', w, 0.12, ins - 0.05, cx, ch - 0.06, room.z2 - (ins - 0.05) / 2);

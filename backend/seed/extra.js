@@ -113,6 +113,8 @@ export const BUILDINGS = [
   { slot: 6, title: 'Zenit Tower', levels: 30, price: 9600000 },
   // shahar markazidagi eng baland minora (bog' o'rnida)
   { slot: 7, title: 'Markaz Tower', levels: 56, price: 24000000, center: true },
+  // shimoliy maydonda, poyga trassasi oldida — shaharning eng baland binosi
+  { slot: 8, title: 'Elyor Tower', levels: 64, price: 30000000, center: true, district: 'Shimoliy maydon', view: 'poyga trassasi va butun shahar' },
 ];
 
 /** 4-versiya: har bir osmono'par binoning har bir qavati — alohida kvartira (Sensey Tower kabi).
@@ -131,7 +133,7 @@ export function extraTowerUnits(slots = BUILDINGS.map((b) => b.slot)) {
         title: `${b.title} — ${floor}-qavat${pent ? ', penthaus' : `, ${rooms + 1} xonali`}`,
         description: pent
           ? `${b.title}ning ${floor}-qavatidagi penthaus: ${area} m², 360° shahar manzarasi, shaxsiy lift va terrasa.`
-          : `${b.title}, ${floor}-qavat: ${rooms + 1} xonali ${area} m² kvartira, panorama oynalar, ${b.center ? 'shahar markazi va bog' : "biznes markaz"} manzarasi.`,
+          : `${b.title}, ${floor}-qavat: ${rooms + 1} xonali ${area} m² kvartira, panorama oynalar, ${b.view || (b.center ? 'shahar markazi va bog' : 'biznes markaz')} manzarasi.`,
         kind: 'apartment',
         style: 'tower',
         dealType: 'sale',
@@ -147,7 +149,7 @@ export function extraTowerUnits(slots = BUILDINGS.map((b) => b.slot)) {
         towerFloor: floor,
         slot: b.slot,
         levels: b.levels,
-        district: b.center ? 'Shahar markazi' : 'Biznes markaz',
+        district: b.district || (b.center ? 'Shahar markazi' : 'Biznes markaz'),
         address: `${b.title}, ${floor}-qavat`,
         features: ['Panorama', 'Konsyerj', 'Avtoturargoh', ...(pent ? ['Penthaus', 'Terrasa'] : []), ...(floor > 20 ? ['Baland qavat'] : [])],
         accent: '#bfa580',

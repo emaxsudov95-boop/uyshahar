@@ -68,7 +68,7 @@ export class StreetMode {
       const whole = slot && [...this.world.entries.values()].find((e) => e.kind === 'building' && e.spec.slot === slot);
       const hasUnits = this.world.properties.some((p) => p.kind === 'apartment' && (p.slot || 0) === slot);
       const entry = whole || (hasUnits ? { towerSlot: slot, property: { title: `${towerName(slot)} (qavatlar)` } } : null);
-      boxes.push({ x1: s.x - hw, x2: s.x + hw, z1: s.z - hd, z2: s.z + hd, entry, door: entry ? new THREE.Vector3(s.x, 0, s.z - hd - 1.2) : null });
+      boxes.push({ x1: s.x - hw, x2: s.x + hw, z1: s.z - hd, z2: s.z + hd, entry, door: entry ? new THREE.Vector3(s.x, 0, s.z + (s.rot ? 1 : -1) * (hd + 1.2)) : null });
     }
     for (const b of SKYLINE_BOXES) boxes.push(b);
     this.boxes = boxes;
@@ -226,7 +226,7 @@ export class StreetMode {
   }
 
   enterCar(car) {
-    this.driving = { x: car.x, z: car.z, y: groundY(car.x, car.z) + 0.03, ry: car.ry, speed: 0, color: car.color, spin: 0, vy: 0 };
+    this.driving = { x: car.x, z: car.z, y: groundY(car.x, car.z) + 0.03, ry: car.ry, speed: 0, color: car.color, kind: car.kind, spin: 0, vy: 0 };
     this.world.traffic.setPlayer(this.driving);
     this.world.traffic.pedestrian = null;
     this.chaseYaw = 0;
@@ -246,7 +246,7 @@ export class StreetMode {
     this.yaw = Math.atan2(-Math.sin(c.ry), -Math.cos(c.ry));
     this.pitch = -0.05;
     this.world.traffic.setPlayer(null);
-    this.world.traffic.setParked('player', [{ x: c.x, y: groundY(c.x, c.z) + 0.03, z: c.z, ry: c.ry, color: c.color }]);
+    this.world.traffic.setParked('player', [{ x: c.x, y: groundY(c.x, c.z) + 0.03, z: c.z, ry: c.ry, color: c.color, kind: c.kind }]);
     this.driving = null;
     this.prompt = null;
     this.emit();

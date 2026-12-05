@@ -156,12 +156,20 @@ export function makePlan(p) {
     if (landing) landing.sides.W.push({ c: (stairs.z1 + stairs.z2) / 2, w: stairs.z2 - stairs.z1 + 0.4, kind: 'stairs' });
   }
 
+  // Kvartiralarda kirish zalining old devorida lift eshigi (mebel u yerga qo'yilmaydi)
+  let lift = null;
+  if (apartment && hall) {
+    const lx = r1((hall.x1 + hall.x2) / 2);
+    lift = { x: lx, z: zF, w: 1.4 };
+    hall.sides.S.push({ c: lx, w: 1.9, kind: 'lift' });
+  }
+
   const frontDoorWall = walls.find((w) => w.openings.some((o) => o.kind === 'front'));
   const frontDoor = frontDoorWall
     ? { x: frontDoorWall.openings.find((o) => o.kind === 'front').c, z: zF }
     : { x: hall ? (hall.x1 + hall.x2) / 2 : 0, z: zF };
 
-  return { W, D, xL, xR, zB, zF, zM, floors, style, apartment, rooms, walls, garage, stairs, frontDoor, pool: !!p.pool, seed };
+  return { W, D, xL, xR, zB, zF, zM, floors, style, apartment, rooms, walls, garage, stairs, frontDoor, lift, pool: !!p.pool, seed };
 }
 
 function computeWalls(fr, floor, style, stairs) {
@@ -264,7 +272,9 @@ function computeWalls(fr, floor, style, stairs) {
 
     if (style === 'tower') {
       if (t === 'bath') add(mid, Math.min(1.2, L - 1), 1.3, 2.4);
-      else if (t === 'hall') add(mid, Math.min(1.6, L - 1), 0.05, 2.75, 'glass');
+      else if (t === 'hall') {
+        if (side !== 'S') add(mid, Math.min(1.6, L - 1), 0.05, 2.75, 'glass'); // S devorida — lift eshigi
+      }
       else {
         const n = Math.max(1, Math.round(L / 6));
         const seg = L / n;

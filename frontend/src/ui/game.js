@@ -53,7 +53,7 @@ export function towerPanel(actions) {
     render() {
       const spec = towerOf(api.slot);
       el.querySelector('[data-title]').textContent = towerName(api.slot);
-      el.querySelector('[data-place]').textContent = `${!api.slot ? "Sohil bo'yi" : spec.spire ? 'Shahar markazi' : 'Biznes markaz'} · ${spec.floors} qavat`;
+      el.querySelector('[data-place]').textContent = `${!api.slot ? "Sohil bo'yi" : spec.place || 'Biznes markaz'} · ${spec.floors} qavat`;
       const all = store
         .get()
         .properties.filter((p) => p.kind === 'apartment' && (p.slot || 0) === api.slot)
@@ -62,7 +62,7 @@ export function towerPanel(actions) {
       const mine = all.filter((p) => isMine(p, store.get().user)).length;
       el.querySelector('[data-sum]').textContent = `${all.length} ta kvartira · ${free} tasi bo'sh${mine ? ` · ${mine} tasi sizniki` : ''}`;
       // boshqa binolarga tez o'tish
-      const slots = [...new Set(store.get().properties.filter((p) => p.kind === 'apartment').map((p) => p.slot || 0))].sort((a, b) => (a === 7 ? 0.5 : a) - (b === 7 ? 0.5 : b)); // Sensey, Markaz, keyin biznes markaz
+      const slots = [...new Set(store.get().properties.filter((p) => p.kind === 'apartment').map((p) => p.slot || 0))].sort((a, b) => (a >= 7 ? a / 10 - 0.2 : a) - (b >= 7 ? b / 10 - 0.2 : b)); // Sensey, Markaz, Elyor, keyin biznes markaz
       const tb = el.querySelector('[data-towers]');
       tb.innerHTML = '';
       for (const sl of slots) {

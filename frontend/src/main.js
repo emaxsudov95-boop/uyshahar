@@ -8,7 +8,7 @@ import { builderPanel, editorPanel, streetPanel, towerPanel } from './ui/game.js
 import { friendsPanel, walletPanel } from './ui/economy.js';
 import { openAuth, openCabinet, openHow, openInquiry } from './ui/forms.js';
 import { confirmBox, loader, toast } from './ui/components.js';
-import { h, isMine, money } from './utils.js';
+import { h, isMine, money, towerName } from './utils.js';
 import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { holdLeft } from '../../backend/game/rules.js';
@@ -29,8 +29,12 @@ const boot = loader();
 const pins = h('<div id="pins" class="absolute inset-0 overflow-hidden"></div>');
 app.appendChild(pins);
 document.body.appendChild(h('<div id="fade"></div>'));
+document.body.appendChild(
+  h(`<div id="lift-ov"><div class="lift-card"><div class="lift-label">🛗 Lift</div><div class="flex items-center justify-center gap-3"><span data-arrow class="lift-arrow">▲</span><span data-num class="lift-num">1</span></div><div data-sub class="lift-sub"></div></div></div>`)
+);
 
 let world;
+let liftBusy = false;
 let introUI;
 let inCity = false;
 
@@ -94,6 +98,48 @@ const actions = {
       if (p) detail.show(p);
       actions.layout();
       history.replaceState(null, '', `#/uy/${id}`);
+    }
+  },
+  toggleLight: () => world.toggleLight(),
+  liftFloor: (f) => world.liftToFloor(f),
+  /** Shu binodagi barcha kvartiralar (lift tugmalari uchun), yuqoridan pastga */
+  liftUnits() {
+    const p = store.get().tour?.property;
+    if (!p || p.kind !== 'apartment') return [];
+    return store
+      .get()
+      .properties.filter((x) => x.kind === 'apartment' && (x.slot || 0) === (p.slot || 0))
+      .sort((a, b) => b.towerFloor - a.towerFloor);
+  },
+  /** Lift bilan boshqa qavatdagi kvartiraga o'tish */
+  async liftTo(id) {
+    const cur = store.get().tour;
+    const p = store.get().properties.find((x) => x._id === id);
+    if (!cur || !p || cur.id === id || liftBusy) return;
+    liftBusy = true;
+    const from = cur.property.towerFloor || 1,
+      to = p.towerFloor || 1;
+    const ov = document.getElementById('lift-ov');
+    ov.querySelector('[data-arrow]').textContent = to > from ? '▲' : '▼';
+    ov.querySelector('[data-sub]').textContent = towerName(p.slot);
+    const num = ov.querySelector('[data-num]');
+    num.textContent = from;
+    ov.classList.add('on');
+    const dur = Math.min(3200, 1100 + Math.abs(to - from) * 45);
+    const t0 = performance.now();
+    const tick = () => {
+      const k = Math.min(1, (performance.now() - t0) / dur);
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      num.textContent = Math.round(from + (to - from) * e);
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    try {
+      await Promise.all([world.enterByLift(id), new Promise((r) => setTimeout(r, dur))]);
+      history.replaceState(null, '', `#/uy/${id}/tur`);
+    } finally {
+      ov.classList.remove('on');
+      liftBusy = false;
     }
   },
   dollhouse: () => world.dollhouse(),

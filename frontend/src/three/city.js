@@ -6,7 +6,7 @@ import { mat } from './materials.js';
 import { rng } from './textures.js';
 import {
   BLOCKS, BRIDGE, BUSINESS, BUSINESS_AREA, EDGE, EDGE_N, EDGE_X, FAR_SHORE, PARK, PLOT_W, RACE, ROADS_X, ROADS_Z, ROAD_W,
-  SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z,
+  SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER,
 } from './layout.js';
 import { matVariant } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -255,7 +255,7 @@ function buildOutskirts(trees, r) {
     if (x > RA.x1 && x < RA.x2 && z > RA.z1 && z < RA.z2) continue;
     if (Math.abs(x - BRIDGE.x) < 16 && z > EDGE - 20) continue;
     if (x < -170 && x > BRIDGE.x - 14 && z > ROADS_Z[ROADS_Z.length - 1] - 9 && z < EDGE + 6) continue; // ko'prikka yo'l
-    if (Math.abs(x) < 12 && z > RA.z2 - 70 && z < EDGE_N) continue; // trassaga yo'l
+    if (Math.abs(x - RACE_ROAD_X) < 12 && z > RA.z2 - 70 && z < EDGE_N) continue; // trassaga yo'l
     trees.add(r() < 0.35 ? 'tall' : 'round', x, z, 0.9 + r() * 0.5);
   }
   // ko'cha bo'yidagi daraxtlar (trotuarlarda)
@@ -440,7 +440,20 @@ function buildRaceTrack(b, trees, r) {
   // shahardan trassaga yo'l
   const zFrom = EDGE_N,
     zTo = cz + R + w / 2;
-  b.flat('asphalt', ROAD_W, zFrom - zTo + 4, cx, 0.025, (zFrom + zTo) / 2);
+  b.flat('asphalt', ROAD_W, zFrom - zTo + 4, RACE_ROAD_X, 0.025, (zFrom + zTo) / 2);
+  // Elyor Tower maydoni: shahar yo'lidan minora eshigigacha tosh maydon, ikki chetida daraxt va chiroqlar
+  const E = ELYOR_TOWER;
+  const pz1 = EDGE_N + 1,
+    pz2 = E.z - E.d / 2 - 12;
+  b.box('stoneSlabs', 54, 0.12, pz1 - pz2, E.x, 0.06, (pz1 + pz2) / 2);
+  for (const s of [-1, 1]) {
+    for (let z = pz1 - 5; z > pz2 + 4; z -= 9) {
+      trees.add('round', E.x + s * 23, z, 0.8, 0.12);
+      b.cyl('lampPole', 0.07, 0.1, 4.2, E.x + s * 19, 2.2, z - 4, 10);
+      b.sphere('lampHead', 0.28, E.x + s * 19, 4.45, z - 4, { seg: 12, segY: 8 });
+    }
+    bench(b, E.x + s * 10, 0.12, E.z + E.d / 2 + 14, s * Math.PI / 2);
+  }
   // trassa ichi — maysa va daraxtlar
   b.flat('lawn', half * 2, R * 2 - w, cx, 0.02, cz);
   for (let i = 0; i < 14; i++) trees.add('round', cx - half + 15 + i * 14, cz + (r() - 0.5) * 30, 0.9);
@@ -453,6 +466,7 @@ export function buildTower(spec = TOWER, label = 'SENSEY TOWER') {
   group.name = 'tower';
   const { x, z, w, d, floors, floorH, baseH } = spec;
   group.position.set(x, 0, z);
+  group.rotation.y = spec.rot || 0; // eshik qaysi tomonga qaraydi (standart — shimol)
   const pb = new Builder();
   // podium (lobbi)
   pb.box('frameBlack', w + 6, 0.6, d + 6, 0, baseH - 0.3, 0);

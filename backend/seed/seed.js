@@ -6,7 +6,7 @@ import { properties } from './data.js';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from './extra.js';
 import { START_BALANCE } from '../game/rules.js';
 
-const SEED_VERSION = 4;
+const SEED_VERSION = 5; // 5: Elyor Tower qavatlari
 
 async function ensureAdmin() {
   const email = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();

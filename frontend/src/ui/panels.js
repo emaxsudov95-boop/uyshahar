@@ -450,6 +450,15 @@ export function tourPanel(actions) {
       </div>
       <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
         <div data-floors class="flex gap-1"></div>
+        <button data-light class="btn btn-ghost !py-2.5" title="Svet tugmasi (L)">💡 <span>Svet</span></button>
+        <div class="relative">
+          <button data-lift class="btn btn-ghost !py-2.5" title="Boshqa qavatga lift bilan">🛗 <span>Lift</span></button>
+          <div data-liftbox class="absolute bottom-full mb-3 right-0 w-[min(340px,calc(100vw-2rem))] glass rounded-2xl p-3" style="display:none">
+            <div class="flex items-center justify-between mb-2"><div class="text-xs font-semibold">🛗 Lift — qavatni tanlang</div><button data-liftclose class="text-mute text-xs px-2">✕</button></div>
+            <div data-liftfloors class="grid grid-cols-7 gap-1.5 max-h-[260px] overflow-y-auto scroll-thin pr-1"></div>
+            <div class="text-[10px] text-mute mt-2">Yashil — sotuvda, kulrang — sotilgan/band</div>
+          </div>
+        </div>
         <button data-game class="btn btn-ghost !py-2.5" title="Sichqoncha qulflanadi: sudramasdan aylantiring, W A S D bilan yuring">🎮 <span>O'yin rejimi</span></button>
         <button data-design class="btn btn-ghost !py-2.5">🛋️ <span>Dizayn</span></button>
         <button data-doll class="btn btn-ghost !py-2.5">${ICONS.cube}<span>3D reja</span></button>
@@ -469,6 +478,29 @@ export function tourPanel(actions) {
   };
   el.querySelector('[data-game]').onclick = () => actions.gameMode();
   el.querySelector('[data-design]').onclick = () => actions.editorToggle();
+  el.querySelector('[data-light]').onclick = () => actions.toggleLight();
+  const liftBox = el.querySelector('[data-liftbox]');
+  el.querySelector('[data-liftclose]').onclick = () => (liftBox.style.display = 'none');
+  let cur = null;
+  el.querySelector('[data-lift]').onclick = () => {
+    if (!cur) return;
+    // xususiy uy — ikkinchi qavatga chiqish/tushish
+    if (cur.property.kind !== 'apartment') return actions.liftFloor();
+    if (liftBox.style.display !== 'none') return (liftBox.style.display = 'none');
+    const grid = el.querySelector('[data-liftfloors]');
+    grid.innerHTML = '';
+    for (const u of actions.liftUnits()) {
+      const here = u._id === cur.id;
+      const free = u.status === 'available';
+      const b = h(`<button class="chip !px-0 !py-2 justify-center text-[12px] ${here ? 'active' : ''}" title="${u.towerFloor}-qavat · ${esc(u.title)}"><span class="w-1.5 h-1.5 rounded-full ${free ? 'bg-ok' : 'bg-sand-300/40'}"></span>${u.towerFloor}</button>`);
+      b.onclick = () => {
+        liftBox.style.display = 'none';
+        if (!here) actions.liftTo(u._id);
+      };
+      grid.appendChild(b);
+    }
+    liftBox.style.display = '';
+  };
 
   return {
     el,
@@ -478,6 +510,8 @@ export function tourPanel(actions) {
         return;
       }
       el.style.display = '';
+      if (cur?.id !== t.id) liftBox.style.display = 'none';
+      cur = t;
       const p = t.property;
       el.querySelector('[data-title]').textContent = p.title;
       el.querySelector('[data-price]').innerHTML = fmtPrice(p).replace('text-base', 'text-[10px]');
@@ -488,7 +522,7 @@ export function tourPanel(actions) {
         : `${t.floors > 1 ? `${t.floor + 1}-qavat · ` : ''}xonani tanlang`;
       el.querySelector('[data-hint]').textContent =
         t.mode === 'room'
-          ? 'W A S D — yurish · Shift — yugurish · sichqonchani suring — qarash · 🎮 yoki ikki marta bosish — o\'yin rejimi'
+          ? 'W A S D — yurish · Shift — yugurish · L — svet · sichqonchani suring — qarash · 🎮 yoki ikki marta bosish — o\'yin rejimi'
           : 'Xonani bosing yoki pastdan tanlang · aylantirish uchun torting · W A S D — surish';
       el.querySelector('[data-game]').style.display = t.mode === 'room' ? '' : 'none';
       const rooms = el.querySelector('[data-rooms]');
@@ -511,6 +545,10 @@ export function tourPanel(actions) {
       el.querySelector('[data-doll]').classList.toggle('!bg-sand-100', t.mode === 'dollhouse');
       el.querySelector('[data-doll]').classList.toggle('!text-ink', t.mode === 'dollhouse');
       el.querySelector('[data-garage]').style.display = t.hasGarage ? '' : 'none';
+      el.querySelector('[data-light] span').textContent =
+        t.mode === 'room' ? (t.lightOn ? "Svetni o'chirish" : 'Svetni yoqish') : t.allOff ? 'Hamma svetni yoqish' : "Hamma svetni o'chirish";
+      el.querySelector('[data-lift]').parentElement.style.display = t.lift ? '' : 'none';
+      el.querySelector('[data-lift] span').textContent = p.kind === 'apartment' ? 'Lift' : t.floor ? 'Lift ↓ 1-qavat' : 'Lift ↑ 2-qavat';
     },
   };
 }

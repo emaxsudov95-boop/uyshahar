@@ -393,18 +393,83 @@ const LAYOUT = {
   },
 };
 
+/** Kvartira kirish zalidagi lift: po'lat eshiklar, chaqirish tugmasi va qavat tablosi */
+function buildLift(plan, property) {
+  const hall = plan.rooms.find((r) => r.type === 'hall');
+  const fy = hall.fy;
+  const zi = hall.z2 - EXT_T / 2 - 0.005;
+  const L = new Builder();
+  L.push(plan.lift.x, fy, zi, Math.PI); // lokal +z — zal ichiga
+  L.box('stoneSlabs', 1.9, 2.62, 0.04, 0, 1.31, 0.02); // tosh qoplama
+  for (const s of [-1, 1]) L.box('steel', 0.09, 2.34, 0.09, s * 0.7, 1.17, 0.07);
+  L.box('steel', 1.49, 0.12, 0.09, 0, 2.4, 0.07);
+  for (const s of [-1, 1]) L.box('steel', 0.63, 2.28, 0.03, s * 0.33, 1.14, 0.055);
+  L.box('metalBlack', 0.014, 2.28, 0.04, 0, 1.14, 0.06);
+  L.box('metalBlack', 1.36, 0.02, 0.16, 0, 0.01, 0.1);
+  // chaqirish tugmalari
+  L.box('metalBlack', 0.11, 0.26, 0.025, 0.92, 1.15, 0.05);
+  L.cyl('led', 0.022, 0.022, 0.02, 0.92, 1.21, 0.065, 12, { rx: Math.PI / 2 });
+  L.cyl('steel', 0.022, 0.022, 0.02, 0.92, 1.09, 0.065, 12, { rx: Math.PI / 2 });
+  L.pop();
+  const g = L.build({ name: 'lift' });
+  // qavat tablosi (raqamli)
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 80;
+  const x = c.getContext('2d');
+  x.fillStyle = '#07090b';
+  x.fillRect(0, 0, 256, 80);
+  x.fillStyle = '#ff9a3c';
+  x.font = '700 54px Manrope, monospace';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(`▲ ${property.towerFloor || 1}`, 128, 44);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.13), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  scr.position.set(plan.lift.x, fy + 2.56, zi - 0.045);
+  scr.rotation.y = Math.PI;
+  g.add(scr);
+  return g;
+}
+
+// O'chirilgan chiroq uchun materiallar (nur chiqarmaydi)
+const offCache = new Map();
+function offMat(m) {
+  let o = offCache.get(m.uuid);
+  if (!o) {
+    o = m.clone();
+    if (o.isMeshBasicMaterial) o.color.setHex(0x3b3b3b);
+    if (o.emissive) o.emissiveIntensity = 0;
+    offCache.set(m.uuid, o);
+  }
+  return o;
+}
+
+/** Xonadagi shift chiroqlarini yoqish/o'chirish (ko'rinishi; nur — world.js'da) */
+export function setRoomLight(room, on) {
+  room.lightOff = !on;
+  for (const g of [room.lamps, room.leds]) g?.traverse((o) => {
+    if (!o.isMesh) return;
+    if (!o.userData.onMat) o.userData.onMat = o.material;
+    const base = o.userData.onMat;
+    const glows = base.isMeshBasicMaterial || (base.emissive && base.emissiveIntensity > 0);
+    o.material = on || !glows ? base : offMat(base);
+  });
+}
+
 export function buildInterior(plan, property) {
   const shell = buildShell(plan, property, { city: false });
   const r = rng((property.plot || property.towerFloor || 3) * 17 + 1);
   const fb = [new Builder(), new Builder()];
-  const cb = [new Builder(), new Builder()];
   const ctx = { style: plan.style, sofa: shell.kit.interior?.sofa, cabinet: shell.kit.interior?.cabinet };
   const lightSpots = [];
 
   for (const room of plan.rooms) {
     const fy = room.type === 'garage' ? 0.05 : floorY(room.floor);
+    // shift chiroqlari har xona uchun alohida — har birini o'zi yoqib/o'chirish mumkin
     const B = fb[room.floor],
-      C = cb[room.floor];
+      C = new Builder();
     let view;
     switch (room.type) {
       case 'master':
@@ -422,10 +487,17 @@ export function buildInterior(plan, property) {
       cz = (room.z1 + room.z2) / 2;
     room.center = new THREE.Vector3(cx, fy, cz);
     lightSpots.push({ room, pos: new THREE.Vector3(cx + 0.3, room.type === 'garage' ? 2.8 : fy + WALL_H - 0.12, cz - 0.3) });
+    room.lightOff = false;
+    room.lamps = C.empty ? null : C.build({ name: 'ceilLamps' + room.id });
+    if (room.lamps) shell.parts.ceilings[room.floor].add(room.lamps);
+    // shiftdagi yashirin LED chiziqlar (houseShell.js) — ham shu xonaning svetiga bog'liq
+    room.leds = room._ledB && !room._ledB.empty ? room._ledB.build({ name: 'leds' + room.id, shadows: false }) : null;
+    delete room._ledB;
+    if (room.leds) shell.parts.ceilings[room.floor].add(room.leds);
   }
 
   shell.parts.floors.forEach((g, i) => g.add(fb[i].build({ name: 'furniture' + i })));
-  shell.parts.ceilings.forEach((g, i) => g.add(cb[i].build({ name: 'ceilLamps' + i })));
+  if (plan.lift) shell.parts.floors[0].add(buildLift(plan, property));
 
   // xonalarni bosish uchun ko'rinmas tekisliklar
   const proxies = [];

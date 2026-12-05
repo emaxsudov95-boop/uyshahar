@@ -5,7 +5,7 @@ import { Engine } from './engine.js';
 import { buildCity, buildTower } from './city.js';
 import { buildBuilding, buildLot } from './plot.js';
 import { Builder } from './builder.js';
-import { buildInterior } from './interior.js';
+import { buildInterior, setRoomLight } from './interior.js';
 import { makePlan, floorY, BASE_Y, FLOOR_H } from './plan.js';
 import { PLOTS, TOWER, SKYSCRAPERS, towerOf, towerFloorY, PLOT_W, PLOT_D } from './layout.js';
 import { towerName } from '../utils.js';
@@ -330,7 +330,8 @@ export class World {
     this._markPins();
     const h = s.baseH + s.floors * s.floorH;
     const k = h / 108; // Sensey Tower balandligiga nisbatan
-    return this.flyTo(new THREE.Vector3(s.x - 105 * k, h * 0.5, s.z - 175 * k), new THREE.Vector3(s.x, h * 0.45, s.z), 2.4);
+    const side = s.rot ? -1 : 1; // eshik tomonidan ko'rsatamiz
+    return this.flyTo(new THREE.Vector3(s.x - 105 * k * side, h * 0.5, s.z - 175 * k * side), new THREE.Vector3(s.x, h * 0.45, s.z), 2.4);
   }
 
   setFilter(ids) {
@@ -471,7 +472,7 @@ export class World {
   }
 
   // ─────────────────────────── Interyer turi ───────────────────────────
-  async enterTour(id) {
+  async enterTour(id, opt = {}) {
     const e = this.entries.get(id);
     if (!e || this.tour) return;
     const p = e.property;
@@ -510,6 +511,7 @@ export class World {
     this.engine.setInteriorMode(true);
     this.engine.focusShadows(center, Math.max(plan.W, plan.D) * 0.9 + 6);
     this._applyTourVisibility();
+    if (opt.lift) return; // lift bilan kelganda — to'g'ridan-to'g'ri zalga (enterByLift)
     await this.dollhouse(true);
   }
 
@@ -526,6 +528,9 @@ export class World {
             room: t.room,
             rooms: t.interior.rooms,
             hasGarage: !!t.plan.garage,
+            lightOn: !t.interior.rooms.find((r) => r.id === t.room)?.lightOff,
+            allOff: t.interior.rooms.every((r) => r.lightOff),
+            lift: !!t.plan.lift || t.plan.floors > 1,
           }
         : null
     );
@@ -689,7 +694,98 @@ export class World {
     this.goRoom(next.id);
   }
 
-  async exitTour() {
+  /** Svet tugmasi: xona ichida — shu xona, 3D rejada — hamma xonalar */
+  toggleLight(roomId) {
+    const t = this.tour;
+    if (!t) return;
+    const rooms = t.interior.rooms;
+    const id = roomId ?? (t.mode === 'room' ? t.room : null);
+    const room = rooms.find((r) => r.id === id);
+    if (room) setRoomLight(room, room.lightOff);
+    else {
+      const on = rooms.every((r) => r.lightOff);
+      rooms.forEach((r) => setRoomLight(r, on));
+    }
+    this._sound('switch');
+    this._emitTour();
+  }
+
+  /** Kichik ovozlar (svet tugmasi, lift qo'ng'irog'i) — WebAudio, fayl yuklanmaydi */
+  _sound(kind) {
+    try {
+      const ac = (this._ac ||= new (window.AudioContext || window.webkitAudioContext)());
+      const now = ac.currentTime;
+      const g = ac.createGain();
+      g.connect(ac.destination);
+      const o = ac.createOscillator();
+      o.connect(g);
+      if (kind === 'switch') {
+        o.type = 'square';
+        o.frequency.setValueAtTime(1800, now);
+        g.gain.setValueAtTime(0.05, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+        o.start(now);
+        o.stop(now + 0.05);
+      } else {
+        // lift "ding"
+        o.type = 'sine';
+        o.frequency.setValueAtTime(1320, now);
+        o.frequency.setValueAtTime(990, now + 0.18);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+        o.start(now);
+        o.stop(now + 0.95);
+      }
+    } catch {
+      /* ovoz bo'lmasa ham ishlayveradi */
+    }
+  }
+
+  /** Uy ichida lift: boshqa qavatga (zal/ikkinchi qavat zaliga) chiqish yoki tushish */
+  async liftToFloor(floor) {
+    const t = this.tour;
+    if (!t || t.plan.floors < 2) return;
+    const f = THREE.MathUtils.clamp(floor ?? (t.floor ? 0 : 1), 0, t.plan.floors - 1);
+    const rooms = t.interior.rooms.filter((r) => r.floor === f && r.type !== 'garage');
+    const target = rooms.find((r) => r.type === 'hall' || r.type === 'landing') || rooms[0];
+    if (!target) return;
+    if (t.mode === 'dollhouse') return this.setFloor(f);
+    t.mode = 'room';
+    t.room = target.id;
+    t.floor = f;
+    await this._fade(true);
+    await new Promise((r) => setTimeout(r, 650));
+    this._applyTourVisibility();
+    this._setLook(t.root.localToWorld(target.view.pos.clone()), t.root.localToWorld(target.view.look.clone()));
+    this._sound('ding');
+    this._emitTour();
+    await this._fade(false);
+  }
+
+  /** Kvartiradan boshqa qavatdagi kvartiraga lift bilan o'tish: to'g'ridan-to'g'ri kirish zaliga */
+  async enterByLift(id) {
+    if (this.tour) await this.exitTour({ lift: true });
+    await this.enterTour(id, { lift: true });
+    const t = this.tour;
+    if (!t) return;
+    const hall = t.interior.rooms.find((r) => r.type === 'hall') || t.interior.rooms[0];
+    t.mode = 'room';
+    t.room = hall.id;
+    t.floor = hall.floor;
+    this.controls.enabled = false;
+    this._applyTourVisibility();
+    // lift eshigi oldida turib, kvartira ichiga qaraymiz
+    const lift = t.plan.lift;
+    const pos = lift ? new THREE.Vector3(lift.x, hall.fy + 1.6, hall.z2 - 0.9) : hall.view.pos.clone();
+    const look = lift ? new THREE.Vector3(lift.x - 0.3, hall.fy + 1.3, hall.z1 - 2) : hall.view.look.clone();
+    this._setLook(t.root.localToWorld(pos), t.root.localToWorld(look));
+    this._sound('ding');
+    this._emitTour();
+    await this._fade(false);
+  }
+
+  async exitTour(opt = {}) {
     const t = this.tour;
     if (!t) return;
     this.setGameMode(false);
@@ -715,6 +811,7 @@ export class World {
     this.controls.maxPolarAngle = 1.38;
     this.camera.fov = 42;
     this.camera.updateProjectionMatrix();
+    if (opt.lift) return; // lift: darhol boshqa qavatdagi kvartiraga kiramiz (ekran qorong'i qoladi)
     this._emitTour();
     // kamera nuqtasini darhol uyga yaqin qo'yamiz, keyin chiroyli ko'rinishga uchamiz
     const c = this.entryCenter(e);
@@ -832,6 +929,7 @@ export class World {
         if (!e.repeat) this.jump();
         return;
       }
+      if (this.tour && !e.repeat && e.code === 'KeyL') this.toggleLight();
       if (this.street.active && !e.repeat) {
         if (e.code === 'KeyE') this.street.interact();
         if (e.code === 'KeyC') this.street.summonCar();
@@ -1041,7 +1139,7 @@ export class World {
     if (t) {
       const camLocal = t.root.worldToLocal(this.camera.position.clone());
       const spots = t.interior.lightSpots
-        .filter((s) => t.mode === 'room' || s.room.floor === t.floor)
+        .filter((s) => !s.room.lightOff && (t.mode === 'room' || s.room.floor === t.floor))
         .map((s) => ({ s, d: s.pos.distanceTo(camLocal) }))
         .sort((a, b) => a.d - b.d);
       const night = this.engine.nightFactor;
@@ -1051,7 +1149,9 @@ export class World {
         l.position.copy(t.root.localToWorld(sp.s.pos.clone()));
         l.intensity = (t.mode === 'room' ? 2.2 : 0.8) * (0.4 + night * 1.3);
       });
-      this.tourAmbient.intensity = (t.mode === 'room' ? 0.75 : 0.35) * (1 + night * 0.4);
+      // xonada svet o'chiq bo'lsa — kunduzi derazadan yorug', kechasi qorong'i
+      const dark = t.mode === 'room' ? t.interior.rooms.find((r) => r.id === t.room)?.lightOff : t.interior.rooms.every((r) => r.lightOff);
+      this.tourAmbient.intensity = (t.mode === 'room' ? 0.75 : 0.35) * (dark ? 0.55 * (1 - night * 0.85) : 1 + night * 0.4);
     } else if (this.tourAmbient.intensity) {
       this.tourAmbient.intensity = 0;
     }

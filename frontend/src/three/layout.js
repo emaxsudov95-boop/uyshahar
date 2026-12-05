@@ -63,9 +63,14 @@ export const BUSINESS = [
 export const BUSINESS_AREA = { x1: 186, x2: 350, z1: -178, z2: 92 };
 
 // ─── Shahar markazi: bog' o'rtasidagi eng baland minora ───
-export const CENTER_TOWER = { slot: 7, x: 0, z: 0, w: 24, d: 24, floors: 56, tint: 0xe6d2a8, floorH: 3.6, baseH: 7.2, spire: true };
+export const CENTER_TOWER = { slot: 7, x: 0, z: 0, w: 24, d: 24, floors: 56, tint: 0xe6d2a8, floorH: 3.6, baseH: 7.2, spire: true, place: 'Shahar markazi' };
+// ─── Elyor Tower: shaharning shimolida, poyga trassasi oldida — eng baland bino.
+//     Sensey Tower — Markaz Tower — Elyor Tower bir chiziqda turadi. Eshigi shahar tomonga (janubga) qaragan.
+export const ELYOR_TOWER = { slot: 8, x: 0, z: -214, w: 26, d: 26, floors: 64, tint: 0xa9c8e6, floorH: 3.6, baseH: 7.2, spire: true, rot: Math.PI, place: 'Shimoliy maydon' };
 /** Qavatma-qavat sotiladigan barcha osmono'par binolar (Sensey Tower'dan tashqari) */
-export const SKYSCRAPERS = [...BUSINESS, CENTER_TOWER];
+export const SKYSCRAPERS = [...BUSINESS, CENTER_TOWER, ELYOR_TOWER];
+/** Shahardan poyga trassasiga boradigan yo'l (Elyor Tower yonidan o'tadi) */
+export const RACE_ROAD_X = 35;
 /** slot bo'yicha bino (yo'q/0 — Sensey Tower) */
 export function towerOf(slot) {
   return (slot && SKYSCRAPERS.find((s) => s.slot === slot)) || TOWER;
