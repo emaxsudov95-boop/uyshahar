@@ -351,7 +351,7 @@ async function renderListingForm(pane, m, ctx, edit = null) {
 export function openHow() {
   const step = (n, t, d) => `<div class="flex gap-4"><div class="font-serif text-4xl text-sand-300 w-8">${n}</div><div><div class="font-semibold">${t}</div><div class="text-sm text-mute mt-1">${d}</div></div></div>`;
   const el = h(`<div class="p-8">
-    <div class="text-[11px] uppercase tracking-[0.3em] text-sand-300">UyShahar</div>
+    <div class="text-[11px] uppercase tracking-[0.3em] text-[#ff6fae]">Sensey City</div>
     <div class="font-serif text-[38px] leading-tight mt-2">Qanday ishlaydi?</div>
     <div class="mt-6 space-y-5">
       ${step(1, 'Shaharchani kezing', "Sichqoncha bilan aylantiring, g'ildirak bilan yaqinlashtiring. Narx belgisini yoki uyni bosing.")}

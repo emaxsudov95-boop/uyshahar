@@ -608,7 +608,7 @@ export function makePlotSign(text) {
   g.fillStyle = '#e8d9bd';
   g.font = '700 30px Manrope, sans-serif';
   g.textAlign = 'center';
-  g.fillText('UYSHAHAR', 256, 41);
+  g.fillText('SENSEY CITY', 256, 41);
   g.fillStyle = '#1b1d21';
   g.font = '600 44px "Cormorant Garamond", Georgia, serif';
   g.fillText(text, 256, 140);

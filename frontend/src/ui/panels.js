@@ -2,6 +2,7 @@
 import { store, filtered } from '../store.js';
 import { ICONS, STATUS, STYLE_NAMES, esc, fmtPrice, h, isMine, money, placeLabel, towerName } from '../utils.js';
 import { citySalePrice, holdLeft } from '../../../backend/game/rules.js';
+import { installApp, onInstallChange } from './install.js';
 
 const GRADIENTS = {
   modern: 'linear-gradient(135deg,#d9cdb8,#8a7a63)',
@@ -27,10 +28,10 @@ function statusBadge(p) {
 export function header(actions) {
   const el = h(`<header class="absolute top-0 inset-x-0 flex items-center justify-between gap-4 px-5 py-4 z-20">
     <button data-home class="pe flex items-center gap-3 group">
-      <svg viewBox="0 0 64 64" class="w-9 h-9 text-sand-200"><path d="M10 34 32 14l22 20v18H10z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><rect x="26" y="36" width="12" height="16" fill="currentColor"/></svg>
+      <img src="${import.meta.env.BASE_URL}icons/icon-128.png" alt="Sensey City" class="w-11 h-11 rounded-xl ring-1 ring-white/10 transition-transform group-hover:scale-105" />
       <div class="text-left leading-none">
-        <div class="font-serif text-[26px] tracking-[0.2em]">UYSHAHAR</div>
-        <div class="text-[9px] tracking-[0.34em] text-mute uppercase mt-1">3D ko'chmas mulk</div>
+        <div class="brand-word">SENSEY <span>CITY</span></div>
+        <div class="text-[9px] tracking-[0.34em] text-mute uppercase mt-1.5">3D shahar · uy · o'yin</div>
       </div>
     </button>
     <div class="pe topbar flex items-center gap-1 p-1.5 rounded-full">
@@ -68,10 +69,12 @@ export function header(actions) {
             </div>
           </div>
           <div class="menu-sep"></div>
+          <button class="menu-item" data-install><span class="menu-ic">📲</span><span><b>Kompyuterga o'rnatish</b><small>Ish stolida Sensey City belgisi</small></span></button>
           <button class="menu-item" data-nav="how"><span class="menu-ic">❓</span><span><b>Qanday ishlaydi?</b><small>Qisqa qo'llanma</small></span></button>
         </div>
       </div>
       <span class="topbar-div"></span>
+      <button data-install-btn class="topbar-btn hidden" title="Sensey City'ni kompyuterga ilova sifatida o'rnatish">📲<span class="hidden lg:inline">O'rnatish</span></button>
       <button data-wallet class="topbar-btn tabular-nums" title="Hamyon: mulklarim, ish, poyga va reyting"><span class="text-base leading-none">💰</span><span data-balance class="font-bold">$100,000</span></button>
       <button data-user class="topbar-btn" title="Kabinet">${ICONS.user}<span data-user-label class="max-w-[110px] truncate">Kirish</span></button>
       <button data-build class="topbar-btn hidden md:inline-flex">${ICONS.home}<span>Uy qurish</span></button>
@@ -115,6 +118,10 @@ export function header(actions) {
   el.querySelector('[data-go="work"]').onclick = pick(() => actions.openWallet());
   el.querySelector('[data-go="towers"]').onclick = pick(() => actions.openTower(7));
   el.querySelectorAll('[data-nav]').forEach((b) => (b.onclick = pick(() => actions.nav(b.dataset.nav))));
+  el.querySelector('[data-install]').onclick = pick(() => installApp());
+  const instBtn = el.querySelector('[data-install-btn]');
+  instBtn.onclick = () => installApp();
+  onInstallChange((can) => instBtn.classList.toggle('hidden', !can)); // brauzer o'rnatishga tayyor bo'lsa — tugma ko'rinadi
 
   const api = {
     el,
@@ -369,7 +376,7 @@ export function detailPanel(actions) {
           </div>
           <div class="mt-5 rounded-2xl bg-white/[.04] border border-white/5 p-3.5 flex items-center gap-3">
             <div class="w-11 h-11 rounded-full bg-sand-200 text-ink font-bold flex items-center justify-center">${esc((p.agent?.name || 'U').split(' ').map((x) => x[0]).join('').slice(0, 2))}</div>
-            <div class="flex-1 min-w-0"><div class="font-semibold text-sm">${esc(p.agent?.name || 'UyShahar')}</div><div class="text-xs text-mute">Ko'chmas mulk agenti</div></div>
+            <div class="flex-1 min-w-0"><div class="font-semibold text-sm">${esc(p.agent?.name || 'Sensey City')}</div><div class="text-xs text-mute">Ko'chmas mulk agenti</div></div>
             <a href="tel:${esc((p.agent?.phone || '').replace(/\s/g, ''))}" class="btn btn-ghost !px-3 !py-2 text-xs">${ICONS.phone}${esc(p.agent?.phone || '')}</a>
           </div>
         </div>
@@ -606,7 +613,7 @@ export function intro(actions) {
   document.body.classList.add('intro');
   const el = h(`<div class="pe absolute inset-0 z-[15] flex items-end transition-opacity duration-700" style="background:linear-gradient(90deg,rgba(8,9,12,.82) 0%,rgba(8,9,12,.45) 45%,rgba(8,9,12,0) 75%)">
     <div class="max-w-[760px] px-8 md:px-16 pb-16 md:pb-24 fade-up">
-      <div class="text-[11px] tracking-[0.38em] uppercase text-sand-300">UyShahar · Sensey City</div>
+      <div class="text-[11px] tracking-[0.38em] uppercase text-[#ff6fae]">Sensey City · 3D shahar</div>
       <h1 class="font-serif text-[54px] md:text-[84px] leading-[0.92] mt-5">Kelajak uyini<br><i class="text-sand-200">3D shaharchada</i> tanlang</h1>
       <p class="mt-6 text-sand-100/80 max-w-[460px] text-[15px] leading-relaxed">Har bir uyning ichiga kiring, xonama-xona ko'ring, garaj eshigini oching. Ko'chalarda odamlar yuradi, mashinalar qatnaydi — hammasi brauzerda, real vaqtda.</p>
       <div class="mt-9 flex flex-wrap gap-3">

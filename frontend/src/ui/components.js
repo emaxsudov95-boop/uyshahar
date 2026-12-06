@@ -72,9 +72,8 @@ export function confirmBox({ title, text, ok = 'Tasdiqlash', danger = false }) {
 
 export function loader() {
   const el = h(`<div id="loader" class="fixed inset-0 z-50 bg-ink flex flex-col items-center justify-center transition-opacity duration-700">
-    <svg viewBox="0 0 64 64" class="w-14 h-14 text-sand-200"><path d="M10 34 32 14l22 20v18H10z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><rect x="26" y="36" width="12" height="16" fill="currentColor" opacity=".9"/></svg>
-    <div class="font-serif text-3xl tracking-[0.3em] mt-5">UYSHAHAR</div>
-    <div class="text-xs text-mute mt-2 tracking-[0.2em] uppercase">Shaharcha qurilmoqda…</div>
+    <img src="${import.meta.env.BASE_URL}logo-512.png" alt="Sensey City" class="w-52 h-52 rounded-[28px]" />
+    <div class="text-xs text-mute mt-1 tracking-[0.2em] uppercase">Shahar qurilmoqda…</div>
     <div class="w-56 h-[2px] bg-white/10 rounded-full mt-6 overflow-hidden"><div class="loader-bar h-full w-[8%]"></div></div>
   </div>`);
   document.body.appendChild(el);

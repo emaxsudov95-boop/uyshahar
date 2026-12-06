@@ -12,9 +12,12 @@ import { h, isMine, money, towerName } from './utils.js';
 import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
+import { setupInstall } from './ui/install.js';
 import { holdLeft } from '../../backend/game/rules.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
+
+setupInstall(); // kompyuter/telefonga ilova sifatida o'rnatish (PWA)
 
 // Server ishlamaganda ko'rsatiladigan demo ma'lumotlar (backend'dagi boshlang'ich ma'lumotlar bilan bir xil)
 const demo = [
@@ -278,7 +281,7 @@ const actions = {
     try {
       const saved = await Properties.create({
         title: draft.title || 'Mening uyim',
-        description: `${u.name} tomonidan UyShahar quruvchisida qurilgan uy.`,
+        description: `${u.name} tomonidan Sensey City quruvchisida qurilgan uy.`,
         kind: 'house',
         style: draft.style,
         floors: draft.floors,
