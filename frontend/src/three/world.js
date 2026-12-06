@@ -1266,7 +1266,7 @@ export class World {
     for (const e of this.plotEntries.values()) e.trees?.update?.(dt, time);
     const cam = this.camera.position;
     this.traffic.update(dt, cam);
-    this.people.update(dt, cam);
+    this.people.update(dt, cam, this.traffic.pedestrian); // piyoda o'yinchini odamlar aylanib o'tadi
     this.friends.update(dt);
     this._updatePins();
   }

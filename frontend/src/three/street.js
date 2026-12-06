@@ -345,8 +345,9 @@ export class StreetMode {
       const len = Math.hypot(mx, mz);
       mx = (mx / len) * speed;
       mz = (mz / len) * speed;
-      if (!this.blocked(this.pos.x + mx, this.pos.z, 0.35)) this.pos.x += mx;
-      if (!this.blocked(this.pos.x, this.pos.z + mz, 0.35)) this.pos.z += mz;
+      const ppl = this.world.people; // odamlar orasidan "o'tib ketmaymiz"
+      if (!this.blocked(this.pos.x + mx, this.pos.z, 0.35) && !ppl.hit(this.pos.x + mx, this.pos.z, this.pos.x, this.pos.z)) this.pos.x += mx;
+      if (!this.blocked(this.pos.x, this.pos.z + mz, 0.35) && !ppl.hit(this.pos.x, this.pos.z + mz, this.pos.x, this.pos.z)) this.pos.z += mz;
       if (onGround) this.bob += dt * (k.has('shift') ? 14 : 9);
     }
     // sakrash va tortishish kuchi (ko'prik qiyaligida yer sathi balandroq)

@@ -1,9 +1,10 @@
 // Do'stlar xonasidagi boshqa o'yinchilar: shaharda piyoda (odam modeli) yoki mashinada ko'rinadi,
 // boshlari ustida ismi yoziladi. Joylashuv serverdan sekundiga ~6 marta keladi — oraliq silliqlanadi.
 import * as THREE from 'three';
-import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 const TINTS = [0x5b8def, 0xef6b5b, 0x5bd18b, 0xf2c14e, 0xb36bef, 0x4ed1d1, 0xef8fc4, 0xa8e05b];
+// bir xil do'st har safar bir xil ko'rinishda chiqsin
+const hashId = (id) => [...String(id ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 export class Friends {
   constructor(world) {
@@ -53,23 +54,15 @@ export class Friends {
   _create(p) {
     const tint = TINTS[this.map.size % TINTS.length];
     const obj = new THREE.Group();
-    const src = this.world.people.avatarSource;
+    // haqiqiy odam modeli (har do'stga o'z ko'rinishi); rangi — ism yorlig'ida va xaritada
+    const av = this.world.people.makeAvatar(hashId(p.id));
     let mixer = null,
-      walk = null;
-    if (src) {
-      const m = SkeletonUtils.clone(src.scene);
-      m.traverse((o) => {
-        if (o.isMesh) {
-          o.castShadow = true;
-          o.frustumCulled = false;
-          o.material = o.material.clone();
-          o.material.color.setHex(tint);
-        }
-      });
-      obj.add(m);
-      mixer = new THREE.AnimationMixer(m);
-      walk = mixer.clipAction(src.walk);
-      walk.play();
+      walk = null,
+      idle = null,
+      clipSpeed = 1.1;
+    if (av) {
+      obj.add(av.obj);
+      ({ mixer, walk, idle, clipSpeed } = av);
     } else {
       // model hali yuklanmagan bo'lsa — oddiy kapsula
       const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.1, 4, 12), new THREE.MeshStandardMaterial({ color: tint, roughness: 0.6 }));
@@ -85,7 +78,7 @@ export class Friends {
     this.layer.appendChild(tag);
     const name = String(p.name || "Do'st").split(' ')[0];
     const css = '#' + tint.toString(16).padStart(6, '0'); // xaritada shu rangda ko'rinadi
-    return { name, css, obj, mixer, walk, tag, pos: new THREE.Vector3(), target: new THREE.Vector3(), ry: 0, curRy: 0, first: true, mode: 'walk', last: 0, speed: 0 };
+    return { name, css, obj, mixer, walk, idle, clipSpeed, tag, pos: new THREE.Vector3(), target: new THREE.Vector3(), ry: 0, curRy: 0, first: true, mode: 'walk', last: 0, speed: 0 };
   }
 
   update(dt) {
@@ -115,8 +108,12 @@ export class Friends {
         f.obj.position.copy(f.pos);
         f.obj.rotation.y = f.curRy;
         if (f.mixer) {
-          f.walk.timeScale = THREE.MathUtils.clamp(f.speed / 1.35, 0, 3);
-          f.walk.paused = f.speed < 0.2;
+          // yurish ↔ turish silliq almashadi, qadam tezligi harakatga mos (yugurganda tezroq)
+          const w = THREE.MathUtils.smoothstep(f.speed, 0.1, 0.6);
+          f.walk.setEffectiveWeight(f.idle ? w : 1);
+          f.walk.paused = !f.idle && f.speed < 0.2;
+          f.walk.timeScale = THREE.MathUtils.clamp(Math.max(f.speed, 0.4) / f.clipSpeed, 0, 2.6);
+          f.idle?.setEffectiveWeight(1 - w);
           f.mixer.update(dt);
         }
       }
