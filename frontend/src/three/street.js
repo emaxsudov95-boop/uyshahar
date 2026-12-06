@@ -2,10 +2,11 @@
 // sakrash, uylarga kirish, turgan mashinaga o'tirib haydash yoki mashina chaqirish.
 // Ko'prik orqali narigi viloyatdagi qishloqqa o'tish, poyga va ishlar (missions.js).
 import * as THREE from 'three';
-import { BRIDGE, FAR_SHORE, PARK, SHORE_Z, SKYSCRAPERS, TOWER, groundY } from './layout.js';
+import { BRIDGE, FAR_SHORE, PARK, SHORE_Z, SKYSCRAPERS, TOWER, bridgeX, groundY } from './layout.js';
 import { towerName } from '../utils.js';
 import { SKYLINE_BOXES } from './city.js';
 import { Race, Jobs } from './missions.js';
+import { SPECS } from './carModels.js';
 
 const EYE = 1.7;
 const GRAVITY = 20;
@@ -77,7 +78,7 @@ export class StreetMode {
   /** Ko'prik ustidami (to'siqlar orasida) */
   onBridge(x, z, r = 0) {
     const B = BRIDGE;
-    return Math.abs(x - B.x) < B.w / 2 - 0.7 - r && z > B.z1 - 2 && z < B.z2 + 2;
+    return Math.abs(x - bridgeX(z)) < B.w / 2 - 0.7 - r && z > B.z1 - 2 && z < B.z2 + 2;
   }
 
   blocked(x, z, r) {
@@ -160,6 +161,7 @@ export class StreetMode {
             active: true,
             driving: !!c,
             speed: c ? Math.round(Math.abs(c.speed) * 3.6) : 0,
+            car: c ? { name: c.stats.name, top: c.stats.top } : null,
             prompt: this.prompt,
             race: this.race.state(),
             job: this.jobs.state(),
@@ -226,7 +228,11 @@ export class StreetMode {
   }
 
   enterCar(car) {
-    this.driving = { x: car.x, z: car.z, y: groundY(car.x, car.z) + 0.03, ry: car.ry, speed: 0, color: car.color, kind: car.kind, spin: 0, vy: 0 };
+    // har bir mashina turining o'z maksimal tezligi va tezlanishi bor (Ferrari — 300, avtobus — 120 km/soat)
+    let kind = car.kind || 'sport';
+    if (kind === 'sport' && !this.world.traffic.hasSport) kind = 'sedan';
+    const stats = SPECS[kind] || SPECS.sedan;
+    this.driving = { x: car.x, z: car.z, y: groundY(car.x, car.z) + 0.03, ry: car.ry, speed: 0, color: car.color, kind: car.kind, spin: 0, vy: 0, stats };
     this.world.traffic.setPlayer(this.driving);
     this.world.traffic.pedestrian = null;
     this.chaseYaw = 0;
@@ -366,22 +372,40 @@ export class StreetMode {
     const locked = this.race.locked();
     const throttle = locked ? 0 : (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
     const steer = (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
-    const boost = k.has('shift') ? 1.5 : 1;
-    if (throttle > 0) c.speed += (c.speed < 0 ? 16 : 9 * boost) * dt;
-    else if (throttle < 0) c.speed -= (c.speed > 0 ? 18 : 6) * dt;
-    else c.speed *= Math.max(0, 1 - (locked ? 6 : 0.9) * dt);
-    c.speed = THREE.MathUtils.clamp(c.speed, -7, 24 * boost);
+    const S = c.stats;
+    const top = S.top / 3.6; // m/s
+    const nitro = k.has('shift') ? 1.45 : 1; // Shift — tezroq tezlanish
+    if (throttle > 0) {
+      if (c.speed < 0) c.speed += 22 * dt;
+      else {
+        // tezlik oshgan sari havo qarshiligi: maksimumga yaqinlashganda sekinroq tezlanadi
+        const r = c.speed / top;
+        c.speed += S.acc * nitro * Math.max(0.12, 1 - r * r) * dt;
+      }
+    } else if (throttle < 0) c.speed -= (c.speed > 0 ? 26 : 6) * dt;
+    else if (locked) c.speed *= Math.max(0, 1 - 6 * dt);
+    else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (1.5 + Math.abs(c.speed) * 0.25) * dt);
+    c.speed = THREE.MathUtils.clamp(c.speed, -8, top);
     if (Math.abs(c.speed) < 0.05 && !throttle) c.speed = 0;
-    c.ry += steer * 1.9 * THREE.MathUtils.clamp(c.speed / 7, -1, 1) * dt;
-    const nx = c.x + Math.sin(c.ry) * c.speed * dt,
-      nz = c.z + Math.cos(c.ry) * c.speed * dt;
+    // katta tezlikda rul yumshoqroq (aks holda 300 km/soatda boshqarib bo'lmaydi)
+    c.ry += (steer * 1.9 * THREE.MathUtils.clamp(c.speed / 7, -1, 1) * dt) / (1 + Math.abs(c.speed) / 45);
+    const fx = Math.sin(c.ry),
+      fz = Math.cos(c.ry);
+    const nx = c.x + fx * c.speed * dt,
+      nz = c.z + fz * c.speed * dt;
     const g0 = groundY(c.x, c.z) + 0.03;
     const onGround = c.y <= g0 + 0.02;
-    if (this.blocked(nx, nz, CAR_R)) c.speed *= -0.25;
-    else {
+    if (!this.blocked(nx, nz, CAR_R)) {
       c.x = nx;
       c.z = nz;
-    }
+    } else if (!this.blocked(nx, c.z, CAR_R)) {
+      // devor/panjara bo'ylab sirpanish — urilish burchagiga qarab tezlik kamayadi
+      c.x = nx;
+      c.speed *= 1 - (1 - Math.abs(fx)) * Math.min(1, 6 * dt);
+    } else if (!this.blocked(c.x, nz, CAR_R)) {
+      c.z = nz;
+      c.speed *= 1 - (1 - Math.abs(fz)) * Math.min(1, 6 * dt);
+    } else c.speed *= -0.25;
     const g = groundY(c.x, c.z) + 0.03;
     if (onGround && c.vy <= 0 && Math.abs(g - g0) < 0.6) {
       c.y = g;

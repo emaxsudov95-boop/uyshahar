@@ -6,7 +6,7 @@ import { mat } from './materials.js';
 import { rng } from './textures.js';
 import {
   BLOCKS, BRIDGE, BUSINESS, BUSINESS_AREA, EDGE, EDGE_N, EDGE_X, FAR_SHORE, PARK, PLOT_W, RACE, ROADS_X, ROADS_Z, ROAD_W,
-  SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER,
+  SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER, bridgeX, bridgeDeck,
 } from './layout.js';
 import { matVariant } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -297,51 +297,83 @@ function buildSkyline(b, r) {
   }
 }
 
-// ─────────── Ko'prik (narigi viloyatga) ───────────
+// ─────────── Ko'prik (narigi viloyatga) — ilonsimon, to'lqinli ───────────
 function buildBridge(b) {
   const B = BRIDGE;
-  const len = B.z2 - B.z1 - B.ramp * 2;
-  const zc = (B.z1 + B.z2) / 2;
   // shahar janubiy yo'lidan ko'prikka olib boruvchi yo'l
   b.flat('asphalt', Math.abs(B.x) - ROADS_X[ROADS_X.length - 1] + 6, ROAD_W, (B.x + ROADS_X[0]) / 2 - 2, 0.021, ROADS_Z[ROADS_Z.length - 1]);
   b.flat('asphalt', ROAD_W, B.z1 - ROADS_Z[ROADS_Z.length - 1] + 6, B.x, 0.021, (B.z1 + ROADS_Z[ROADS_Z.length - 1]) / 2);
-  // tekis qismi
-  b.box('concrete', B.w, 0.8, len, B.x, B.deck - 0.4, zc);
-  b.flat('asphalt', B.w - 3, len, B.x, B.deck + 0.01, zc);
-  // qiyaliklar
-  for (const s of [-1, 1]) {
-    const z = s < 0 ? B.z1 + B.ramp / 2 : B.z2 - B.ramp / 2;
-    const ang = Math.atan2(B.deck, B.ramp) * (s < 0 ? -1 : 1);
-    const L = Math.hypot(B.ramp, B.deck);
-    b.box('concrete', B.w, 0.6, L, B.x, B.deck / 2 - 0.3, z, 0, { rx: ang });
-    b.box('asphalt', B.w - 3, 0.02, L, B.x, B.deck / 2 + 0.02, z, 0, { rx: ang });
-  }
-  // yo'l chiziqlari, panjaralar, chiroqlar
-  for (let z = B.z1 + B.ramp; z < B.z2 - B.ramp; z += 6) b.flat('roadLine', 0.14, 3, B.x, B.deck + 0.03, z);
-  for (const s of [-1, 1]) {
-    const xe = B.x + s * (B.w / 2 - 0.3);
-    b.box('metalRail', 0.12, 1.1, len, xe, B.deck + 0.55, zc);
-    b.box('curb', 1.4, 0.25, len, B.x + s * (B.w / 2 - 0.9), B.deck + 0.12, zc);
-    for (let z = B.z1 + B.ramp + 10; z < B.z2 - B.ramp; z += 30) {
-      b.cyl('lampPole', 0.08, 0.1, 6, xe, B.deck + 3, z, 8);
-      b.box('lampHead', 0.3, 0.05, 0.8, xe - s * 0.6, B.deck + 6, z);
+  const P = (z) => new THREE.Vector3(bridgeX(z), bridgeDeck(z), z);
+  const head = (z) => {
+    const a = P(z - 1),
+      c = P(z + 1);
+    return Math.atan2(c.x - a.x, c.z - a.z);
+  };
+  /** a→c oralig'iga quti (yo'nalish va qiyalik bo'yicha), side — yon tomonga siljish, dy — balandlik */
+  const seg = (key, w, h, a, c, side = 0, dy = 0, extra = 0.35) => {
+    const dx = c.x - a.x,
+      dz = c.z - a.z,
+      dyy = c.y - a.y;
+    const hl = Math.hypot(dx, dz);
+    const ry = Math.atan2(dx, dz),
+      rx = -Math.atan2(dyy, hl);
+    b.box(key, w, h, Math.hypot(hl, dyy) + extra, (a.x + c.x) / 2 + Math.cos(ry) * side, (a.y + c.y) / 2 + dy, (a.z + c.z) / 2 - Math.sin(ry) * side, ry, { rx, order: 'YXZ' });
+  };
+  // yo'l qismi: kichik bo'laklar egri chiziq bo'ylab
+  const STEP = 3;
+  let i = 0;
+  for (let z = B.z1; z < B.z2 - 0.01; z += STEP, i++) {
+    const a = P(z),
+      c = P(Math.min(B.z2, z + STEP));
+    seg('concrete', B.w, 0.8, a, c, 0, -0.42);
+    seg('asphalt', B.w - 3, 0.04, a, c, 0, 0.0);
+    if (i % 2 === 0 && z > B.z1 + 4 && z < B.z2 - 6) seg('roadLine', 0.16, 0.03, a, c, 0, 0.03, -0.2);
+    for (const s of [-1, 1]) {
+      seg('curb', 1.4, 0.25, a, c, s * (B.w / 2 - 0.9), 0.12);
+      if (z > B.z1 + 6 && z < B.z2 - 8) seg('metalRail', 0.12, 1.1, a, c, s * (B.w / 2 - 0.3), 0.55);
     }
   }
-  // tayanch ustunlar va ikki pilon (vantli ko'prik)
-  for (let z = B.z1 + B.ramp + 20; z < B.z2 - B.ramp; z += 40) b.box('fountainStone', 3, 8, 3, B.x, B.deck - 4.6, z);
+  // chiroqlar
+  for (let z = B.z1 + B.ramp + 10; z < B.z2 - B.ramp; z += 30) {
+    const p = P(z),
+      ry = head(z);
+    for (const s of [-1, 1]) {
+      const ox = Math.cos(ry) * s,
+        oz = -Math.sin(ry) * s;
+      const e = B.w / 2 - 0.3;
+      b.cyl('lampPole', 0.08, 0.1, 6, p.x + ox * e, p.y + 3, p.z + oz * e, 8);
+      b.box('lampHead', 0.8, 0.05, 0.3, p.x + ox * (e - 0.6), p.y + 6, p.z + oz * (e - 0.6), ry + Math.PI / 2);
+    }
+  }
+  // tayanch ustunlar (suvdan yo'lgacha)
+  for (let z = B.z1 + B.ramp + 20; z < B.z2 - B.ramp; z += 36) {
+    const p = P(z);
+    const top = p.y - 0.8,
+      bot = -4;
+    b.box('fountainStone', 3.2, top - bot, 3.2, p.x, (top + bot) / 2, p.z, head(z));
+  }
+  // ikki pilon va vantlar (vantli ko'prik) — egri yo'lga moslab buriladi
   for (const zp of [B.z1 + 160, B.z2 - 160]) {
-    for (const s of [-1, 1]) b.box('towerFrame', 1.4, 42, 2, B.x + s * (B.w / 2 + 0.9), 21 - 1, zp);
-    b.box('towerFrame', B.w + 3.2, 1.6, 2, B.x, 40, zp);
-    // vantlar
-    for (const s of [-1, 1])
+    const p = P(zp),
+      ry = head(zp);
+    const leg = B.w / 2 + 0.9;
+    const lat = (s, d) => new THREE.Vector3(Math.cos(ry) * s * d, 0, -Math.sin(ry) * s * d);
+    for (const s of [-1, 1]) {
+      const q = p.clone().add(lat(s, leg));
+      b.box('towerFrame', 1.4, 45, 2, q.x, 45 / 2 - 4, q.z, ry);
+    }
+    b.box('towerFrame', B.w + 3.2, 1.6, 2, p.x, 40, p.z, ry);
+    for (const s of [-1, 1]) {
+      const topP = p.clone().add(lat(s, leg)).setY(38);
       for (let k = 1; k <= 6; k++)
         for (const dz of [-1, 1]) {
           const zt = zp + dz * k * 11;
-          const dy = 38 - (B.deck + 0.5),
-            dzz = zt - zp;
-          const L = Math.hypot(dy, dzz);
-          b.box('metalRail', 0.06, 0.06, L, B.x + s * (B.w / 2 + 0.9), (38 + B.deck + 0.5) / 2, (zp + zt) / 2, 0, { rx: Math.atan2(dy, dzz) });
+          const d = P(zt),
+            r2 = head(zt);
+          const anchor = new THREE.Vector3(d.x + Math.cos(r2) * s * leg, d.y + 0.5, d.z - Math.sin(r2) * s * leg);
+          seg('metalRail', 0.06, 0.06, topP, anchor, 0, 0, 0);
         }
+    }
   }
   // narigi qirg'oqda qishloqqa yo'l
   b.flat('asphalt', ROAD_W, VILLAGE_ROADS_Z[0] - B.z2 + 6, B.x, 0.03, (B.z2 + VILLAGE_ROADS_Z[0]) / 2);

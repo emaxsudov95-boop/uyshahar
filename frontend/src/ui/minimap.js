@@ -1,0 +1,628 @@
+// O'yin xaritasi: ko'chada yurganda burchakda turadigan mini-xarita (yo'nalish bo'yicha aylanadi) va
+// M tugmasi / bosish bilan ochiladigan katta xarita. Unda: yo'llar, ko'prik, ko'l, uylar, minoralar, poyga trassasi,
+// qishloq, yo'ldagi mashinalar (taksilar sariq), do'stlar (ismi bilan), o'zingiz va o'z mashinangiz.
+// Taksi/kuryer ishida — Yandex navigatoridagidek yo'llar bo'ylab marshrut chizig'i, A (olish) va B (yetkazish) nuqtalari.
+import {
+  BRIDGE, BUSINESS_AREA, CENTER_TOWER, ELYOR_TOWER, FAR_SHORE, PARK, RACE, RACE_ROAD_X, ROADS_X, ROADS_Z, ROAD_W,
+  SHORE_Z, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX,
+} from '../three/layout.js';
+import { h } from '../utils.js';
+
+const WB = { x1: -900, x2: 700, z1: -760, z2: 940 }; // xarita chegarasi (dunyo koordinatalari)
+const VB = { x1: -720, x2: 420, z1: -370, z2: 900 }; // katta xaritaning boshlang'ich ko'rinishi (hamma muhim joylar)
+const RES = 1.25; // statik xaritada 1 metr = 1.25 px
+const C = {
+  land: '#1d2420',
+  city: '#252b2e',
+  green: '#2a4630',
+  water: '#1b3a55',
+  waterEdge: '#2c5878',
+  road: '#5a626c',
+  roadHi: '#7d8692',
+  dirt: '#6b5a43',
+  field: '#3a4a2c',
+  house: '#4a525c',
+  tower: '#8a96a6',
+  plaza: '#30363c',
+  route: '#5b6cff',
+};
+
+// ─────────── Yo'llar grafi va marshrut (Dijkstra) ───────────
+function buildGraph() {
+  const nodes = [];
+  const adj = [];
+  const edges = [];
+  const keys = new Map();
+  const node = (x, z) => {
+    const k = `${Math.round(x)},${Math.round(z)}`;
+    if (keys.has(k)) return keys.get(k);
+    keys.set(k, nodes.length);
+    nodes.push({ x, z });
+    adj.push([]);
+    return nodes.length - 1;
+  };
+  const line = (pts) => {
+    for (let i = 1; i < pts.length; i++) {
+      const a = node(...pts[i - 1]),
+        b = node(...pts[i]);
+      const d = Math.hypot(nodes[a].x - nodes[b].x, nodes[a].z - nodes[b].z);
+      adj[a].push([b, d]);
+      adj[b].push([a, d]);
+      edges.push([a, b]);
+    }
+  };
+  for (const x of ROADS_X) line(ROADS_Z.map((z) => [x, z]));
+  for (const z of ROADS_Z) line(ROADS_X.map((x) => [x, z]));
+  // shahardan ko'prik orqali qishloqqa
+  const B = BRIDGE;
+  const zs = ROADS_Z[ROADS_Z.length - 1];
+  const bp = [
+    [ROADS_X[0], zs],
+    [B.x, zs],
+  ];
+  for (let z = B.z1; z < B.z2; z += 8) bp.push([bridgeX(z), z]);
+  bp.push([B.x, B.z2], [B.x, VILLAGE_ROADS_Z[0]]);
+  line(bp);
+  for (const x of VILLAGE_ROADS_X) line(VILLAGE_ROADS_Z.map((z) => [x, z]));
+  for (const z of VILLAGE_ROADS_Z) line(VILLAGE_ROADS_X.map((x) => [x, z]));
+  // poyga trassasiga yo'l
+  line([
+    [RACE_ROAD_X, ROADS_Z[0]],
+    [RACE_ROAD_X, RACE.cz + RACE.r],
+  ]);
+  return { nodes, adj, edges };
+}
+
+function snap(G, x, z) {
+  let best = null;
+  for (const [a, b] of G.edges) {
+    const A = G.nodes[a],
+      Bn = G.nodes[b];
+    const vx = Bn.x - A.x,
+      vz = Bn.z - A.z;
+    const L2 = vx * vx + vz * vz || 1;
+    const t = Math.max(0, Math.min(1, ((x - A.x) * vx + (z - A.z) * vz) / L2));
+    const px = A.x + vx * t,
+      pz = A.z + vz * t;
+    const d = Math.hypot(x - px, z - pz);
+    if (!best || d < best.d) best = { a, b, t, x: px, z: pz, d };
+  }
+  return best;
+}
+
+/** Yo'llar bo'ylab marshrut: { pts: [{x,z}], dist } */
+function route(G, from, to) {
+  const direct = Math.hypot(to.x - from.x, to.z - from.z);
+  if (direct < 35) return { pts: [from, to], dist: direct };
+  const s = snap(G, from.x, from.z),
+    e = snap(G, to.x, to.z);
+  if (!s || !e) return { pts: [from, to], dist: direct };
+  const N = G.nodes;
+  const dd = (p, i) => Math.hypot(p.x - N[i].x, p.z - N[i].z);
+  // bir xil qirrada bo'lsa — to'g'ridan-to'g'ri
+  if ((s.a === e.a && s.b === e.b) || (s.a === e.b && s.b === e.a)) {
+    const pts = [from, { x: s.x, z: s.z }, { x: e.x, z: e.z }, to];
+    return { pts, dist: s.d + Math.hypot(e.x - s.x, e.z - s.z) + e.d };
+  }
+  const n = N.length;
+  const dist = new Float64Array(n).fill(Infinity);
+  const prev = new Int32Array(n).fill(-1);
+  const done = new Uint8Array(n);
+  dist[s.a] = dd(s, s.a);
+  dist[s.b] = dd(s, s.b);
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i;
+    if (u < 0) break;
+    done[u] = 1;
+    for (const [v, w] of G.adj[u])
+      if (dist[u] + w < dist[v]) {
+        dist[v] = dist[u] + w;
+        prev[v] = u;
+      }
+  }
+  const ea = dist[e.a] + dd(e, e.a),
+    eb = dist[e.b] + dd(e, e.b);
+  let u = ea <= eb ? e.a : e.b;
+  const total = Math.min(ea, eb);
+  if (!isFinite(total)) return { pts: [from, to], dist: direct };
+  const chain = [];
+  while (u >= 0) {
+    chain.push(N[u]);
+    u = prev[u];
+  }
+  chain.reverse();
+  return { pts: [from, { x: s.x, z: s.z }, ...chain, { x: e.x, z: e.z }, to], dist: total + s.d + e.d };
+}
+
+const fmtDist = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(m / 10) * 10} m`);
+
+export class Minimap {
+  constructor(world) {
+    this.world = world;
+    this.active = false;
+    this.big = false;
+    this.radius = 110; // ko'rinadigan radius, metr
+    this.G = buildGraph();
+    this.route = null;
+    this._routeT = 0;
+    this._routeKey = '';
+    this.el = h(`<div class="minimap-root" style="display:none">
+      <div data-mini class="minimap pe" title="Xarita (M — katta xarita)">
+        <canvas></canvas>
+        <div data-chip class="minimap-chip" style="display:none"></div>
+      </div>
+      <div data-big class="bigmap pe" style="display:none">
+        <div class="bigmap-card glass">
+          <div class="flex items-center justify-between mb-2 gap-3">
+            <div><div class="text-[11px] uppercase tracking-[0.25em] text-sand-300">Xarita</div><div class="font-serif text-[26px] leading-none">Sensey City va atrofi</div></div>
+            <div class="flex items-center gap-3">
+              <div class="text-[11px] text-mute hidden md:flex items-center gap-3">
+                <span><i class="lg-dot" style="background:#fff;border-color:#5b6cff"></i>Siz</span>
+                <span><i class="lg-dot" style="background:#ef6b5b"></i>Do'stlar</span>
+                <span><i class="lg-dot" style="background:#f2c14e"></i>Taksi</span>
+                <span><i class="lg-dot" style="background:#c9ced6"></i>Mashinalar</span>
+                <span><i class="lg-dot" style="background:#ff5a5f"></i>A — olish</span>
+                <span><i class="lg-dot" style="background:#5b6cff"></i>B — manzil</span>
+              </div>
+              <button data-close class="w-9 h-9 rounded-full btn-ghost flex items-center justify-center text-lg">✕</button>
+            </div>
+          </div>
+          <canvas></canvas>
+          <div class="text-[11px] text-mute mt-2">M — xaritani yopish · sichqoncha g'ildiragi — kattalashtirish</div>
+        </div>
+      </div>
+    </div>`);
+    this.mini = this.el.querySelector('[data-mini]');
+    this.miniCanvas = this.mini.querySelector('canvas');
+    this.chip = this.el.querySelector('[data-chip]');
+    this.bigEl = this.el.querySelector('[data-big]');
+    this.bigCanvas = this.bigEl.querySelector('canvas');
+    this.bigZoom = 1;
+    this.mini.onclick = () => this.toggleBig(true);
+    this.el.querySelector('[data-close]').onclick = () => this.toggleBig(false);
+    this.bigEl.addEventListener('click', (e) => {
+      if (e.target === this.bigEl) this.toggleBig(false);
+    });
+    this.bigCanvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        this.bigZoom = Math.max(1, Math.min(5, this.bigZoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+      },
+      { passive: false }
+    );
+    addEventListener('keydown', (e) => {
+      if (!this.active || e.repeat || e.code !== 'KeyM') return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      this.toggleBig();
+    });
+    this._loop = this._loop.bind(this);
+  }
+
+  setActive(on) {
+    if (on === this.active) return;
+    this.active = on;
+    this.el.style.display = on ? '' : 'none';
+    if (!on) {
+      this.toggleBig(false);
+      return;
+    }
+    this._ensureStatic();
+    this._last = 0;
+    requestAnimationFrame(this._loop);
+  }
+
+  toggleBig(on = !this.big) {
+    this.big = on && this.active;
+    this.bigEl.style.display = this.big ? '' : 'none';
+    if (this.big) {
+      this.bigZoom = 1;
+      this.world.setGameMode?.(false);
+      this.draw();
+    }
+  }
+
+  _loop(t) {
+    if (!this.active) return;
+    if (t - this._last > 45) {
+      this._last = t;
+      this.draw();
+    }
+    requestAnimationFrame(this._loop);
+  }
+
+  // ─────────── statik xarita (bir marta chiziladi) ───────────
+  _ensureStatic() {
+    const boxes = this.world.street.boxes || [];
+    if (this.static && this._boxN === boxes.length) return;
+    this._boxN = boxes.length;
+    const cv = this.static || document.createElement('canvas');
+    cv.width = Math.round((WB.x2 - WB.x1) * RES);
+    cv.height = Math.round((WB.z2 - WB.z1) * RES);
+    const g = cv.getContext('2d');
+    g.setTransform(RES, 0, 0, RES, -WB.x1 * RES, -WB.z1 * RES); // endi dunyo koordinatalarida chizamiz
+    g.fillStyle = C.land;
+    g.fillRect(WB.x1, WB.z1, WB.x2 - WB.x1, WB.z2 - WB.z1);
+    // shahar maydoni, biznes markaz
+    g.fillStyle = C.city;
+    g.fillRect(-185, -185, 370, 300);
+    g.fillStyle = C.plaza;
+    const A = BUSINESS_AREA;
+    g.fillRect(A.x1, A.z1, A.x2 - A.x1, A.z2 - A.z1);
+    // bog'
+    g.fillStyle = C.green;
+    g.fillRect(PARK.x - PARK.size / 2, PARK.z - PARK.size / 2, PARK.size, PARK.size);
+    // qishloq dalalari
+    g.fillStyle = C.field;
+    for (let i = 0; i < 6; i++) g.fillRect(-890 + (i % 3) * 95, 575 + Math.floor(i / 3) * 210, 82, 200);
+    for (const bl of VILLAGE_BLOCKS) {
+      g.fillStyle = '#26301f';
+      g.fillRect(bl.x - 29, bl.z - 29, 58, 58);
+    }
+    // ko'l
+    g.fillStyle = C.water;
+    g.fillRect(WB.x1, SHORE_Z, WB.x2 - WB.x1, FAR_SHORE - SHORE_Z);
+    g.fillStyle = C.waterEdge;
+    g.fillRect(WB.x1, SHORE_Z, WB.x2 - WB.x1, 3);
+    g.fillRect(WB.x1, FAR_SHORE - 3, WB.x2 - WB.x1, 3);
+    // yo'llar
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    const stroke = (pts, w, col) => {
+      g.strokeStyle = col;
+      g.lineWidth = w;
+      g.beginPath();
+      pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
+      g.stroke();
+    };
+    const roads = [];
+    for (const x of ROADS_X) roads.push([[x, ROADS_Z[0]], [x, ROADS_Z[ROADS_Z.length - 1]]]);
+    for (const z of ROADS_Z) roads.push([[ROADS_X[0], z], [ROADS_X[ROADS_X.length - 1], z]]);
+    const B = BRIDGE;
+    const bridge = [[ROADS_X[0], ROADS_Z[ROADS_Z.length - 1]], [B.x, ROADS_Z[ROADS_Z.length - 1]]];
+    for (let z = B.z1; z <= B.z2; z += 3) bridge.push([bridgeX(z), z]);
+    bridge.push([B.x, VILLAGE_ROADS_Z[0]]);
+    roads.push(bridge);
+    roads.push([[RACE_ROAD_X, ROADS_Z[0]], [RACE_ROAD_X, RACE.cz + RACE.r]]);
+    for (const r of roads) stroke(r, ROAD_W + 2, '#3d444c');
+    for (const r of roads) stroke(r, ROAD_W, C.road);
+    // ko'prik — ochroq, chetlari bilan
+    stroke(bridge.slice(2, -1), B.w + 2, '#2a2f35');
+    stroke(bridge.slice(2, -1), B.w - 2, C.roadHi);
+    // qishloq tuproq yo'llari
+    for (const x of VILLAGE_ROADS_X) stroke(VILLAGE_ROADS_Z.map((z) => [x, z]), 8, C.dirt);
+    for (const z of VILLAGE_ROADS_Z) stroke(VILLAGE_ROADS_X.map((x) => [x, z]), 8, C.dirt);
+    // poyga trassasi
+    const { cx, cz, half, r } = RACE;
+    g.beginPath();
+    g.moveTo(cx - half, cz - r);
+    g.lineTo(cx + half, cz - r);
+    g.arc(cx + half, cz, r, -Math.PI / 2, Math.PI / 2);
+    g.lineTo(cx - half, cz + r);
+    g.arc(cx - half, cz, r, Math.PI / 2, (Math.PI * 3) / 2);
+    g.closePath();
+    g.strokeStyle = '#b8434a';
+    g.lineWidth = RACE.w + 3;
+    g.stroke();
+    g.strokeStyle = C.road;
+    g.lineWidth = RACE.w;
+    g.stroke();
+    // binolar
+    const towers = [TOWER, CENTER_TOWER, ELYOR_TOWER];
+    for (const b of boxes) {
+      const big = b.entry?.towerSlot !== undefined || b.entry?.kind === 'building' || towers.some((t) => Math.abs(t.x - (b.x1 + b.x2) / 2) < 2 && Math.abs(t.z - (b.z1 + b.z2) / 2) < 2);
+      g.fillStyle = big ? C.tower : C.house;
+      g.fillRect(b.x1 + 0.6, b.z1 + 0.6, b.x2 - b.x1 - 1.2, b.z2 - b.z1 - 1.2);
+    }
+    for (const t of towers) {
+      g.fillStyle = '#d9c38c';
+      g.beginPath();
+      g.arc(t.x, t.z, 4, 0, Math.PI * 2);
+      g.fill();
+    }
+    this.static = cv;
+  }
+
+  // ─────────── har kadr ───────────
+  _player() {
+    const s = this.world.street;
+    const c = s.driving;
+    if (c) return { x: c.x, z: c.z, h: c.ry, speed: Math.abs(c.speed) };
+    return { x: s.pos.x, z: s.pos.z, h: Math.atan2(-Math.sin(s.yaw), -Math.cos(s.yaw)), speed: 0 };
+  }
+
+  _updateRoute(me) {
+    const job = this.world.street.jobs.job;
+    if (!job) {
+      this.route = null;
+      return;
+    }
+    const now = performance.now();
+    const key = `${job.stage}${job.target.x},${job.target.z}`;
+    if (key === this._routeKey && now - this._routeT < 400) return;
+    this._routeKey = key;
+    this._routeT = now;
+    this.route = { ...route(this.G, { x: me.x, z: me.z }, job.target), stage: job.stage, target: job.target };
+  }
+
+  draw() {
+    if (!this.active) return;
+    this._ensureStatic();
+    const me = this._player();
+    this._updateRoute(me);
+    // mini-xarita: tezlik oshganda uzoqroq ko'rinadi
+    const want = 95 + me.speed * 3.2;
+    this.radius += (want - this.radius) * 0.08;
+    this._render(this.miniCanvas, false, me);
+    if (this.big) this._render(this.bigCanvas, true, me);
+    // marshrut ma'lumoti (Yandex'dagidek: qolgan masofa va taxminiy vaqt)
+    const r = this.route;
+    if (r) {
+      const v = Math.max(me.speed, this.world.street.driving ? 12 : 1.6);
+      const min = Math.max(1, Math.round(r.dist / v / 60));
+      this.chip.style.display = '';
+      this.chip.innerHTML = `<b>${fmtDist(r.dist)}</b> · ~${min} daq · ${r.stage === 'pickup' ? 'A' : 'B'}`;
+    } else this.chip.style.display = 'none';
+  }
+
+  _render(cv, big, me) {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const W = cv.clientWidth,
+      H = cv.clientHeight;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+    }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const cx = W / 2,
+      cy = H / 2;
+    // ko'rinish: kichik xarita — o'yinchi markazda, oldinga qarab aylanadi; katta xarita — shimol tepada
+    let k, th, ox, oz;
+    if (big) {
+      k = Math.min(W / (VB.x2 - VB.x1), H / (VB.z2 - VB.z1)) * this.bigZoom;
+      th = 0;
+      const fx = (VB.x1 + VB.x2) / 2,
+        fz = (VB.z1 + VB.z2) / 2;
+      const t = Math.min(1, (this.bigZoom - 1) / 1.5);
+      ox = fx + (me.x - fx) * t;
+      oz = fz + (me.z - fz) * t;
+    } else {
+      k = Math.min(W, H) / 2 / this.radius;
+      th = Math.PI + me.h;
+      ox = me.x;
+      oz = me.z;
+    }
+    const cs = Math.cos(th),
+      sn = Math.sin(th);
+    const S = (x, z) => {
+      const dx = x - ox,
+        dz = z - oz;
+      return [cx + (dx * cs - dz * sn) * k, cy + (dx * sn + dz * cs) * k];
+    };
+    const R = Math.min(W, H) / 2;
+    g.save();
+    if (!big) {
+      g.beginPath();
+      g.arc(cx, cy, R, 0, Math.PI * 2);
+      g.clip();
+    }
+    g.fillStyle = C.land;
+    g.fillRect(0, 0, W, H);
+    // statik xarita
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(th);
+    g.scale(k, k);
+    g.translate(-ox, -oz);
+    g.imageSmoothingEnabled = true;
+    g.drawImage(this.static, WB.x1, WB.z1, WB.x2 - WB.x1, WB.z2 - WB.z1);
+    g.restore();
+
+    // chetga "yopishtirish": ko'rinmaydigan nuqta xarita chetida ko'rsatiladi (faqat kichik xaritada)
+    const clampRim = (p, pad) => {
+      if (big) return { p, out: false };
+      const dx = p[0] - cx,
+        dy = p[1] - cy;
+      const d = Math.hypot(dx, dy);
+      const m = R - pad;
+      if (d <= m) return { p, out: false };
+      return { p: [cx + (dx / d) * m, cy + (dy / d) * m], out: true };
+    };
+
+    // marshrut chizig'i
+    const r = this.route;
+    if (r) {
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      const path = () => {
+        g.beginPath();
+        r.pts.forEach((p, i) => {
+          const [x, y] = S(p.x, p.z);
+          i ? g.lineTo(x, y) : g.moveTo(x, y);
+        });
+      };
+      path();
+      g.strokeStyle = 'rgba(255,255,255,0.9)';
+      g.lineWidth = big ? 5 : 7;
+      g.stroke();
+      path();
+      g.strokeStyle = C.route;
+      g.lineWidth = big ? 3 : 4.5;
+      g.stroke();
+      // keyingi bosqich (A dan B ga) — xira chiziq
+      const job = this.world.street.jobs.job;
+      if (job && job.stage === 'pickup') {
+        const [ax, ay] = S(job.from.x, job.from.z),
+          [bx, by] = S(job.to.x, job.to.z);
+        g.setLineDash([4, 5]);
+        g.strokeStyle = 'rgba(91,108,255,0.55)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(ax, ay);
+        g.lineTo(bx, by);
+        g.stroke();
+        g.setLineDash([]);
+      }
+    }
+
+    // yo'ldagi mashinalar
+    const tr = this.world.traffic;
+    for (const c of tr.moving || []) {
+      if (c.x === undefined) continue;
+      const [x, y] = S(c.x, c.z);
+      if (x < -5 || y < -5 || x > W + 5 || y > H + 5) continue;
+      const taxi = c.kind === 'taxi';
+      g.fillStyle = taxi ? '#f2c14e' : c.kind === 'bus' ? '#6fb0ff' : 'rgba(201,206,214,0.85)';
+      const s = big ? (taxi ? 2.6 : 2) : taxi ? 3.2 : 2.5;
+      g.beginPath();
+      g.arc(x, y, s, 0, Math.PI * 2);
+      g.fill();
+    }
+    // o'z mashinangiz (piyoda bo'lsangiz — qoldirgan joyingiz)
+    const mine = tr.parked?.get('player')?.[0];
+    if (mine && !this.world.street.driving) {
+      const { p, out } = clampRim(S(mine.x, mine.z), 9);
+      g.fillStyle = '#3b82f6';
+      g.strokeStyle = '#fff';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.roundRect(p[0] - 6, p[1] - 4.5, 12, 9, 3);
+      g.fill();
+      g.stroke();
+      if (out || big) this._label(g, p[0], p[1] - 9, 'Mashinam', '#cfe0ff');
+    }
+    // poyga: keyingi nazorat nuqtasi
+    const race = this.world.street.race;
+    if (race.mode === 'run' || race.mode === 'countdown') {
+      const cp = race.cps[race.idx];
+      if (cp) {
+        const { p } = clampRim(S(cp.x, cp.z), 8);
+        g.fillStyle = '#ffc857';
+        g.strokeStyle = '#1a1a1a';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(p[0], p[1], 5.5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+    }
+    // A / B nuqtalari
+    const job = this.world.street.jobs.job;
+    if (job) {
+      const pin = (pt, letter, col, active) => {
+        const { p } = clampRim(S(pt.x, pt.z), 12);
+        const rr = active ? 9 : 7;
+        g.fillStyle = col;
+        g.strokeStyle = '#fff';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(p[0], p[1], rr, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#fff';
+        g.font = `700 ${active ? 11 : 9}px ui-sans-serif, system-ui`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(letter, p[0], p[1] + 0.5);
+      };
+      if (job.stage === 'pickup') pin(job.from, 'A', '#ff5a5f', true);
+      pin(job.to, 'B', C.route, job.stage === 'drop');
+    }
+    // do'stlar
+    for (const f of this.world.friends?.map.values() || []) {
+      if (f.mode === 'away') continue;
+      const { p, out } = clampRim(S(f.pos.x, f.pos.z), 8);
+      g.fillStyle = f.css || '#ef6b5b';
+      g.strokeStyle = '#fff';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(p[0], p[1], f.mode === 'car' ? 6 : 5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      if (big || !out) this._label(g, p[0], p[1] - 10, `${f.mode === 'car' ? '🚗 ' : ''}${f.name || "Do'st"}`, '#fff');
+    }
+    // joy nomlari (doim to'g'ri turadi)
+    const labels = big
+      ? [
+          [TOWER.x, TOWER.z + 16, 'Sensey Tower'],
+          [CENTER_TOWER.x, CENTER_TOWER.z - 14, 'Markaz Tower'],
+          [ELYOR_TOWER.x, ELYOR_TOWER.z + 14, 'Elyor Tower'],
+          [RACE.cx, RACE.cz, '🏁 Poyga trassasi'],
+          [(BUSINESS_AREA.x1 + BUSINESS_AREA.x2) / 2, BUSINESS_AREA.z2 + 14, 'Biznes markaz'],
+          [BRIDGE.x + 60, (SHORE_Z + FAR_SHORE) / 2, "Ko'prik"],
+          [-415, 870, 'Qishloq'],
+          [250, (SHORE_Z + FAR_SHORE) / 2, "Ko'l"],
+
+        ]
+      : [
+          [TOWER.x, TOWER.z, 'Sensey'],
+          [CENTER_TOWER.x, CENTER_TOWER.z, 'Markaz'],
+          [ELYOR_TOWER.x, ELYOR_TOWER.z, 'Elyor Tower'],
+          [RACE.cx, RACE.cz, 'Poyga'],
+          [BRIDGE.x + 40, (SHORE_Z + FAR_SHORE) / 2, "Ko'prik"],
+          [-415, 730, 'Qishloq'],
+        ];
+    for (const [x, z, t] of labels) {
+      const [sx, sy] = S(x, z);
+      if (sx < 10 || sy < 10 || sx > W - 10 || sy > H - 10) continue;
+      if (!big && Math.hypot(sx - cx, sy - cy) > R - 14) continue;
+      this._label(g, sx, sy, t, '#e9e2d0', big ? 12 : 10);
+    }
+    // o'yinchi strelkasi
+    const [px, py] = S(me.x, me.z);
+    g.save();
+    g.translate(px, py);
+    g.rotate(big ? -me.h + Math.PI : 0); // katta xaritada strelka yo'nalish bo'yicha buriladi
+    g.fillStyle = 'rgba(91,108,255,0.25)';
+    g.beginPath();
+    g.arc(0, 0, 13, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.strokeStyle = C.route;
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(0, -9);
+    g.lineTo(7, 7);
+    g.lineTo(0, 3.5);
+    g.lineTo(-7, 7);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.restore();
+    g.restore();
+    // kichik xarita: chekka halqa va "Sh" (shimol) belgisi
+    if (!big) {
+      g.strokeStyle = 'rgba(255,255,255,0.22)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(cx, cy, R - 1, 0, Math.PI * 2);
+      g.stroke();
+      const nx = cx + sn * (R - 11),
+        ny = cy - cs * (R - 11);
+      g.fillStyle = '#0d0f12';
+      g.beginPath();
+      g.arc(nx, ny, 8, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#ff6b5b';
+      g.font = '700 9px ui-sans-serif, system-ui';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('N', nx, ny + 0.5);
+    }
+  }
+
+  _label(g, x, y, text, col, size = 10) {
+    g.font = `600 ${size}px ui-sans-serif, system-ui`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(8,10,12,0.85)';
+    g.strokeText(text, x, y);
+    g.fillStyle = col;
+    g.fillText(text, x, y);
+  }
+}

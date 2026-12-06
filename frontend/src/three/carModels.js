@@ -8,15 +8,15 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // c — kuzov pastining balandligi, belt — oyna osti chizig'i, roof — tom, noseY/tailY — old/orqa balandlik,
 // wsBase/wsTop — old oynaning pasti/tepasi (z), roofEnd/rearBase — orqa oynaning tepasi/pasti (z)
 export const SPECS = {
-  sedan: { L: 4.8, W: 1.84, c: 0.2, belt: 0.98, roof: 1.44, wr: 0.33, axF: 1.43, axR: -1.38, noseY: 0.74, tailY: 0.9, wsBase: 0.8, wsTop: -0.05, roofEnd: -0.95, rearBase: -1.62, doors: 4 },
-  coupe: { L: 4.6, W: 1.88, c: 0.17, belt: 0.9, roof: 1.3, wr: 0.34, axF: 1.4, axR: -1.32, noseY: 0.64, tailY: 0.84, wsBase: 0.74, wsTop: -0.22, roofEnd: -0.78, rearBase: -1.78, doors: 2 },
-  hatch: { L: 4.1, W: 1.78, c: 0.19, belt: 0.96, roof: 1.48, wr: 0.31, axF: 1.27, axR: -1.24, noseY: 0.74, tailY: 0.98, wsBase: 0.92, wsTop: 0.18, roofEnd: -1.5, rearBase: -1.9, doors: 4 },
-  suv: { L: 4.85, W: 1.96, c: 0.3, belt: 1.18, roof: 1.74, wr: 0.4, axF: 1.48, axR: -1.45, noseY: 0.98, tailY: 1.12, wsBase: 1.02, wsTop: 0.32, roofEnd: -2.02, rearBase: -2.27, doors: 4 },
-  taxi: { L: 4.8, W: 1.84, c: 0.2, belt: 0.98, roof: 1.44, wr: 0.33, axF: 1.43, axR: -1.38, noseY: 0.74, tailY: 0.9, wsBase: 0.8, wsTop: -0.05, roofEnd: -0.95, rearBase: -1.62, doors: 4, sign: true },
-  van: { L: 5.3, W: 2.0, c: 0.26, belt: 1.12, roof: 2.25, wr: 0.37, axF: 1.85, axR: -1.75, noseY: 0.98, tailY: 1.12, wsBase: 1.95, wsTop: 1.28, roofEnd: -2.55, rearBase: -2.6, panel: true, doors: 2, speed: 0.9 },
-  pickup: { L: 5.4, W: 2.0, c: 0.32, belt: 1.18, roof: 1.86, wr: 0.42, axF: 1.75, axR: -1.65, noseY: 1.02, tailY: 1.14, wsBase: 1.15, wsTop: 0.55, roofEnd: -0.45, rearBase: -0.6, bed: true, doors: 4 },
-  bus: { L: 11.5, W: 2.5, c: 0.34, belt: 1.25, roof: 2.72, wr: 0.5, axF: 3.9, axR: -3.5, noseY: 1.2, tailY: 1.25, wsBase: 5.6, wsTop: 5.45, roofEnd: -5.5, rearBase: -5.58, bus: true, speed: 0.72 },
-  sport: { L: 4.5, W: 1.95, wr: 0.34 },
+  sedan: { name: 'Sedan', top: 210, acc: 6.5, speed: 1.05, L: 4.8, W: 1.84, c: 0.2, belt: 0.98, roof: 1.44, wr: 0.33, axF: 1.43, axR: -1.38, noseY: 0.74, tailY: 0.9, wsBase: 0.8, wsTop: -0.05, roofEnd: -0.95, rearBase: -1.62, doors: 4 },
+  coupe: { name: 'Kupe', top: 260, acc: 9, speed: 1.25, L: 4.6, W: 1.88, c: 0.17, belt: 0.9, roof: 1.3, wr: 0.34, axF: 1.4, axR: -1.32, noseY: 0.64, tailY: 0.84, wsBase: 0.74, wsTop: -0.22, roofEnd: -0.78, rearBase: -1.78, doors: 2 },
+  hatch: { name: 'Hetchbek', top: 180, acc: 5.5, speed: 0.95, L: 4.1, W: 1.78, c: 0.19, belt: 0.96, roof: 1.48, wr: 0.31, axF: 1.27, axR: -1.24, noseY: 0.74, tailY: 0.98, wsBase: 0.92, wsTop: 0.18, roofEnd: -1.5, rearBase: -1.9, doors: 4 },
+  suv: { name: 'SUV', top: 200, acc: 6, speed: 1, L: 4.85, W: 1.96, c: 0.3, belt: 1.18, roof: 1.74, wr: 0.4, axF: 1.48, axR: -1.45, noseY: 0.98, tailY: 1.12, wsBase: 1.02, wsTop: 0.32, roofEnd: -2.02, rearBase: -2.27, doors: 4 },
+  taxi: { name: 'Taksi', top: 190, acc: 6, speed: 1.1, L: 4.8, W: 1.84, c: 0.2, belt: 0.98, roof: 1.44, wr: 0.33, axF: 1.43, axR: -1.38, noseY: 0.74, tailY: 0.9, wsBase: 0.8, wsTop: -0.05, roofEnd: -0.95, rearBase: -1.62, doors: 4, sign: true },
+  van: { name: 'Furgon', top: 150, acc: 4.5, L: 5.3, W: 2.0, c: 0.26, belt: 1.12, roof: 2.25, wr: 0.37, axF: 1.85, axR: -1.75, noseY: 0.98, tailY: 1.12, wsBase: 1.95, wsTop: 1.28, roofEnd: -2.55, rearBase: -2.6, panel: true, doors: 2, speed: 0.9 },
+  pickup: { name: 'Pikap', top: 175, acc: 5.5, speed: 0.95, L: 5.4, W: 2.0, c: 0.32, belt: 1.18, roof: 1.86, wr: 0.42, axF: 1.75, axR: -1.65, noseY: 1.02, tailY: 1.14, wsBase: 1.15, wsTop: 0.55, roofEnd: -0.45, rearBase: -0.6, bed: true, doors: 4 },
+  bus: { name: 'Avtobus', top: 120, acc: 3, L: 11.5, W: 2.5, c: 0.34, belt: 1.25, roof: 2.72, wr: 0.5, axF: 3.9, axR: -3.5, noseY: 1.2, tailY: 1.25, wsBase: 5.6, wsTop: 5.45, roofEnd: -5.5, rearBase: -5.58, bus: true, speed: 0.72 },
+  sport: { name: 'Ferrari', top: 300, acc: 11, speed: 1.35, L: 4.5, W: 1.95, wr: 0.34 },
 };
 
 const CREASE = Math.PI / 3;

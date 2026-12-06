@@ -171,7 +171,7 @@ export class Traffic {
           path,
           s: (path.total / n) * k + pi * 13,
           speed: 0,
-          target: (9 + ((ci * 37) % 5)) * (S.speed || 1),
+          target: (8 + ((ci * 37) % 7)) * (S.speed || 1), // har mashina o'z tezligida (sport tez, avtobus sekin)
           kind,
           half: S.L / 2,
           color: this._color(kind, ci * 7 + pi),

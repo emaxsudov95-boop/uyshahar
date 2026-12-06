@@ -76,7 +76,7 @@ export class Builder {
    */
   add(geo, key, o = {}) {
     const material = mat(key);
-    _e.set(o.rx || 0, o.ry || 0, o.rz || 0);
+    _e.set(o.rx || 0, o.ry || 0, o.rz || 0, o.order || 'XYZ');
     _q.setFromEuler(_e);
     _m.compose(_p.set(o.x || 0, o.y || 0, o.z || 0), _q, _s.set(o.sx || 1, o.sy || 1, o.sz || 1));
     geo.applyMatrix4(_m);

@@ -83,7 +83,9 @@ export class Friends {
     tag.innerHTML = `<span style="background:#${tint.toString(16).padStart(6, '0')}"></span>`;
     tag.append(document.createTextNode(String(p.name || "Do'st").split(' ')[0]));
     this.layer.appendChild(tag);
-    return { obj, mixer, walk, tag, pos: new THREE.Vector3(), target: new THREE.Vector3(), ry: 0, curRy: 0, first: true, mode: 'walk', last: 0, speed: 0 };
+    const name = String(p.name || "Do'st").split(' ')[0];
+    const css = '#' + tint.toString(16).padStart(6, '0'); // xaritada shu rangda ko'rinadi
+    return { name, css, obj, mixer, walk, tag, pos: new THREE.Vector3(), target: new THREE.Vector3(), ry: 0, curRy: 0, first: true, mode: 'walk', last: 0, speed: 0 };
   }
 
   update(dt) {

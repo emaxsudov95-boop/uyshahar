@@ -11,6 +11,7 @@ import { confirmBox, loader, toast } from './ui/components.js';
 import { h, isMine, money, towerName } from './utils.js';
 import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
+import { Minimap } from './ui/minimap.js';
 import { holdLeft } from '../../backend/game/rules.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
@@ -704,6 +705,7 @@ function filteredIds() {
 }
 
 // ─────────────────────────── 3D dunyo ───────────────────────────
+let minimap = null; // o'yin xaritasi (ko'chada burchakda turadi)
 world = new World(document.getElementById('scene'), pins, {
   onSelect: (p) => actions.select(p._id),
   onHover: () => {},
@@ -729,6 +731,7 @@ world = new World(document.getElementById('scene'), pins, {
   onEditor: (s) => editorUI.render(s),
   onStreet: (s) => {
     streetUI.render(s);
+    minimap?.setActive(!!s);
     for (const el of [topbar.el, list.el, list.openBtn, offlineChip, walletUI.el, friendsUI.el]) el.style.visibility = s ? 'hidden' : '';
   },
   onToast: (msg) => toast(msg, 'warn'),
@@ -762,6 +765,8 @@ world = new World(document.getElementById('scene'), pins, {
   onProgress: (p) => updateModelChip(p),
 });
 window.uyshahar = world; // konsoldan sinash uchun
+minimap = new Minimap(world);
+app.append(minimap.el);
 
 function updateModelChip(p = progress) {
   if (p.total && p.loaded >= p.total) {

@@ -45,7 +45,25 @@ export const PARK = { x: 0, z: 0, size: 54 };
 
 // ─── Ko'l ustidagi ko'prik (narigi viloyatga) va qishloq ───
 export const FAR_SHORE = 562; // ko'lning narigi qirg'og'i
-export const BRIDGE = { x: -275, z1: 112, z2: 600, w: 14, deck: 4.5, ramp: 38 };
+// Ko'prik ilonsimon: suv ustida chapga-o'ngga to'lqinlanib buriladi, o'rtasi ko'tarilgan va yengil to'lqinli.
+// amp — yon tomonga eng katta og'ish, waves — to'liq to'lqinlar soni, arch — o'rtadagi ko'tarilish, hump — kichik to'lqinlar
+export const BRIDGE = { x: -275, z1: 112, z2: 600, w: 16, deck: 4.5, ramp: 38, amp: 30, waves: 2, arch: 6, hump: 1.3 };
+const bridgeU = (z) => (z - (BRIDGE.z1 + BRIDGE.ramp)) / (BRIDGE.z2 - BRIDGE.z1 - 2 * BRIDGE.ramp);
+/** Ko'prik o'q chizig'ining x koordinatasi (qiyaliklarda — to'g'ri) */
+export function bridgeX(z) {
+  const u = bridgeU(z);
+  if (u <= 0 || u >= 1) return BRIDGE.x;
+  return BRIDGE.x + BRIDGE.amp * Math.sin(2 * Math.PI * BRIDGE.waves * u) * Math.sin(Math.PI * u);
+}
+/** Ko'prik yo'lining balandligi z nuqtada */
+export function bridgeDeck(z) {
+  const B = BRIDGE;
+  if (z < B.z1 || z > B.z2) return 0;
+  if (z < B.z1 + B.ramp) return ((z - B.z1) / B.ramp) * B.deck;
+  if (z > B.z2 - B.ramp) return ((B.z2 - z) / B.ramp) * B.deck;
+  const u = bridgeU(z);
+  return B.deck + B.arch * Math.sin(Math.PI * u) + B.hump * Math.sin(6 * Math.PI * u);
+}
 export const VILLAGE_ROADS_X = [-555, -485, -415, -345, -275];
 export const VILLAGE_ROADS_Z = [625, 695, 765, 835];
 export const VILLAGE_BLOCKS = [];
@@ -99,10 +117,8 @@ export function raceCheckpoints() {
 /** Yer sathi balandligi (ko'prik ustida ko'tariladi) */
 export function groundY(x, z) {
   const B = BRIDGE;
-  if (Math.abs(x - B.x) > B.w / 2 + 0.5 || z < B.z1 || z > B.z2) return 0;
-  if (z < B.z1 + B.ramp) return ((z - B.z1) / B.ramp) * B.deck;
-  if (z > B.z2 - B.ramp) return ((B.z2 - z) / B.ramp) * B.deck;
-  return B.deck;
+  if (z < B.z1 || z > B.z2 || Math.abs(x - bridgeX(z)) > B.w / 2 + 0.5) return 0;
+  return bridgeDeck(z);
 }
 
 // rot — uchastka "old" tomoni (+z lokal) qayoqqa qaraydi

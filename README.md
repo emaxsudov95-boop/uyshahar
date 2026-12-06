@@ -73,13 +73,22 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
 
 ### Shahar va viloyat
 
-- **Ko'prik**: daryo ustidagi osma ko'prik orqali mashinada yoki piyoda boshqa viloyatga o'tiladi.
+- **Ko'prik**: daryo ustidagi vantli ko'prik ilonsimon — suv ustida chapga-o'ngga to'lqinlanib buriladi, o'rtasi
+  ko'tarilgan va yengil to'lqinli (4,5 m dan 11,6 m gacha). Mashinada yoki piyoda boshqa viloyatga o'tiladi.
 - **Qishloq (Bog'li viloyat)**: daryo ortidagi 20 ta qishloq uyi va arzon uchastkalar.
 
 ### Boshqa
 
 - **Ko'chada yurish** (🚶 Ko'chaga chiqish): shaharda piyoda yurish, Space — sakrash, uy eshigi oldida **E** — uyga kirish.
-- **Mashina**: turgan mashina yonida **E** — o'tirish, **C** — mashina chaqirish; W/S — gaz/tormoz, A/D — rul, Space — sakrash.
+- **Mashina**: turgan mashina yonida **E** — o'tirish, **C** — mashina chaqirish (Ferrari); W/S — gaz/tormoz, A/D — rul,
+  Shift — nitro, Space — sakrash. Har bir mashinaning o'z maksimal tezligi va tezlanishi bor: Ferrari — 300, kupe — 260,
+  sedan — 210, SUV — 200, taksi — 190, hetchbek — 180, pikap — 175, furgon — 150, avtobus — 120 km/soat. Yo'ldagi
+  mashinalar ham har xil tezlikda yuradi.
+- **O'yin xaritasi**: ko'chada chap yuqori burchakda dumaloq mini-xarita (yo'nalishingiz bo'yicha aylanadi, tezlik
+  oshsa uzoqroq ko'rsatadi). Unda yo'llar, ko'prik, ko'l, uylar, minoralar, poyga trassasi, qishloq, yo'ldagi mashinalar
+  (taksilar sariq), do'stlar (ismi bilan) va o'z mashinangiz. **M** yoki xaritani bosish — katta xarita (g'ildirak bilan
+  kattalashtiriladi). Taksi va kuryer ishida — Yandex navigatoridagidek yo'llar bo'ylab ko'k marshrut chizig'i,
+  **A** (olish) va **B** (manzil) nuqtalari, qolgan masofa va taxminiy vaqt.
 - **Har xil dizayn**: har bir uyning fasad, tom, rom, eshik ranglari, tom turi, balkoni, xonalar proporsiyasi va
   ichki bezagi o'ziga xos.
 - **Uy ichida odamdek yurish**: W A S D (Shift — yugurish), sichqonchani surib qarash, devorlar to'sadi,

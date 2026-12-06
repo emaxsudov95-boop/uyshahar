@@ -333,13 +333,13 @@ export function streetPanel(actions) {
     render(s) {
       el.style.display = s ? '' : 'none';
       if (!s) return;
-      el.querySelector('[data-mode]').textContent = s.driving ? '🚗 Mashinada' : '🚶 Ko\'chada';
+      el.querySelector('[data-mode]').textContent = s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : '🚶 Ko\'chada';
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       const sp = el.querySelector('[data-speed]');
       sp.style.display = s.driving ? '' : 'none';
-      sp.innerHTML = `${s.speed}<span class="text-xs font-sans text-mute ml-1">km/soat</span>`;
+      sp.innerHTML = `${s.speed}<span class="text-xs font-sans text-mute ml-1">km/soat</span>${s.car ? `<div class="text-[10px] font-sans text-mute mt-1 tracking-wide">maks ${s.car.top} km/soat</div>` : ''}`;
       el.querySelector('[data-keys]').innerHTML = s.driving
-        ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} tezlik · ${key('Space')} sakrash · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
+        ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} nitro · ${key('Space')} sakrash · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
         : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina`;
       el.querySelector('[data-car]').style.display = s.driving ? 'none' : '';
       el.querySelector('[data-game]').style.display = s.driving ? 'none' : '';
