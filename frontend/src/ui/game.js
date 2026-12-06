@@ -314,6 +314,7 @@ export function streetPanel(actions) {
         <button data-taxi class="btn btn-ghost !py-2.5" title="Yo'lovchini manzilga olib borib pul ishlang">🚕 Taksi</button>
         <button data-courier class="btn btn-ghost !py-2.5" title="Posilkani uyga yetkazib pul ishlang">📦 Kuryer</button>
         <button data-racebtn class="btn btn-ghost !py-2.5" title="Poyga trassasiga borish va vaqtga yugurish">🏁 Poyga</button>
+        <button data-sound class="btn btn-ghost !py-2.5" title="Mashina va shahar ovozlari">🔊</button>
         <button data-game class="btn btn-ghost !py-2.5">🎮 O'yin rejimi</button>
         <button data-car class="btn btn-ghost !py-2.5">🚗 Mashina</button>
         <button data-exit class="btn btn-primary !py-2.5">${ICONS.close} Chiqish</button>
@@ -321,6 +322,7 @@ export function streetPanel(actions) {
     </div>
   </div>`);
   el.querySelector('[data-game]').onclick = () => actions.gameMode();
+  el.querySelector('[data-sound]').onclick = () => actions.toggleSound();
   el.querySelector('[data-car]').onclick = () => actions.streetCar();
   el.querySelector('[data-exit]').onclick = () => actions.exitStreet();
   el.querySelector('[data-taxi]').onclick = () => actions.streetJob('taxi');
@@ -339,9 +341,11 @@ export function streetPanel(actions) {
       sp.style.display = s.driving ? '' : 'none';
       sp.innerHTML = `${s.speed}<span class="text-xs font-sans text-mute ml-1">km/soat</span>${s.car ? `<div class="text-[10px] font-sans text-mute mt-1 tracking-wide">maks ${s.car.top} km/soat</div>` : ''}`;
       el.querySelector('[data-keys]').innerHTML = s.driving
-        ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} nitro · ${key('Space')} sakrash · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
+        ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} nitro · ${key('Space')} sakrash · ${key('H')} signal · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
         : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina`;
       el.querySelector('[data-car]').style.display = s.driving ? 'none' : '';
+      el.querySelector('[data-sound]').textContent = s.sound ? '🔊' : '🔇';
+      el.querySelector('[data-sound]').title = s.sound ? "Ovozni o'chirish" : 'Ovozni yoqish';
       el.querySelector('[data-game]').style.display = s.driving ? 'none' : '';
       const g = store.get();
       el.querySelector('[data-wallet]').textContent = g.user && g.game ? `💰 ${money(g.game.balance)}` : '💰 Kirmagansiz';

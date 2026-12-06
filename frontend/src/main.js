@@ -103,6 +103,7 @@ const actions = {
   },
   toggleLight: () => world.toggleLight(),
   liftCall: () => world.liftCall(),
+  toggleSound: () => world.street.toggleSound(),
   liftCloseDoors: () => world.liftClose(),
   liftFloor: (f) => world.liftToFloor(f),
   /** Shu binodagi barcha kvartiralar (lift tugmalari uchun), yuqoridan pastga */

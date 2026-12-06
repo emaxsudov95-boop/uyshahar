@@ -378,6 +378,7 @@ export class Traffic {
     // oldindagi mashinaga yaqinlashganda sekinlash (uzun avtobus — kattaroq masofa)
     for (const c of this.moving) {
       let free = 1;
+      let byPlayer = false; // yo'lni o'yinchi to'sib turibdimi (ovoz: signal chalish uchun)
       const fx = Math.sin(c.ry),
         fz = Math.cos(c.ry);
       for (const o of obstacles) {
@@ -388,8 +389,13 @@ export class Traffic {
         const gap = c.half + (o.half ?? 2.25) + 1;
         if (ahead <= 0 || ahead > gap + 6.5) continue;
         const lat = Math.abs(dx * fz - dz * fx);
-        if (lat < 2.3) free = Math.min(free, (ahead - gap) / 6.5);
+        if (lat < 2.3) {
+          const f = (ahead - gap) / 6.5;
+          free = Math.min(free, f);
+          if (f < 0.1 && (o.pos === this.player || o.pos === this.pedestrian)) byPlayer = true;
+        }
       }
+      c.wait = byPlayer && c.speed < 0.6 ? (c.wait || 0) + dt : Math.min(0, (c.wait || 0) + dt);
       const target = c.target * Math.max(0, free);
       c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4 : 1.2));
       c.s += c.speed * dt;

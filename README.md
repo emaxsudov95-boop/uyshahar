@@ -84,6 +84,13 @@ qo'shing. Server bazaga ulanmaguncha har 15 soniyada qayta urinadi, frontend esa
   Shift — nitro, Space — sakrash. Har bir mashinaning o'z maksimal tezligi va tezlanishi bor: Ferrari — 300, kupe — 260,
   sedan — 210, SUV — 200, taksi — 190, hetchbek — 180, pikap — 175, furgon — 150, avtobus — 120 km/soat. Yo'ldagi
   mashinalar ham har xil tezlikda yuradi.
+- **Mashina ovozlari** (fayl yuklanmaydi — WebAudio bilan sintez): har bir mashinaning o'z dvigatel ovozi — Ferrari
+  V12 (baland, o'tkir), kupe va pikap V8 (gumburlagan), sedan/taksi/hetchbek 4 silindr, SUV V6, furgon va avtobus dizel
+  (past, og'ir). O't oldirish ovozi, gaz bosilganda o'kirish, uzatmalar almashganda aylanish pasayishi, maksimal tezlikda
+  cheklagich titrashi. Keskin burilish va qattiq tormozda shina g'ichirlashi, katta tezlikda shamol, Shift — nitro
+  shivirlashi, urilish va sakrab tushish zarbasi. **H** — signal (avtobusniki past). Yo'ldagi eng yaqin mashinalar
+  ham eshitiladi (chap/o'ng quloqqa qarab), yo'llarini to'sib tursangiz — signal chalishadi. Paneldagi 🔊 — ovozni
+  yoqish/o'chirish (eslab qoladi).
 - **O'yin xaritasi**: ko'chada chap yuqori burchakda dumaloq mini-xarita (yo'nalishingiz bo'yicha aylanadi, tezlik
   oshsa uzoqroq ko'rsatadi). Unda yo'llar, ko'prik, ko'l, uylar, minoralar, poyga trassasi, qishloq, yo'ldagi mashinalar
   (taksilar sariq), do'stlar (ismi bilan) va o'z mashinangiz. **M** yoki xaritani bosish — katta xarita (g'ildirak bilan

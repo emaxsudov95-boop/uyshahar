@@ -7,6 +7,7 @@ import { towerName } from '../utils.js';
 import { SKYLINE_BOXES } from './city.js';
 import { Race, Jobs } from './missions.js';
 import { SPECS } from './carModels.js';
+import { CarAudio } from './carAudio.js';
 
 const EYE = 1.7;
 const GRAVITY = 20;
@@ -126,6 +127,13 @@ export class StreetMode {
     w.pinLayer.style.display = 'none';
     w.ring.visible = false;
     w.band.visible = false;
+    // mashina va shahar ovozlari (birinchi marta — foydalanuvchi bosganda yaratiladi)
+    try {
+      this.audio ||= new CarAudio(w);
+      this.audio.setActive(true);
+    } catch {
+      this.audio = null;
+    }
     this._place();
     this.emit();
   }
@@ -135,6 +143,7 @@ export class StreetMode {
     this.race.cancel(true);
     this.jobs.cancel(true);
     if (this.driving) this.exitCar();
+    this.audio?.setActive(false);
     this.active = false;
     w.setGameMode(false);
     w.traffic.pedestrian = null;
@@ -166,6 +175,7 @@ export class StreetMode {
             race: this.race.state(),
             job: this.jobs.state(),
             area: this.areaName(),
+            sound: this.audio ? this.audio.enabled : true,
           }
         : null
     );
@@ -227,12 +237,26 @@ export class StreetMode {
     this.world.camera.position.set(x - Math.sin(ry) * 7.5, c.y + 3, z - Math.cos(ry) * 7.5);
   }
 
+  /** H — signal (faqat mashinada) */
+  horn(on) {
+    if (on && !this.driving) return;
+    this.audio?.horn(on, this.driving?.soundKind);
+  }
+
+  /** Ovozni yoqish/o'chirish */
+  toggleSound() {
+    const on = this.audio ? this.audio.toggle() : false;
+    this.emit();
+    return on;
+  }
+
   enterCar(car) {
     // har bir mashina turining o'z maksimal tezligi va tezlanishi bor (Ferrari — 300, avtobus — 120 km/soat)
     let kind = car.kind || 'sport';
     if (kind === 'sport' && !this.world.traffic.hasSport) kind = 'sedan';
     const stats = SPECS[kind] || SPECS.sedan;
-    this.driving = { x: car.x, z: car.z, y: groundY(car.x, car.z) + 0.03, ry: car.ry, speed: 0, color: car.color, kind: car.kind, spin: 0, vy: 0, stats };
+    this.driving = { x: car.x, z: car.z, y: groundY(car.x, car.z) + 0.03, ry: car.ry, speed: 0, color: car.color, kind: car.kind, spin: 0, vy: 0, stats, soundKind: kind, throttle: 0, hit: 0 };
+    this.audio?.startEngine(kind); // o't oldirish
     this.world.traffic.setPlayer(this.driving);
     this.world.traffic.pedestrian = null;
     this.chaseYaw = 0;
@@ -251,6 +275,8 @@ export class StreetMode {
     this.pos.set(spot.x, groundY(spot.x, spot.z), spot.z);
     this.yaw = Math.atan2(-Math.sin(c.ry), -Math.cos(c.ry));
     this.pitch = -0.05;
+    this.audio?.stopEngine();
+    this.audio?.horn(false);
     this.world.traffic.setPlayer(null);
     this.world.traffic.setParked('player', [{ x: c.x, y: groundY(c.x, c.z) + 0.03, z: c.z, ry: c.ry, color: c.color, kind: c.kind }]);
     this.driving = null;
@@ -283,6 +309,7 @@ export class StreetMode {
     else this._updateWalk(dt);
     this.race.update(dt);
     this.jobs.update(dt);
+    this.audio?.update(dt, this);
     this._uiT += dt;
     if (this._uiT > 0.15) {
       this._uiT = 0;
@@ -375,6 +402,8 @@ export class StreetMode {
     const S = c.stats;
     const top = S.top / 3.6; // m/s
     const nitro = k.has('shift') ? 1.45 : 1; // Shift — tezroq tezlanish
+    c.throttle = throttle;
+    c.nitro = nitro > 1;
     if (throttle > 0) {
       if (c.speed < 0) c.speed += 22 * dt;
       else {
@@ -384,7 +413,7 @@ export class StreetMode {
       }
     } else if (throttle < 0) c.speed -= (c.speed > 0 ? 26 : 6) * dt;
     else if (locked) c.speed *= Math.max(0, 1 - 6 * dt);
-    else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (1.5 + Math.abs(c.speed) * 0.25) * dt);
+    else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (1.2 + Math.abs(c.speed) * 0.12) * dt); // gaz qo'yib yuborilsa — sekin to'xtaydi
     c.speed = THREE.MathUtils.clamp(c.speed, -8, top);
     if (Math.abs(c.speed) < 0.05 && !throttle) c.speed = 0;
     // katta tezlikda rul yumshoqroq (aks holda 300 km/soatda boshqarib bo'lmaydi)
@@ -395,17 +424,24 @@ export class StreetMode {
       nz = c.z + fz * c.speed * dt;
     const g0 = groundY(c.x, c.z) + 0.03;
     const onGround = c.y <= g0 + 0.02;
-    if (!this.blocked(nx, nz, CAR_R)) {
+    // to'siq ichida qolib ketgan bo'lsa (masalan, tor joyda paydo bo'lsa) — chiqib ketishiga ruxsat
+    const stuck = this.blocked(c.x, c.z, CAR_R);
+    if (stuck || !this.blocked(nx, nz, CAR_R)) {
       c.x = nx;
       c.z = nz;
     } else if (!this.blocked(nx, c.z, CAR_R)) {
       // devor/panjara bo'ylab sirpanish — urilish burchagiga qarab tezlik kamayadi
       c.x = nx;
+      c.hit = Math.abs(c.speed) * (1 - Math.abs(fx)) * 0.6; // ovoz uchun zarba kuchi
       c.speed *= 1 - (1 - Math.abs(fx)) * Math.min(1, 6 * dt);
     } else if (!this.blocked(c.x, nz, CAR_R)) {
       c.z = nz;
+      c.hit = Math.abs(c.speed) * (1 - Math.abs(fz)) * 0.6;
       c.speed *= 1 - (1 - Math.abs(fz)) * Math.min(1, 6 * dt);
-    } else c.speed *= -0.25;
+    } else {
+      c.hit = Math.abs(c.speed);
+      c.speed *= -0.25;
+    }
     const g = groundY(c.x, c.z) + 0.03;
     if (onGround && c.vy <= 0 && Math.abs(g - g0) < 0.6) {
       c.y = g;
@@ -413,7 +449,10 @@ export class StreetMode {
     } else {
       c.vy -= 18 * dt;
       c.y = Math.max(g, c.y + c.vy * dt);
-      if (c.y <= g) c.vy = Math.max(0, c.vy);
+      if (c.y <= g) {
+        if (c.vy < -4) c.hit = Math.max(c.hit || 0, -c.vy * 0.7); // yerga urilib tushdi
+        c.vy = Math.max(0, c.vy);
+      }
     }
     c.spin -= (c.speed * dt) / 0.34;
     // kuzatuvchi kamera (mashina orqasida)

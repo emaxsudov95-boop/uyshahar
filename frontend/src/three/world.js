@@ -713,10 +713,17 @@ export class World {
     this._emitTour();
   }
 
+  /** Umumiy WebAudio konteksti (mashina ovozlari, svet tugmasi, lift) */
+  audioCtx() {
+    const ac = (this._ac ||= new (window.AudioContext || window.webkitAudioContext)());
+    if (ac.state === 'suspended' && !document.hidden) ac.resume().catch(() => {});
+    return ac;
+  }
+
   /** Kichik ovozlar (svet tugmasi, lift qo'ng'irog'i) — WebAudio, fayl yuklanmaydi */
   _sound(kind) {
     try {
-      const ac = (this._ac ||= new (window.AudioContext || window.webkitAudioContext)());
+      const ac = this.audioCtx();
       const now = ac.currentTime;
       const g = ac.createGain();
       g.connect(ac.destination);
@@ -1001,6 +1008,7 @@ export class World {
       if (this.street.active && !e.repeat) {
         if (e.code === 'KeyE') this.street.interact();
         if (e.code === 'KeyC') this.street.summonCar();
+        if (e.code === 'KeyH') this.street.horn(true);
         if (e.code === 'KeyR' && (this.street.race.mode !== 'idle' || this.street.race.nearStart())) this.street.race.toggle();
       }
       if (e.key === 'Escape') {
@@ -1014,8 +1022,12 @@ export class World {
       const code = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }[e.code] || e.key.toLowerCase();
       this.keys.delete(code);
       if (!e.shiftKey) this.keys.delete('shift');
+      if (e.code === 'KeyH') this.street.horn(false);
     });
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('blur', () => {
+      this.keys.clear();
+      this.street.horn(false);
+    });
   }
 
   _look(dyaw, dpitch) {
