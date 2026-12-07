@@ -4,7 +4,29 @@
 import * as THREE from 'three';
 import { SPECS, buildKind, lightSpots, wheelGeometries } from './carModels.js';
 import { loadGLTF, loadTexture, MODELS } from './assets.js';
-import { carLoops } from './layout.js';
+import { carLoops, LANES, ROADS_X, ROADS_Z, ROAD_W } from './layout.js';
+import { LIGHTS } from './city.js';
+
+const STOP_AT = ROAD_W / 2 + 5.4; // to'xtash chizig'i (zebradan oldin) chorraha markazidan shuncha uzoqda
+
+/** Svetofor oldida qancha joy bor (old bamper → to'xtash chizig'i), to'xtash shart bo'lmasa — Infinity */
+function lightGap(c, fx, fz) {
+  const ew = Math.abs(fx) > Math.abs(fz);
+  if (Math.abs(ew ? fx : fz) < 0.92) return Infinity; // burilish ichida
+  const s = LIGHTS[ew ? 'ew' : 'ns'];
+  if (s === 'g') return Infinity;
+  const along = ew ? c.pos.x : c.pos.z,
+    dir = Math.sign(ew ? fx : fz);
+  let best = Infinity;
+  for (const r of ew ? ROADS_X : ROADS_Z) {
+    const d = (r - along) * dir;
+    if (d > 0 && d < best) best = d;
+  }
+  const gap = best - STOP_AT - c.half;
+  // sariqda: juda yaqin bo'lsa — o'tib ketadi; qizilda: chiziqdan o'tmagan bo'lsa — to'xtaydi
+  if (gap < (s === 'y' ? 7 : -0.6) || gap > 40) return Infinity;
+  return gap;
+}
 import { mat } from './materials.js';
 
 // Haqiqiy ko'chalardagidek ranglar: oq, qora, kumush ko'p, ba'zan yorqin ranglar
@@ -17,12 +39,14 @@ const FIXED = { taxi: [0xf2c230], bus: [0xd23a2a, 0x2c6fb7, 0xf2f2f0, 0x2f8a55] 
 const ROAD_MIX = ['sedan', 'suv', 'hatch', 'taxi', 'sport', 'coupe', 'van', 'pickup', 'sedan', 'bus', 'suv', 'hatch', 'coupe', 'sedan', 'taxi', 'pickup', 'sport', 'suv', 'van', 'hatch'];
 // hovlilarda turadiganlar (avtobus va taksisiz)
 const PARK_MIX = ['sedan', 'suv', 'sport', 'coupe', 'hatch', 'pickup', 'suv', 'sedan', 'van', 'coupe', 'hatch'];
-const MAX = 80;
-const LANE = 2.5;
+const MAX = 240;
+const SPORT_LOD = 70; // m: shundan uzoqda sport mashina yengil modelda
 
 function loopPath(L) {
-  // O'ng tomonlama harakat: soat yo'nalishida (ekranda) — ichki qator, aksincha — tashqi qator
-  const off = L.cw ? LANE : -LANE;
+  // O'ng tomonlama harakat: soat yo'nalishida (ekranda) — yo'l markazidan ichkariga, aksincha — tashqariga;
+  // lane — har yo'nalishdagi 2 qatordan qaysi biri (0 — o'rtaga yaqin, 1 — chekkadagi)
+  const lane = LANES[L.lane || 0];
+  const off = L.cw ? lane : -lane;
   const x1 = L.x1 + off,
     z1 = L.z1 + off,
     x2 = L.x2 - off,
@@ -35,7 +59,7 @@ function loopPath(L) {
   ];
   if (!L.cw) pts = pts.reverse();
   // burchaklarni yumaloqlash
-  const R = 5;
+  const R = 7;
   const out = [];
   for (let i = 0; i < 4; i++) {
     const p = pts[i],
@@ -64,7 +88,7 @@ function loopPath(L) {
     samples.push({ a, b, s: total, len });
     total += len;
   }
-  return { samples, total };
+  return { samples, total, n: L.n };
 }
 
 function samplePath(path, s, outPos) {
@@ -163,7 +187,7 @@ export class Traffic {
     // harakatlanuvchi mashinalar: har xil tur va rang
     let ci = 0;
     this.paths.forEach((path, pi) => {
-      const n = pi < 2 ? 4 : pi < 6 ? 3 : 2;
+      const n = path.n || 2;
       for (let k = 0; k < n; k++) {
         const kind = this._kind(ROAD_MIX[ci % ROAD_MIX.length]);
         const S = SPECS[kind];
@@ -171,7 +195,7 @@ export class Traffic {
           path,
           s: (path.total / n) * k + pi * 13,
           speed: 0,
-          target: (8 + ((ci * 37) % 7)) * (S.speed || 1), // har mashina o'z tezligida (sport tez, avtobus sekin)
+          target: (9.5 + ((ci * 37) % 8)) * (S.speed || 1), // har mashina o'z tezligida (sport tez, avtobus sekin)
           kind,
           half: S.L / 2,
           color: this._color(kind, ci * 7 + pi),
@@ -264,6 +288,9 @@ export class Traffic {
     const y = car.y ?? car.pos?.y ?? 0.03;
     let kind = car.kind || 'sport';
     if (kind === 'sport' && !this.hasSport) kind = 'sedan';
+    // sport mashina modeli juda batafsil (~300 ming uchburchak) — uzoqdagilari yengil kupe sifatida chiziladi
+    const cam = this._cam;
+    if (kind === 'sport' && cam && car !== this.player && (x - cam.x) ** 2 + (z - cam.z) ** 2 > SPORT_LOD * SPORT_LOD) kind = 'coupe';
     const cnt = this._cnt;
     const M = this._m || (this._m = new THREE.Matrix4());
     const T = this._t || (this._t = new THREE.Matrix4());
@@ -368,8 +395,9 @@ export class Traffic {
     this.player = car;
   }
 
-  update(dt) {
+  update(dt, cam) {
     if (!this.ready) return;
+    this._cam = cam;
     // mashinalar o'yinchi mashinasi va ko'chada yurgan o'yinchi oldida ham to'xtaydi
     const obstacles = [...this.moving];
     if (this.player) obstacles.push({ pos: this.player });
@@ -395,6 +423,9 @@ export class Traffic {
           if (f < 0.1 && (o.pos === this.player || o.pos === this.pedestrian)) byPlayer = true;
         }
       }
+      // qizil/sariq chiroqda to'xtash chizig'i oldida sekinlab to'xtaydi
+      const lg = lightGap(c, fx, fz);
+      if (lg < Infinity) free = Math.min(free, Math.max(0, lg - 0.3) / 14);
       c.wait = byPlayer && c.speed < 0.6 ? (c.wait || 0) + dt : Math.min(0, (c.wait || 0) + dt);
       const target = c.target * Math.max(0, free);
       c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4 : 1.2));

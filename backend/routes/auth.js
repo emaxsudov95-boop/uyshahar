@@ -25,7 +25,7 @@ router.post('/login', async (req, res) => {
   if (!email || !password) return res.status(400).json({ message: 'Email va parolni kiriting' });
 
   const user = await User.findOne({ email: String(email).toLowerCase().trim() }).select('+password');
-  if (!user || !(await user.comparePassword(password))) {
+  if (!user || user.role === 'bot' || !(await user.comparePassword(password))) {
     return res.status(401).json({ message: "Email yoki parol noto'g'ri" });
   }
   res.json({ token: signToken(user), user });

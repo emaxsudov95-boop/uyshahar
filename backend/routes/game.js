@@ -10,6 +10,7 @@ import {
   HOLD_MINUTES, buildCost, charge, citySalePrice, credit, isHolder, makeCode, payHolders, sharesFromRoom,
 } from '../game/economy.js';
 import { emitRoom, emitAll, onlineInRoom } from '../realtime.js';
+import { plotInfo } from '../game/city.js';
 
 const router = Router();
 router.use(protect);
@@ -88,6 +89,7 @@ router.post('/sell/:id', async (req, res) => {
     p.price = price;
     p.dealType = 'sale';
     p.status = 'available';
+    p.listedAt = new Date();
     await p.save();
     emitAll('property:update', { id: p._id });
     return res.json({ property: p });
@@ -182,8 +184,8 @@ router.post('/build', async (req, res) => {
     holders,
     room: room?._id,
     owner: req.user._id,
-    district: plot >= 101 ? 'Qishloq' : 'Shaxsiy uylar',
-    address: `${plot}-uchastka`,
+    district: plot >= 101 ? 'Qishloq' : plotInfo(plot)?.mahalla || 'Shaxsiy uylar',
+    address: plot >= 101 ? `${plot}-uchastka` : `${plotInfo(plot)?.street || ''}, ${plot}-uchastka`.replace(/^, /, ''),
     yearBuilt: new Date().getFullYear(),
     features: draft.pool ? ['Basseyn', "O'zi qurgan"] : ["O'zi qurgan"],
     agent: { name: req.user.name, phone: req.user.phone || '' },
@@ -232,9 +234,9 @@ router.get('/races', async (req, res) => {
 
 // GET /api/game/leaders — eng boy o'yinchilar (pul + mulklar qiymati)
 router.get('/leaders', async (req, res) => {
-  const users = await User.find().select('name balance');
+  const users = await User.find().select('name balance role');
   const props = await Property.find({ 'holders.0': { $exists: true } }).select('holders paidPrice buildCost');
-  const worth = new Map(users.map((u) => [String(u._id), { name: u.name, cash: u.balance, assets: 0 }]));
+  const worth = new Map(users.map((u) => [String(u._id), { name: u.role === 'bot' ? `🤖 ${u.name}` : u.name, bot: u.role === 'bot', cash: u.balance, assets: 0 }]));
   for (const p of props)
     for (const h of p.holders) {
       const w = worth.get(String(h.user));

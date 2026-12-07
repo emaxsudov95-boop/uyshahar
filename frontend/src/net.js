@@ -31,6 +31,7 @@ export class Net {
     s.on('builder', (d) => H.onBuilder?.(d));
     s.on('property:update', (d) => H.onPropertyUpdate?.(d));
     s.on('race:record', (d) => H.onRecord?.(d));
+    s.on('city:activity', (d) => H.onActivity?.(d)); // botlar va o'yinchilarning savdolari
     this.socket = s;
   }
 

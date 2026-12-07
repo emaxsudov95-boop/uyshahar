@@ -11,7 +11,7 @@ router.get('/', async (req, res) => {
     Property.countDocuments(),
     Property.countDocuments({ status: 'available' }),
     Property.countDocuments({ status: 'sold' }),
-    User.countDocuments(),
+    User.countDocuments({ role: { $ne: 'bot' } }),
     Inquiry.countDocuments(),
     Property.aggregate([{ $match: { dealType: 'sale' } }, { $group: { _id: null, price: { $avg: '$price' } } }]),
   ]);

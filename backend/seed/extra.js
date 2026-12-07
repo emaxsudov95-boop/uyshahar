@@ -68,6 +68,58 @@ export function extraHouses() {
   return out;
 }
 
+// ─── 6-versiya: yangi mahallalar (39–70 uchastkalar) — Chinorli (g'arb) va Yangiobod (sharq) ───
+// Bo'sh qoldiriladiganlari — o'yinchilar o'zlari uy qurishi uchun
+export const FREE_MAHALLA = [44, 50, 53, 60, 66, 69];
+const MAHALLA_NAMES = {
+  Chinorli: ['«Chinor soyasi» uyi', "Chinorli hovli", 'Oilaviy kottej', "«Bog'ishamol» villasi", 'Ayvonli uy', '«Sharq» hovlisi', 'Ikki qavatli kottej'],
+  Yangiobod: ['«Yangi hayot» villasi', 'Zamonaviy kottej', '«Quyosh» uyi', 'Shisha ayvonli villa', '«Navbahor» uyi', 'Panorama kottej', 'Yorug\' villa'],
+};
+
+export function mahallaHouses(info) {
+  const out = [];
+  for (let plot = 39; plot <= 70; plot++) {
+    if (FREE_MAHALLA.includes(plot)) continue;
+    const r = rnd(plot * 7 + 11);
+    const where = info(plot);
+    const west = plot <= 54;
+    // Chinorli — an'anaviy (klassik, O'rta yer dengizi), Yangiobod — zamonaviy uslublar ko'proq
+    const style = west ? (r() < 0.45 ? 'classic' : r() < 0.6 ? 'mediterranean' : 'modern') : r() < 0.5 ? 'modern' : r() < 0.6 ? 'dark' : 'mediterranean';
+    const floors = r() < 0.55 ? 2 : 1;
+    const area = Math.round((floors === 2 ? 180 + r() * 200 : 120 + r() * 110) / 10) * 10;
+    const bedrooms = Math.min(6, Math.max(2, Math.round(area / 75)));
+    const rent = r() < 0.18;
+    const pool = area > 270 || r() < 0.22;
+    const garage = area > 300 ? 2 : r() < 0.85 ? 1 : 0;
+    const price = rent ? Math.round((area * (9 + r() * 6)) / 100) * 100 : Math.round((area * (980 + r() * 620)) / 1000) * 1000;
+    const feats = [...FEATURES].sort(() => r() - 0.5).slice(0, 3);
+    if (pool) feats.unshift('Basseyn');
+    const names = MAHALLA_NAMES[where.mahalla] || MAHALLA_NAMES.Chinorli;
+    out.push({
+      title: names[Math.floor(r() * names.length)],
+      description: `${where.mahalla} mahallasida ${floors} qavatli, ${bedrooms} yotoqxonali ${area} m² uy. ${pool ? 'Hovlida basseyn, ' : ''}${garage ? `${garage} mashinalik garaj, ` : ''}keng 4 qatorli ko'cha va tinch qo'shnilar.`,
+      style,
+      dealType: rent ? 'rent' : 'sale',
+      status: 'available',
+      price,
+      area,
+      landArea: Math.round((900 + r() * 900) / 50) * 50,
+      bedrooms,
+      bathrooms: Math.max(1, Math.min(4, Math.round(bedrooms * 0.7))),
+      floors,
+      garage,
+      pool,
+      yearBuilt: 2016 + Math.floor(r() * 11),
+      plot,
+      district: where.mahalla,
+      address: `${where.street}, ${plot}-uy`,
+      features: feats,
+      agent: AGENTS[plot % 3],
+    });
+  }
+  return out;
+}
+
 // ─── 3-versiya: qishloq (ko'prikning narigi tomoni) va biznes markazi ───
 export const FREE_VILLAGE = [104, 111, 117, 123];
 const VILLAGE_NAMES = ["Bog'li qishloq uyi", "«Chinorli» hovli", "Yog'och ayvonli uy", 'Ota-bobolar hovlisi', 'Uzumzorli uy', "Tog' etagidagi uy", "«Bo'stonliq» kotteji", 'Shinam qishloq uyi'];

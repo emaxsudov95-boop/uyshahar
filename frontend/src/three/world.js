@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Engine } from './engine.js';
-import { buildCity, buildTower } from './city.js';
+import { buildCity, buildTower, updateCity } from './city.js';
 import { buildBuilding, buildLot } from './plot.js';
 import { Builder } from './builder.js';
 import { buildInterior, setRoomLight } from './interior.js';
@@ -76,7 +76,7 @@ export class World {
     }
     this.traffic = new Traffic();
     this.scene.add(this.traffic.group);
-    this.people = new People(60);
+    this.people = new People(80);
     this.scene.add(this.people.group);
 
     // tanlangan uy atrofidagi yorug' ramka
@@ -367,10 +367,10 @@ export class World {
   }
 
   intro() {
-    this.camera.position.set(-460, 330, 560);
+    this.camera.position.set(-640, 430, 760);
     this.controls.target.set(0, 0, 0);
     this.controls.update();
-    return this.flyTo(new THREE.Vector3(-230, 150, 290), new THREE.Vector3(0, 0, -10), 5).then(() => {
+    return this.flyTo(new THREE.Vector3(-330, 210, 400), new THREE.Vector3(0, 0, -20), 5).then(() => {
       if (!this.selected && !this.tour) this.controls.autoRotate = true;
     });
   }
@@ -1265,6 +1265,7 @@ export class World {
     this.trees.update(dt, time);
     for (const e of this.plotEntries.values()) e.trees?.update?.(dt, time);
     const cam = this.camera.position;
+    updateCity(time); // svetoforlar
     this.traffic.update(dt, cam);
     this.people.update(dt, cam, this.traffic.pedestrian); // piyoda o'yinchini odamlar aylanib o'tadi
     this.friends.update(dt);

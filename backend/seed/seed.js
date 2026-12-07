@@ -3,10 +3,11 @@ import User from '../models/User.js';
 import Inquiry from '../models/Inquiry.js';
 import Setting from '../models/Setting.js';
 import { properties } from './data.js';
-import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from './extra.js';
+import { extraApartments, extraHouses, extraTowerUnits, extraVillage, mahallaHouses } from './extra.js';
 import { START_BALANCE } from '../game/rules.js';
+import { CITY_PLOT_COUNT, plotInfo } from '../game/city.js';
 
-const SEED_VERSION = 5; // 5: Elyor Tower qavatlari
+const SEED_VERSION = 6; // 5: Elyor Tower qavatlari; 6: Chinorli va Yangiobod mahallalari, uylarga mahalla nomi
 
 async function ensureAdmin() {
   const email = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
@@ -48,16 +49,23 @@ export async function ensureSeed({ reset = false } = {}) {
   const houses = ver < 2 ? extraHouses().filter((h) => !usedPlots.has(h.plot)) : [];
   const apts = ver < 2 ? extraApartments(usedFloors) : [];
   const village = ver < 3 ? extraVillage().filter((h) => !usedPlots.has(h.plot)) : [];
+  const mahalla = ver < 6 ? mahallaHouses(plotInfo).filter((h) => !usedPlots.has(h.plot)) : [];
+  if (ver < 6) {
+    // shahardagi barcha uylarga o'z mahallasining nomi (tuman) — ro'yxatda qidirish va saralash uchun
+    const ops = [];
+    for (let plot = 1; plot <= CITY_PLOT_COUNT; plot++) ops.push({ updateOne: { filter: { plot }, update: { $set: { district: plotInfo(plot).mahalla } } } });
+    await Property.bulkWrite(ops, { ordered: false });
+  }
   // 4-versiya: "butun bino" o'rniga har bir qavat alohida kvartira (egasi bor binolarga tegilmaydi)
   const heldSlots = new Set((await Property.find({ kind: 'building', 'holders.0': { $exists: true } }).select('slot')).map((p) => p.slot));
   const removed = await Property.deleteMany({ kind: 'building', 'holders.0': { $exists: false } });
   const unitSlots = new Set((await Property.find({ kind: 'apartment', slot: { $gte: 1 } }).select('slot')).map((p) => p.slot));
   const units = extraTowerUnits().filter((u) => !heldSlots.has(u.slot) && !unitSlots.has(u.slot));
-  const docs = [...houses, ...apts, ...village, ...units].map((p) => ({ ...p, owner: admin?._id }));
+  const docs = [...houses, ...apts, ...village, ...mahalla, ...units].map((p) => ({ ...p, owner: admin?._id }));
   if (docs.length) await Property.insertMany(docs);
   await Setting.findOneAndUpdate({ key: 'seedVersion' }, { value: SEED_VERSION }, { upsert: true });
   console.log(
-    `🏙️ Shahar kengaytirildi: +${houses.length} uy, +${apts.length} kvartira, +${village.length} qishloq uyi, ` +
+    `🏙️ Shahar kengaytirildi: +${houses.length} uy, +${mahalla.length} mahalla uyi, +${apts.length} kvartira, +${village.length} qishloq uyi, ` +
       `binolar: −${removed.deletedCount} butun bino → +${units.length} qavat-kvartira`
   );
 }

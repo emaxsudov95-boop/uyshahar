@@ -600,6 +600,10 @@ const net = new Net({
     }, 600);
   },
   onRecord: ({ name, time }) => toast(`🏁 Yangi poyga rekordi: ${String(name).split(' ')[0]} — ${Number(time).toFixed(2)} s`),
+  // shahardagi savdolar (botlar uy oldi/sotuvga qo'ydi) — uy ichida bo'lmaganda qisqa xabar
+  onActivity: ({ text }) => {
+    if (text && !world?.tour) toast(String(text).slice(0, 140));
+  },
 });
 
 function setRoom(room) {

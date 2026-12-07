@@ -19,7 +19,8 @@ const userSchema = new mongoose.Schema(
       minlength: [6, "Parol kamida 6 ta belgidan iborat bo'lsin"],
       select: false,
     },
-    role: { type: String, enum: ['user', 'agent', 'admin'], default: 'user' },
+    // bot — server boshqaradigan o'yinchi (uy oladi va sotadi; tizimga kirib bo'lmaydi)
+    role: { type: String, enum: ['user', 'agent', 'admin', 'bot'], default: 'user' },
     favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Property' }],
     // O'yin iqtisodi: har bir o'yinchi $100,000 bilan boshlaydi
     balance: { type: Number, default: 100000, min: 0 },

@@ -6,6 +6,7 @@ import compression from 'compression';
 import mongoose from 'mongoose';
 import { connectDB } from './config/db.js';
 import { ensureSeed } from './seed/seed.js';
+import { startBots } from './game/bots.js';
 import authRoutes from './routes/auth.js';
 import propertyRoutes from './routes/properties.js';
 import favoriteRoutes from './routes/favorites.js';
@@ -71,6 +72,7 @@ async function connectWithRetry() {
   try {
     await connectDB();
     await ensureSeed();
+    await startBots(); // uy sotib oladigan botlar
   } catch (err) {
     console.error(`❌ MongoDB'ga ulanib bo'lmadi: ${err.message}`);
     if (/auth/i.test(err.message)) {

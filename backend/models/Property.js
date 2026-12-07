@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
-export const PLOT_COUNT = 38;
+// 1–38 — markaz va ikkinchi halqa, 39–70 — Chinorli va Yangiobod mahallalari
+export const PLOT_COUNT = 70;
 // Qishloq uchastkalari ko'prikning narigi tomonida: 101–124
 export const VILLAGE_PLOTS = { from: 101, to: 124 };
 export const isValidPlot = (n) => (n >= 1 && n <= PLOT_COUNT) || (n >= VILLAGE_PLOTS.from && n <= VILLAGE_PLOTS.to);
@@ -50,6 +51,7 @@ const propertySchema = new mongoose.Schema(
     paidPrice: { type: Number, default: 0 },
     buildCost: { type: Number, default: 0 },
     boughtAt: { type: Date },
+    listedAt: { type: Date }, // egasi bozorga qo'ygan vaqt (botlar narxni shunga qarab tushiradi)
     district: { type: String, trim: true, default: '' },
     address: { type: String, trim: true, default: '' },
     features: [{ type: String, trim: true }],

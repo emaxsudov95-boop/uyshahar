@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { loadGLTF, HUMANS, HUMAN_ANIMS } from './assets.js';
-import { PARK, sidewalkLoops, EDGE, SHORE_Z, TOWER, FAR_SHORE } from './layout.js';
+import { PARK, sidewalkLoops, EDGE, EDGE_X, SHORE_Z, TOWER, FAR_SHORE } from './layout.js';
 import { rng } from './textures.js';
 
 // Har bir yurish klipi bir siklda qancha masofa bosadi (m/s) — oyoq yerda sirpanmasligi uchun
@@ -62,12 +62,12 @@ function offsetPath(P, lat) {
 // lanes[0] — asosiy yo'nalishda yuruvchilar (o'ng tomonda), lanes[1] — teskari yo'nalishdagilar;
 // band — yo'lakning bo'sh qismi (daraxt/chiroq ustunlariga urilmaslik uchun)
 function routes() {
-  // trotuar: markazdan ichkariga (+) 1.5 m — uchastka to'sig'igacha bo'sh; tashqarida (−0.6 m) daraxt va chiroqlar
+  // trotuar (4 m): markazdan ichkariga (+) 2 m — uchastka to'sig'igacha bo'sh; tashqarida (−1.1 m) daraxt, chiroq va svetoforlar
   // qishloqda: 2.2 m plitka yo'lak (0.1 m baland), daraxtlar uning o'rtasida — tashqi yo'lak daraxt bilan yo'l orasidan
   const list = sidewalkLoops().map((pts) =>
     pts[0][1] > FAR_SHORE
       ? { pts, y: 0.1, lanes: [[0.55, 1.1], [-0.62, -0.45]], band: [-0.66, 1.4] }
-      : { pts, y: 0.15, lanes: [[0.7, 1.15], [-0.22, 0.18]], band: [-0.3, 1.3] }
+      : { pts, y: 0.15, lanes: [[0.85, 1.55], [-0.45, 0.25]], band: [-0.55, 1.75] }
   );
   // bog' o'rtasidagi Markaz Tower: tosh maydoni (±19 m, 0.2 m baland) ustida aylanib yuriladi
   const p = PARK;
@@ -83,10 +83,11 @@ function routes() {
     z2 = SHORE_Z - 6;
   // tashqi tomonda (suv yonida) palmalar turadi — u tomondagi yo'lak tor
   const shore = { y: 0.15, lanes: [[0.45, 1.15], [-0.4, -0.1]], band: [-0.45, 1.35] };
-  list.push({ ...shore, pts: [[-160, z1], [TOWER.x - TOWER.w / 2 - 9, z1], [TOWER.x - TOWER.w / 2 - 9, z2], [-160, z2]] });
-  list.push({ ...shore, pts: [[TOWER.x + TOWER.w / 2 + 9, z1], [160, z1], [160, z2], [TOWER.x + TOWER.w / 2 + 9, z2]] });
+  const W = EDGE_X - 20;
+  list.push({ ...shore, pts: [[-W, z1], [TOWER.x - TOWER.w / 2 - 9, z1], [TOWER.x - TOWER.w / 2 - 9, z2], [-W, z2]] });
+  list.push({ ...shore, pts: [[TOWER.x + TOWER.w / 2 + 9, z1], [W, z1], [W, z2], [TOWER.x + TOWER.w / 2 + 9, z2]] });
   // suv bo'yidagi promenad: palmalar va skameykalar orasidan
-  list.push({ pts: [[-150, z2 + 2], [150, z2 + 2]], y: 0.15, lanes: [[0.15, 0.3], [-0.3, -0.15]], band: [-0.35, 0.35], line: true });
+  list.push({ pts: [[-W + 10, z2 + 2], [W - 10, z2 + 2]], y: 0.15, lanes: [[0.15, 0.3], [-0.3, -0.15]], band: [-0.35, 0.35], line: true });
   return list.map((rt) => {
     let pts = rt.pts.map(([x, z, y]) => new THREE.Vector3(x, y ?? rt.y, z));
     if (rt.line) pts = [...pts, ...[...pts].reverse().slice(1, -1)];
@@ -400,7 +401,7 @@ export class People {
 
       // ─── animatsiya: yurish ↔ turish silliq aralashadi, qadam tezligi harakatga mos ───
       const dist = camPos ? camPos.distanceTo(p.pos) : 0;
-      p.obj.visible = dist < 280;
+      p.obj.visible = dist < 190; // uzoqda odam bir necha piksel — chizmaymiz (katta shaharda tezlik uchun)
       if (!p.obj.visible) continue;
       const w = smooth01((p.speed - 0.05) / 0.45);
       p.walk.setEffectiveWeight(p.idle ? w : 1);

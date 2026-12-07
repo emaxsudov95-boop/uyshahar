@@ -2,7 +2,7 @@
 // sakrash, uylarga kirish, turgan mashinaga o'tirib haydash yoki mashina chaqirish.
 // Ko'prik orqali narigi viloyatdagi qishloqqa o'tish, poyga va ishlar (missions.js).
 import * as THREE from 'three';
-import { BRIDGE, FAR_SHORE, PARK, SHORE_Z, SKYSCRAPERS, TOWER, bridgeX, groundY } from './layout.js';
+import { BRIDGE, BUSINESS_AREA, FAR_SHORE, PARK, RACE, SHORE_Z, SKYSCRAPERS, TOWER, WORLD, bridgeX, groundY, mahallaAt, streetAt } from './layout.js';
 import { towerName } from '../utils.js';
 import { SKYLINE_BOXES } from './city.js';
 import { Race, Jobs } from './missions.js';
@@ -86,7 +86,7 @@ export class StreetMode {
     for (const b of this.boxes) if (x > b.x1 - r && x < b.x2 + r && z > b.z1 - r && z < b.z2 + r) return true;
     // ko'l: faqat ko'prik orqali o'tiladi
     if (z > SHORE_Z - 2.4 - r && z < FAR_SHORE + 2 + r && !this.onBridge(x, z, r)) return true;
-    return x < -900 || x > 700 || z < -760 || z > 940;
+    return x < WORLD.x1 || x > WORLD.x2 || z < WORLD.z1 || z > WORLD.z2;
   }
 
   _freeSpot(x, z, r) {
@@ -184,10 +184,16 @@ export class StreetMode {
   areaName() {
     const { x, z } = this.pos;
     if (z > SHORE_Z && z < FAR_SHORE) return "Ko'prik";
-    if (z >= FAR_SHORE) return x < -140 ? 'Qishloq (Bog\'li viloyat)' : 'Narigi qirg\'oq';
-    if (z < -235) return 'Poyga trassasi';
-    if (x > 185) return 'Biznes markaz';
-    return 'Sensey City';
+    if (z >= FAR_SHORE) return x < BRIDGE.x + 135 ? 'Qishloq (Bog\'li viloyat)' : 'Narigi qirg\'oq';
+    if (z < RACE.cz + RACE.r + 15) return 'Poyga trassasi';
+    if (x > BUSINESS_AREA.x1 - 4) return 'Biznes markaz';
+    // shahar ichida: mahalla va ko'cha nomi
+    const m = mahallaAt(x, z);
+    const st = streetAt(x, z);
+    if (m) return st ? `${m.name} mahallasi · ${st}` : `${m.name} mahallasi`;
+    if (z > SHORE_Z - 45) return st ? `Sohil bo'yi · ${st}` : "Sohil bo'yi";
+    if (z < 0 && Math.abs(x) < 60) return 'Shimoliy maydon · Elyor Tower';
+    return st || 'Sensey City';
   }
 
   // ─────────── boshqaruv ───────────

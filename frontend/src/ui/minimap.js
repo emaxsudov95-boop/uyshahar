@@ -4,12 +4,16 @@
 // Taksi/kuryer ishida — Yandex navigatoridagidek yo'llar bo'ylab marshrut chizig'i, A (olish) va B (yetkazish) nuqtalari.
 import {
   BRIDGE, BUSINESS_AREA, CENTER_TOWER, ELYOR_TOWER, FAR_SHORE, PARK, RACE, RACE_ROAD_X, ROADS_X, ROADS_Z, ROAD_W,
-  SHORE_Z, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX,
+  SHORE_Z, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
 } from '../three/layout.js';
 import { h } from '../utils.js';
 
-const WB = { x1: -900, x2: 700, z1: -760, z2: 940 }; // xarita chegarasi (dunyo koordinatalari)
-const VB = { x1: -720, x2: 420, z1: -370, z2: 900 }; // katta xaritaning boshlang'ich ko'rinishi (hamma muhim joylar)
+const WB = WORLD; // xarita chegarasi (dunyo koordinatalari)
+// katta xaritaning boshlang'ich ko'rinishi (hamma muhim joylar)
+const VB = { x1: VILLAGE_ROADS_X[0] - 60, x2: BUSINESS_AREA.x2 + 40, z1: RACE.cz - RACE.r - 30, z2: VILLAGE_ROADS_Z[VILLAGE_ROADS_Z.length - 1] + 60 };
+const VILLAGE_C = { x: (VILLAGE_ROADS_X[0] + VILLAGE_ROADS_X[VILLAGE_ROADS_X.length - 1]) / 2, z: (VILLAGE_ROADS_Z[0] + VILLAGE_ROADS_Z[VILLAGE_ROADS_Z.length - 1]) / 2 };
+/** Mahalla nomi xaritada qayerda yoziladi */
+const mahallaLabel = (m) => (m.id === 'markaz' ? [0, 80] : [(m.x1 + m.x2) / 2, (m.z1 + m.z2) / 2]);
 const RES = 1.25; // statik xaritada 1 metr = 1.25 px
 const C = {
   land: '#1d2420',
@@ -246,7 +250,14 @@ export class Minimap {
     g.fillRect(WB.x1, WB.z1, WB.x2 - WB.x1, WB.z2 - WB.z1);
     // shahar maydoni, biznes markaz
     g.fillStyle = C.city;
-    g.fillRect(-185, -185, 370, 300);
+    g.fillRect(-EDGE_X - 5, EDGE_N - 5, EDGE_X * 2 + 10, EDGE_S - EDGE_N + 10);
+    // mahallalar — har biri o'z rangida (och)
+    g.globalAlpha = 0.13;
+    for (const m of MAHALLAS) {
+      g.fillStyle = m.color;
+      g.fillRect(m.x1, m.z1, m.x2 - m.x1, m.z2 - m.z1);
+    }
+    g.globalAlpha = 1;
     g.fillStyle = C.plaza;
     const A = BUSINESS_AREA;
     g.fillRect(A.x1, A.z1, A.x2 - A.x1, A.z2 - A.z1);
@@ -255,7 +266,7 @@ export class Minimap {
     g.fillRect(PARK.x - PARK.size / 2, PARK.z - PARK.size / 2, PARK.size, PARK.size);
     // qishloq dalalari
     g.fillStyle = C.field;
-    for (let i = 0; i < 6; i++) g.fillRect(-890 + (i % 3) * 95, 575 + Math.floor(i / 3) * 210, 82, 200);
+    for (let i = 0; i < 6; i++) g.fillRect(FIELDS_X - 250 + (i % 3) * 95, FAR_SHORE + 13 + Math.floor(i / 3) * 210, 82, 200);
     for (const bl of VILLAGE_BLOCKS) {
       g.fillStyle = '#26301f';
       g.fillRect(bl.x - 29, bl.z - 29, 58, 58);
@@ -554,9 +565,8 @@ export class Minimap {
           [RACE.cx, RACE.cz, '🏁 Poyga trassasi'],
           [(BUSINESS_AREA.x1 + BUSINESS_AREA.x2) / 2, BUSINESS_AREA.z2 + 14, 'Biznes markaz'],
           [BRIDGE.x + 60, (SHORE_Z + FAR_SHORE) / 2, "Ko'prik"],
-          [-415, 870, 'Qishloq'],
+          [VILLAGE_C.x, VILLAGE_ROADS_Z[VILLAGE_ROADS_Z.length - 1] + 35, 'Qishloq'],
           [250, (SHORE_Z + FAR_SHORE) / 2, "Ko'l"],
-
         ]
       : [
           [TOWER.x, TOWER.z, 'Sensey'],
@@ -564,13 +574,18 @@ export class Minimap {
           [ELYOR_TOWER.x, ELYOR_TOWER.z, 'Elyor Tower'],
           [RACE.cx, RACE.cz, 'Poyga'],
           [BRIDGE.x + 40, (SHORE_Z + FAR_SHORE) / 2, "Ko'prik"],
-          [-415, 730, 'Qishloq'],
+          [VILLAGE_C.x, VILLAGE_C.z, 'Qishloq'],
         ];
-    for (const [x, z, t] of labels) {
+    // mahalla nomlari (o'z rangida)
+    for (const m of MAHALLAS) {
+      const [x, z] = mahallaLabel(m);
+      labels.push([x, z, big ? `${m.name} mahallasi` : m.name, m.color]);
+    }
+    for (const [x, z, t, col] of labels) {
       const [sx, sy] = S(x, z);
       if (sx < 10 || sy < 10 || sx > W - 10 || sy > H - 10) continue;
       if (!big && Math.hypot(sx - cx, sy - cy) > R - 14) continue;
-      this._label(g, sx, sy, t, '#e9e2d0', big ? 12 : 10);
+      this._label(g, sx, sy, t, col || '#e9e2d0', big ? 12 : 10);
     }
     // o'yinchi strelkasi
     const [px, py] = S(me.x, me.z);

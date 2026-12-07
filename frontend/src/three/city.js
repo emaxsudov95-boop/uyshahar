@@ -7,11 +7,12 @@ import { rng } from './textures.js';
 import {
   BLOCKS, BRIDGE, BUSINESS, BUSINESS_AREA, EDGE, EDGE_N, EDGE_X, FAR_SHORE, PARK, PLOT_W, RACE, ROADS_X, ROADS_Z, ROAD_W,
   SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER, bridgeX, bridgeDeck,
+  LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X,
 } from './layout.js';
 import { matVariant } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-/** Uzoqdagi osmono'par binolar (ko'chada yurganda to'siq bo'ladi) */
+/** Uzoqdagi osmono'par binolar va mahalla darvozalari ustunlari (ko'chada yurganda to'siq bo'ladi) */
 export const SKYLINE_BOXES = [];
 
 const SW_H = 0.15; // trotuar balandligi
@@ -39,6 +40,7 @@ export function buildCity(trees) {
   buildVillage(b, trees, r);
   buildBusinessPlaza(b, trees);
   buildRaceTrack(b, trees, r);
+  buildMahallaGates(b);
 
   const group = b.build({ name: 'city' });
   // Ulkan tekisliklar soyani yuzaki qabul qiladi, lekin soya tashlamasin
@@ -72,24 +74,229 @@ function buildRoads(b, r) {
     }
   }
   for (const xr of ROADS_X) for (const zr of ROADS_Z) b.flat('asphalt', ROAD_W, ROAD_W, xr, y, zr);
+  buildTrafficLights(b);
 }
+
+const LANE_EDGE = LANES[1] + 1.8; // tashqi qator chekkasi (undan keyin — yo'l yoqasi)
+const ROAD_YELLOW = matVariant('roadLine', 0xe2b42a);
 
 function roadMarkings(b, axis, c1, c2, len) {
   const y = 0.03;
-  const L = (w, d, x, z) => (axis === 'x' ? b.flat('roadLine', w, d, x, y, z) : b.flat('roadLine', d, w, z, y, x));
+  const L = (w, d, x, z, m = 'roadLine') => (axis === 'x' ? b.flat(m, w, d, x, y, z) : b.flat(m, d, w, z, y, x));
   // c1 — yo'l bo'ylab markaz, c2 — ko'ndalang markaz
   const along = axis === 'x' ? c1 : c2;
   const across = axis === 'x' ? c2 : c1;
-  // markaziy uzuq chiziq
-  for (let s = -len / 2 + 6; s < len / 2 - 6; s += 6) L(3, 0.14, along + s + 1.5, across);
+  const run = len - 11; // chiziqlar zebra va to'xtash chizig'igacha
+  // o'rtada ikki qator sariq yaxlit chiziq (qarama-qarshi oqimlarni ajratadi)
+  for (const s of [-1, 1]) L(run, 0.13, along, across + s * 0.22, ROAD_YELLOW);
+  // qatorlar orasida uzuq oq chiziqlar
+  const sep = (LANES[0] + LANES[1]) / 2;
+  for (const s of [-1, 1]) for (let t = -run / 2 + 1; t < run / 2 - 3; t += 9) L(3, 0.13, along + t + 1.5, across + s * sep);
   // chekka chiziqlar
-  L(len - 8, 0.12, along, across - ROAD_W / 2 + 0.45);
-  L(len - 8, 0.12, along, across + ROAD_W / 2 - 0.45);
-  // piyodalar o'tish joylari (zebra)
+  for (const s of [-1, 1]) L(run, 0.14, along, across + s * LANE_EDGE);
+  // piyodalar o'tish joylari (zebra) va to'xtash chizig'i
+  const n = Math.floor((ROAD_W - 1.6) / 1.15);
   for (const end of [-1, 1]) {
-    const base = along + end * (len / 2 - 2.2);
-    for (let k = 0; k < 8; k++) L(2.6, 0.5, base, across - ROAD_W / 2 + 1 + k * 1.15);
-    L(0.3, ROAD_W / 2 - 0.6, base - end * 2.0, across + end * (ROAD_W / 4));
+    const base = along + end * (len / 2 - 2.4);
+    for (let k = 0; k < n; k++) L(3, 0.55, base, across - ((n - 1) * 1.15) / 2 + k * 1.15);
+    // to'xtash chizig'i — chorrahaga yaqinlashayotgan (o'ng tomondagi) qatorlar ustida
+    const side = axis === 'x' ? end : -end;
+    L(0.45, LANE_EDGE - 0.4, base - end * 2.6, across + side * (LANE_EDGE / 2 + 0.2));
+  }
+}
+
+// Svetofor chiroqlari: shimol-janub (ns) va g'arb-sharq (ew) oqimlari uchun alohida materiallar — navbatma-navbat yonadi
+const TL = {};
+for (const ax of ['ns', 'ew'])
+  for (const [k, c] of [
+    ['r', 0xff2a1a],
+    ['y', 0xffae1a],
+    ['g', 0x2cff7a],
+  ])
+    TL[ax + k] = new THREE.MeshStandardMaterial({ color: 0x0c0c0c, emissive: c, emissiveIntensity: 0.04, roughness: 0.35 });
+const TL_CYCLE = 28; // s: 11 yashil + 2 sariq + 1 hammasi qizil, keyin teskarisi
+/** Hozirgi holat: 'g' | 'y' | 'r' — yo'ldagi mashinalar shunga qarab to'xtaydi */
+export const LIGHTS = { ns: 'g', ew: 'r' };
+
+/** Svetoforlarni yangilash (har kadr) */
+export function updateCity(t) {
+  const ph = t % TL_CYCLE;
+  const set = (ax, s) => {
+    if (LIGHTS[ax] === s && TL[ax + 'g'].userData.init) return;
+    LIGHTS[ax] = s;
+    TL[ax + 'g'].userData.init = true;
+    TL[ax + 'g'].emissiveIntensity = s === 'g' ? 3 : 0.04;
+    TL[ax + 'y'].emissiveIntensity = s === 'y' ? 3 : 0.04;
+    TL[ax + 'r'].emissiveIntensity = s === 'r' ? 3 : 0.04;
+  };
+  set('ns', ph < 11 ? 'g' : ph < 13 ? 'y' : 'r');
+  set('ew', ph >= 14 && ph < 25 ? 'g' : ph >= 25 && ph < 27 ? 'y' : 'r');
+}
+
+// Chorrahalarda svetoforlar: o'ng burchakda ustun, qo'li yo'l ustiga chiqib turadi, chiroqlar kelayotgan mashinalarga qaraydi
+function buildTrafficLights(b) {
+  const off = ROAD_W / 2 + 0.9;
+  const arm = off - LANES[0] + 1.6; // ichki qator ustigacha
+  const heads = [off - LANES[1], off - LANES[0]];
+  ROADS_X.forEach((xr, xi) =>
+    ROADS_Z.forEach((zr, zi) => {
+      // lokal: qo'l −x tomonga, chiroqlar +z tomonga qaraydi
+      for (const [sx, sz, ry, ax] of [
+        [1, 1, 0, 'ns'], // shimolga ketayotganlar uchun
+        [-1, -1, Math.PI, 'ns'], // janubga
+        [1, -1, Math.PI / 2, 'ew'], // g'arbga
+        [-1, 1, -Math.PI / 2, 'ew'], // sharqqa
+      ]) {
+        b.push(xr + sx * off, SW_H, zr + sz * off, ry);
+        b.cyl('lampPole', 0.1, 0.14, 6.4, 0, 3.2, 0, 10);
+        b.box('lampPole', arm, 0.14, 0.14, -arm / 2, 6.25, 0);
+        for (const hx of heads) {
+          b.box('frameBlack', 0.42, 1.25, 0.36, -hx, 5.5, 0);
+          b.box('frameBlack', 0.5, 0.05, 0.22, -hx, 5.98, 0.24); // soyabon
+          b.sphere(TL[ax + 'r'], 0.12, -hx, 5.9, 0.16, { seg: 8, segY: 6 });
+          b.sphere(TL[ax + 'y'], 0.12, -hx, 5.5, 0.16, { seg: 8, segY: 6 });
+          b.sphere(TL[ax + 'g'], 0.12, -hx, 5.1, 0.16, { seg: 8, segY: 6 });
+        }
+        // ko'cha nomi taxtasi: kesib o'tiladigan ko'chaning nomi (ikki tomonida)
+        const name = ax === 'ns' ? STREETS_Z[zi] : STREETS_X[xi];
+        const sm = streetSignMat(name);
+        b.box('frameBlack', 3.3, 0.66, 0.05, -2.0, 5.62, 0);
+        b.add(new THREE.PlaneGeometry(3.2, 0.6), sm, { x: -2.0, y: 5.62, z: 0.03, ownUV: true });
+        b.add(new THREE.PlaneGeometry(3.2, 0.6), sm, { x: -2.0, y: 5.62, z: -0.03, ry: Math.PI, ownUV: true });
+        b.box('lampPole', 0.05, 0.3, 0.05, -1.0, 6.05, 0);
+        b.box('lampPole', 0.05, 0.3, 0.05, -3.0, 6.05, 0);
+        b.pop();
+      }
+    })
+  );
+}
+
+/** Matnli material (kanvas tekstura) */
+function canvasMat(w, h, draw, emissive = 0) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: emissive });
+  m.userData.ownUV = true;
+  return m;
+}
+
+const signMats = new Map();
+/** Yashil ko'cha nomi taxtasi (har bir nom uchun bitta material) */
+function streetSignMat(name) {
+  let m = signMats.get(name);
+  if (!m) {
+    m = canvasMat(
+      640,
+      120,
+      (g, w, h) => {
+        g.fillStyle = '#17633a';
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#f2f2ea';
+        g.lineWidth = 6;
+        g.strokeRect(9, 9, w - 18, h - 18);
+        g.fillStyle = '#ffffff';
+        g.font = '700 52px Manrope, "Segoe UI", Arial, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(name, w / 2, h / 2 + 3, w - 50);
+      },
+      0.12
+    );
+    signMats.set(name, m);
+  }
+  return m;
+}
+
+// ─────────── Mahalla darvozalari (ko'cha ustidagi ravoq, ustida mahalla nomi) ───────────
+// axis 'x' — yo'l x bo'ylab ketgan (z = road), ravoq x = at nuqtada; axis 'z' — aksincha
+// (joylari trotuar daraxtlari orasiga to'g'ri keladi)
+const GATES = [
+  { id: 'chinorli', axis: 'x', road: ROADS_Z[2], at: -2.5 * SPACING - 28 },
+  { id: 'yangiobod', axis: 'x', road: ROADS_Z[2], at: 2.5 * SPACING + 28 },
+  { id: 'bogishamol', axis: 'x', road: ROADS_Z[3], at: -1.5 * SPACING - 20 },
+  { id: 'oqtepa', axis: 'x', road: ROADS_Z[3], at: 1.5 * SPACING + 20 },
+  { id: 'navroz', axis: 'z', road: ROADS_X[5], at: -1.5 * SPACING - 20 },
+  { id: 'markaz', axis: 'z', road: ROADS_X[4], at: 1.5 * SPACING - 20 },
+];
+/** Darvoza yaqinidami (chiroq ustunlari qo'yilmaydi) */
+const nearGate = (x, z) => GATES.some((G) => (G.axis === 'x' ? Math.abs(x - G.at) < 5 && Math.abs(z - G.road) < 14 : Math.abs(z - G.at) < 5 && Math.abs(x - G.road) < 14));
+
+function buildMahallaGates(b) {
+  const tile = matVariant('trimWhite', 0x1f8fa8, { roughness: 0.3, metalness: 0.15 }); // moviy koshin
+  const gold = matVariant('trimWhite', 0xd2a548, { roughness: 0.3, metalness: 0.75 });
+  const stone = matVariant('trimWhite', 0xe6d6b8, { roughness: 0.7 });
+  const half = ROAD_W / 2 + 0.7; // ustunlar trotuar chetida (yo'lak va piyodalarga xalaqit bermaydi)
+  for (const G of GATES) {
+    const M = MAHALLAS.find((m) => m.id === G.id);
+    const sm = canvasMat(
+      1400,
+      150,
+      (g, w, h) => {
+        g.fillStyle = '#123a66';
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#d9b25a';
+        g.lineWidth = 7;
+        g.strokeRect(10, 10, w - 20, h - 20);
+        g.lineWidth = 2;
+        g.strokeRect(24, 24, w - 48, h - 48);
+        // naqsh: ikki chetida sakkiz qirrali yulduz
+        for (const x of [70, w - 70]) {
+          g.save();
+          g.translate(x, h / 2);
+          g.fillStyle = '#d9b25a';
+          for (let k = 0; k < 2; k++) {
+            g.rotate(Math.PI / 4);
+            g.fillRect(-22, -22, 44, 44);
+          }
+          g.fillStyle = '#123a66';
+          g.beginPath();
+          g.arc(0, 0, 12, 0, Math.PI * 2);
+          g.fill();
+          g.restore();
+        }
+        g.fillStyle = '#f7e7bf';
+        g.font = '800 78px Manrope, "Segoe UI", Arial, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.letterSpacing = '10px';
+        g.fillText(`${M.name.toUpperCase()} MAHALLASI`, w / 2, h / 2 + 4, w - 220);
+      },
+      0.2
+    );
+    const [x, z, ry] = G.axis === 'x' ? [G.at, G.road, Math.PI / 2] : [G.road, G.at, 0];
+    b.push(x, SW_H, z, ry);
+    // lokal: ravoq x bo'ylab (yo'l kengligi), yo'l lokal z bo'ylab o'tadi
+    for (const s of [-1, 1]) {
+      b.box(stone, 1.7, 0.7, 1.7, s * half, 0.35, 0);
+      b.box(tile, 1.1, 8.6, 1.1, s * half, 0.7 + 4.3, 0);
+      for (const y of [2.2, 6.4]) b.box(gold, 1.18, 0.12, 1.18, s * half, y, 0);
+      b.box(stone, 1.5, 0.4, 1.5, s * half, 9.5, 0);
+      b.sphere(tile, 0.75, s * half, 10.1, 0, { seg: 16, segY: 10 });
+      b.cyl(gold, 0.03, 0.07, 1.1, s * half, 11.2, 0, 8);
+      b.sphere(gold, 0.13, s * half, 11.8, 0, { seg: 8, segY: 6 });
+      // to'siq sifatida (mashina va o'yinchi ustundan o'tib ketmasin)
+      const wx = x + Math.cos(ry) * s * half,
+        wz = z - Math.sin(ry) * s * half;
+      SKYLINE_BOXES.push({ x1: wx - 0.9, x2: wx + 0.9, z1: wz - 0.9, z2: wz + 0.9 });
+    }
+    const span = half * 2 + 1.1;
+    b.box(stone, span, 1.9, 0.9, 0, 8.6, 0);
+    b.box(gold, span + 0.2, 0.14, 1.0, 0, 7.6, 0);
+    b.box(gold, span + 0.2, 0.14, 1.0, 0, 9.6, 0);
+    // o'rtadagi ravoq tepasi (kichik gumbaz)
+    b.box(stone, 4.2, 1.0, 0.9, 0, 10.05, 0);
+    b.add(new THREE.SphereGeometry(1.25, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), tile, { x: 0, y: 10.55, z: 0 });
+    b.cyl(gold, 0.04, 0.09, 1.4, 0, 12.3, 0, 8);
+    b.sphere(gold, 0.16, 0, 13.0, 0, { seg: 8, segY: 6 });
+    // nom taxtasi ikki tomonda
+    b.add(new THREE.PlaneGeometry(span - 1.4, 1.5), sm, { x: 0, y: 8.6, z: 0.46, ownUV: true });
+    b.add(new THREE.PlaneGeometry(span - 1.4, 1.5), sm, { x: 0, y: 8.6, z: -0.46, ry: Math.PI, ownUV: true });
+    b.pop();
   }
 }
 
@@ -122,6 +329,7 @@ function buildSidewalks(b) {
 }
 
 function lamp(b, x, z, ry) {
+  if (nearGate(x, z)) return;
   const y0 = SW_H;
   b.cyl('lampPole', 0.07, 0.11, 7, x, y0 + 3.5, z, 10);
   b.cyl('lampPole', 0.16, 0.18, 0.4, x, y0 + 0.2, z, 10);
@@ -134,22 +342,22 @@ function lamp(b, x, z, ry) {
 
 function buildLamps(b) {
   const off = ROAD_W / 2 + 0.6;
-  const x0 = ROADS_X[0] + 5,
-    x1 = ROADS_X[ROADS_X.length - 1] - 5;
-  const z0 = ROADS_Z[0] + 5,
-    z1 = ROADS_Z[ROADS_Z.length - 1] - 5;
+  const STEP = 26;
+  const clear = ROAD_W / 2 + 6; // chorrahadan (svetofor, zebra) uzoqroqda
+  const near = (list, v) => list.some((c) => Math.abs(c - v) < clear);
+  // har kvartal tomonida: ikki tomonda navbatma-navbat
   for (const zr of ROADS_Z)
-    for (let x = x0; x <= x1; x += 25) {
-      if (ROADS_X.some((xr) => Math.abs(xr - x) < 8 || Math.abs(xr - x - 12) < 8)) continue;
-      lamp(b, x, zr - off, 0);
-      lamp(b, x + 12, zr + off, Math.PI);
-    }
+    for (let i = 0; i < ROADS_X.length - 1; i++)
+      for (let x = ROADS_X[i] + clear; x <= ROADS_X[i + 1] - clear; x += STEP) {
+        if (!near(ROADS_X, x)) lamp(b, x, zr - off, 0);
+        if (!near(ROADS_X, x + STEP / 2)) lamp(b, x + STEP / 2, zr + off, Math.PI);
+      }
   for (const xr of ROADS_X)
-    for (let z = z0; z <= z1; z += 25) {
-      if (ROADS_Z.some((zr) => Math.abs(zr - z) < 8 || Math.abs(zr - z - 12) < 8)) continue;
-      lamp(b, xr - off, z + 12, Math.PI / 2);
-      lamp(b, xr + off, z, -Math.PI / 2);
-    }
+    for (let i = 0; i < ROADS_Z.length - 1; i++)
+      for (let z = ROADS_Z[i] + clear; z <= ROADS_Z[i + 1] - clear; z += STEP) {
+        if (!near(ROADS_Z, z + STEP / 2)) lamp(b, xr - off, z + STEP / 2, Math.PI / 2);
+        if (!near(ROADS_Z, z)) lamp(b, xr + off, z, -Math.PI / 2);
+      }
 }
 
 export function bench(b, x, y, z, ry) {
@@ -246,16 +454,17 @@ function buildWaterfront(b, trees, r) {
 function buildOutskirts(trees, r) {
   // shahar tashqarisidagi o'rmon
   const RA = { x1: RACE.cx - RACE.half - RACE.r - 25, x2: RACE.cx + RACE.half + RACE.r + 25, z1: RACE.cz - RACE.r - 40, z2: EDGE_N };
-  for (let i = 0; i < 1900; i++) {
-    const x = (r() - 0.5) * 1200,
-      z = EDGE_N + 10 - Math.pow(r(), 1.4) * 520 + (r() < 0.5 ? r() * 640 : 0);
+  const zLast = ROADS_Z[ROADS_Z.length - 1];
+  for (let i = 0; i < 2800; i++) {
+    const x = (r() - 0.5) * 1800,
+      z = EDGE_N + 10 - Math.pow(r(), 1.4) * 520 + (r() < 0.5 ? r() * 680 : 0);
     if (Math.abs(x) < EDGE_X + 8 && z > EDGE_N - 8) continue;
     if (z > EDGE + SIDEWALK_W - 2) continue;
     if (x > BUSINESS_AREA.x1 - 6 && x < BUSINESS_AREA.x2 + 6 && z > BUSINESS_AREA.z1 - 6 && z < BUSINESS_AREA.z2 + 6) continue;
     if (x > RA.x1 && x < RA.x2 && z > RA.z1 && z < RA.z2) continue;
     if (Math.abs(x - BRIDGE.x) < 16 && z > EDGE - 20) continue;
-    if (x < -170 && x > BRIDGE.x - 14 && z > ROADS_Z[ROADS_Z.length - 1] - 9 && z < EDGE + 6) continue; // ko'prikka yo'l
-    if (Math.abs(x - RACE_ROAD_X) < 12 && z > RA.z2 - 70 && z < EDGE_N) continue; // trassaga yo'l
+    if (x < -EDGE_X + 10 && x > BRIDGE.x - 14 && z > zLast - ROAD_W && z < EDGE + 6) continue; // ko'prikka yo'l
+    if (Math.abs(x - RACE_ROAD_X) < ROAD_W && z > RA.z2 - 70 && z < EDGE_N) continue; // trassaga yo'l
     trees.add(r() < 0.35 ? 'tall' : 'round', x, z, 0.9 + r() * 0.5);
   }
   // ko'cha bo'yidagi daraxtlar (trotuarlarda)
@@ -274,12 +483,12 @@ function buildSkyline(b, r) {
   // Ko'lning narigi qirg'og'idagi osmono'par binolar
   for (let i = 0; i < 90; i++) {
     const x = (r() - 0.5) * 1700;
-    const z = 600 + r() * 380;
+    const z = FAR_SHORE + 38 + r() * 380;
     const center = Math.exp(-Math.pow(x / 500, 2));
     const h = 25 + r() * 70 + center * r() * 150;
     const w = 18 + r() * 26,
       d = 18 + r() * 26;
-    if (x < -140) continue; // g'arb tomonda qishloq va dalalar
+    if (x < BRIDGE.x + 135) continue; // g'arb tomonda qishloq va dalalar
     SKYLINE_BOXES.push({ x1: x - w / 2 - 2, x2: x + w / 2 + 2, z1: z - d / 2 - 2, z2: z + d / 2 + 2 });
     const geo = new THREE.BoxGeometry(w, h, d);
     const uv = geo.attributes.uv;
@@ -300,9 +509,13 @@ function buildSkyline(b, r) {
 // ─────────── Ko'prik (narigi viloyatga) — ilonsimon, to'lqinli ───────────
 function buildBridge(b) {
   const B = BRIDGE;
-  // shahar janubiy yo'lidan ko'prikka olib boruvchi yo'l
-  b.flat('asphalt', Math.abs(B.x) - ROADS_X[ROADS_X.length - 1] + 6, ROAD_W, (B.x + ROADS_X[0]) / 2 - 2, 0.021, ROADS_Z[ROADS_Z.length - 1]);
-  b.flat('asphalt', ROAD_W, B.z1 - ROADS_Z[ROADS_Z.length - 1] + 6, B.x, 0.021, (B.z1 + ROADS_Z[ROADS_Z.length - 1]) / 2);
+  // shahar janubiy yo'lidan (Sohil ko'chasi davomi) ko'prikka olib boruvchi yo'l
+  const zs = ROADS_Z[ROADS_Z.length - 1];
+  const cx1 = ROADS_X[0] - ROAD_W / 2,
+    cx2 = B.x - ROAD_W / 2;
+  b.flat('asphalt', cx1 - cx2, ROAD_W, (cx1 + cx2) / 2, 0.021, zs);
+  roadMarkings(b, 'x', (cx1 + cx2 + ROAD_W) / 2, zs, cx1 - cx2 - ROAD_W);
+  b.flat('asphalt', B.w, B.z1 - zs + 6, B.x, 0.021, (B.z1 + zs) / 2);
   const P = (z) => new THREE.Vector3(bridgeX(z), bridgeDeck(z), z);
   const head = (z) => {
     const a = P(z - 1),
@@ -376,7 +589,7 @@ function buildBridge(b) {
     }
   }
   // narigi qirg'oqda qishloqqa yo'l
-  b.flat('asphalt', ROAD_W, VILLAGE_ROADS_Z[0] - B.z2 + 6, B.x, 0.03, (B.z2 + VILLAGE_ROADS_Z[0]) / 2);
+  b.flat('asphalt', 10, VILLAGE_ROADS_Z[0] - B.z2 + 6, B.x, 0.03, (B.z2 + VILLAGE_ROADS_Z[0]) / 2);
 }
 
 // ─────────── Qishloq: tuproq yo'llar, yo'laklar, dalalar ───────────
@@ -404,17 +617,17 @@ function buildVillage(b, trees, r) {
   // dalalar (bug'doy va ko'kat yo'laklari)
   const crops = [matVariant('lawn', 0xe3cf86), matVariant('lawn', 0x9cbf6a), matVariant('lawn', 0xc8a96a), matVariant('lawn', 0x7fa65a)];
   for (let i = 0; i < 18; i++) {
-    const fx = -640 - (i % 3) * 95 + r() * 10,
-      fz = 600 + Math.floor(i / 3) * 70 + r() * 10;
+    const fx = FIELDS_X - (i % 3) * 95 + r() * 10,
+      fz = FAR_SHORE + 38 + Math.floor(i / 3) * 70 + r() * 10;
     const m = crops[Math.floor(r() * crops.length)];
     for (let s = 0; s < 6; s++) b.flat(m, 80, 8, fx, 0.05, fz + s * 10 - 25);
   }
   // qishloq atrofidagi daraxtlar va mevali bog'lar
   for (let i = 0; i < 260; i++) {
-    const x = -900 + r() * 700,
+    const x = FIELDS_X - 260 + r() * 700,
       z = FAR_SHORE + 20 + r() * 420;
     const inVillage = x > x0 - 12 && x < x1 + 12 && z > z0 - 12 && z < z1 + 12;
-    const inFields = x < -585 && x > -880 && z < 1010;
+    const inFields = x < FIELDS_X + 55 && x > FIELDS_X - 240 && z < FAR_SHORE + 448;
     if (inVillage || inFields || Math.abs(x - BRIDGE.x) < 12) continue;
     trees.add(r() < 0.3 ? 'tall' : 'round', x, z, 0.85 + r() * 0.5);
   }
@@ -429,10 +642,11 @@ function buildBusinessPlaza(b, trees) {
   const A = BUSINESS_AREA;
   b.box('stoneSlabs', A.x2 - A.x1, 0.15, A.z2 - A.z1, (A.x1 + A.x2) / 2, 0.075, (A.z1 + A.z2) / 2);
   // binolar orasidagi yo'l va daraxtlar
-  b.flat('asphalt', 10, A.z2 - A.z1 - 4, 276, 0.16, (A.z1 + A.z2) / 2);
+  const mx = (BUSINESS[0].x + BUSINESS[1].x) / 2;
+  b.flat('asphalt', 10, A.z2 - A.z1 - 4, mx, 0.16, (A.z1 + A.z2) / 2);
   for (let z = A.z1 + 8; z < A.z2; z += 16) {
-    trees.add('round', 268, z, 0.8, 0.15);
-    trees.add('round', 284, z + 8, 0.8, 0.15);
+    trees.add('round', mx - 8, z, 0.8, 0.15);
+    trees.add('round', mx + 8, z + 8, 0.8, 0.15);
   }
   for (const bz of BUSINESS) bench(b, bz.x - bz.w / 2 - 4, 0.15, bz.z, Math.PI / 2);
 }
