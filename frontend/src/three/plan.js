@@ -96,7 +96,12 @@ export function makePlan(p) {
     const upBack = [R('master', 1.15 + rs() * 0.3), R('bedroom', 1)];
     if (beds >= 5) upBack.push(R('bedroom', 1));
     strip(upBack, xL, xR, zB, zM, 1);
-    strip([beds >= 3 ? R('bedroom', 1) : R('study', 1), R('bath', 0.8), R('landing', hallW)], xL, xR, zM, zF, 1);
+    // 2-qavat zali pastdagi zaldan zina kengligicha (g'arbga) kattaroq: zina bo'shlig'i zal ichida qoladi,
+    // uning g'arbida yo'lak — hammom eshigi zina bo'shlig'iga emas, shu yo'lakka ochiladi
+    const hall0 = rooms.find((r) => r.type === 'hall');
+    const lx1 = r1(hall0.x1 - 1.3);
+    strip([beds >= 3 ? R('bedroom', 1) : R('study', 1), R('bath', 0.8)], xL, lx1, zM, zF, 1);
+    strip([R('landing', 1)], lx1, xR, zM, zF, 1);
   } else {
     const back = [R('living', livW), R('kitchen', 1)];
     const front = [R('master', 1.2)];
@@ -330,6 +335,13 @@ function computeWalls(fr, floor, style, stairs) {
 
   // Ichki devorlar: zinapoya bo'ylab devor bo'lmasin (zal ichida)
   return out;
+}
+
+/** 2-qavat polidagi zina bo'shlig'i (g'arbiy cheti — pastdagi zal devorining ichki yuzasi) */
+export function stairVoid(plan) {
+  const st = plan.stairs;
+  const hall = plan.rooms.find((r) => r.type === 'hall');
+  return { x1: Math.max(st.x1 - 0.1, hall ? hall.x1 + INT_T / 2 : -Infinity), x2: st.x2 + 0.12, z1: st.z1, z2: st.z2 };
 }
 
 /** Xona tomoni bo'yicha bo'sh oraliqlar (mebel uchun) */

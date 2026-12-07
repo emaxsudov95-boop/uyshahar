@@ -65,11 +65,36 @@ function place(B, room, side, t, fy, fn, dz = 0, ry = 0, dx = 0) {
   B.pop();
 }
 
+let curPlan = null; // buildInterior paytida — eshik tabaqalarini tekshirish uchun
+/** Nuqta biror ochiq eshik tabaqasiga juda yaqinmi (kamera uning ortida qolib ketmasin) */
+function nearLeaf(floor, p, pad = 0.5) {
+  for (const w of curPlan?.walls || []) {
+    if (w.floor !== floor) continue;
+    for (const o of w.openings) {
+      const L = o.leaf;
+      if (!L) continue;
+      const e = w.c + L.sg * L.len;
+      const r = w.axis === 'x' ? [L.s, L.s + 0.06, Math.min(w.c, e), Math.max(w.c, e)] : [Math.min(w.c, e), Math.max(w.c, e), L.s, L.s + 0.06];
+      if (p.x > r[0] - pad && p.x < r[1] + pad && p.z > r[2] - pad && p.z < r[3] + pad) return true;
+    }
+  }
+  return false;
+}
+
 function makeView(room, fy, focusSide, focusT, lookY = 1.0, lookDepth = 0.6) {
   const opp = OPP[focusSide];
   const [a, b] = along(room, opp);
   const len = b - a;
-  const t = room.id % 2 ? a + Math.min(0.75, len * 0.3) : b - Math.min(0.75, len * 0.3);
+  const m = Math.min(0.75, len * 0.3);
+  // kamera eshik oldida (ochiq tabaqa ortida) turib qolmasin — eshiklardan uzoqroq nuqtani tanlaymiz
+  const doors = room.sides[opp].filter((o) => o.kind === 'door' || o.kind === 'arch' || o.kind === 'front');
+  const free = (t) => doors.every((o) => Math.abs(t - o.c) > o.w / 2 + 0.55);
+  const cands = room.id % 2 ? [a + m, b - m, (a + b) / 2] : [b - m, a + m, (a + b) / 2];
+  const camAt = (t) => {
+    const f = frame(room, opp, t);
+    return { x: f.x + f.nx * 0.5, z: f.z + f.nz * 0.5 };
+  };
+  const t = cands.find((t) => free(t) && !nearLeaf(room.floor, camAt(t))) ?? cands.find(free) ?? cands[0];
   const f = frame(room, opp, t);
   const ff = frame(room, focusSide, focusT);
   return {
@@ -223,11 +248,14 @@ const LAYOUT = {
     curtainsFor(B, room, fy, r);
     const pick = pickSide(room, {
       minLen: bedW + 0.2,
-      score: (s) => (room.ext[s] ? 0 : 0.6) + (room.sides[s].some((o) => o.kind === 'window') ? -1.5 : 0),
+      score: (s) => (room.ext[s] ? 0 : 0.6) + (room.sides[s].some((o) => o.kind === 'window') ? -3 : 0),
     });
     if (!pick) return centerView(room, fy);
     const { side, sp } = pick;
     const depth = depthFrom(room, side);
+    // karavot tepasidagi rasm deraza/parda ustiga tushmasin
+    const pw = bedW * 0.7;
+    const artOk = !room.sides[side].some((o) => (o.kind === 'window' || o.kind === 'glass') && Math.abs(o.c - sp.c) < o.w / 2 + pw / 2 + 0.7);
     place(B, room, side, sp.c, fy, () => {
       F.bed(B, bedW, master);
       if (sp.len >= bedW + 1.15) {
@@ -245,9 +273,7 @@ const LAYOUT = {
         F.bench(B, Math.min(1.4, bedW - 0.2));
         B.pop();
       }
-      B.push(0, 0, 0, 0);
-      F.painting(B, bedW * 0.7, 0.55, room.id + 11, 1.72);
-      B.pop();
+      if (artOk) F.painting(B, pw, 0.55, room.id + 11, 1.72);
     });
     // shkaf
     const wd = pickSide(room, { minLen: 1.2, exclude: [side, depth < 3.6 ? OPP[side] : 'x'] });
@@ -503,6 +529,7 @@ export function setRoomLight(room, on) {
 
 export function buildInterior(plan, property) {
   const shell = buildShell(plan, property, { city: false });
+  curPlan = plan;
   const r = rng((property.plot || property.towerFloor || 3) * 17 + 1);
   const fb = [new Builder(), new Builder()];
   const ctx = { style: plan.style, sofa: shell.kit.interior?.sofa, cabinet: shell.kit.interior?.cabinet };

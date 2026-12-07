@@ -209,7 +209,7 @@ export class Jobs {
     this._ensureMarker();
     const me = playerXZ(s);
     if (kind === 'taxi') {
-      if (!s.driving) s.summonCar();
+      if (!s.driving) s.summonCar(false); // ish uchun — darhol (animatsiyasiz)
       if (!s.driving) return;
       const from = this._pick(me, 50, 260);
       const to = this._pick(from, 160, 900);

@@ -744,6 +744,7 @@ world = new World(document.getElementById('scene'), pins, {
   },
   onToast: (msg) => toast(msg, 'warn'),
   onPresence: (p) => net.presence(p),
+  playerId: () => store.get().user?._id || 'guest',
   async onRaceFinish(time) {
     const s = store.get();
     if (!s.user || s.offline) return toast(`🏁 Natija: ${time.toFixed(2)} s — pul olish uchun tizimga kiring`, 'warn');

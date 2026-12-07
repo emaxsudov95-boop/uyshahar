@@ -3,6 +3,7 @@
 //  Erkin turadigan buyumlar (stol, gilam, orol) markazi (0,0) da.
 import * as THREE from 'three';
 import { paintingTexture, rng } from './textures.js';
+import { mat } from './materials.js';
 
 const paintMats = new Map();
 function paintingMat(seed) {
@@ -161,9 +162,11 @@ export function kitchenRun(b, len, opts = {}) {
   for (const [ox, oz] of [[-0.15, -0.12], [0.15, -0.12], [-0.15, 0.12], [0.15, 0.12]]) b.add(new THREE.RingGeometry(0.06, 0.08, 20), 'steel', { x: cx + ox, y: h + 0.052, z: d / 2 + oz, rx: -Math.PI / 2 });
   b.box('blackGlass', 0.58, 0.5, 0.01, cx, 0.45, d - 0.015);
   b.box('steel', 0.5, 0.02, 0.03, cx, 0.68, d - 0.005);
-  // so'rg'ich
-  b.box('steel', 0.7, 0.08, 0.48, cx, 1.62, 0.26);
-  b.box('steel', 0.26, 0.9, 0.24, cx, 2.1, 0.13);
+  // so'rg'ich: shiftgacha quvur. Deraza tomonda — deraza oldida turmasin, plita ichidagi (downdraft) so'rg'ich
+  if (!opts.window) {
+    b.box('steel', 0.7, 0.08, 0.48, cx, 1.62, 0.26);
+    b.box('steel', 0.26, 2.95 - 1.66, 0.24, cx, (1.66 + 2.95) / 2, 0.13);
+  } else b.box('steel', 0.6, 0.012, 0.06, cx, h + 0.046, 0.12);
   // yuqori shkaflar
   if (!opts.window) {
     for (const [a, z] of [[x0, cx - 0.4], [cx + 0.4, x1]]) {
@@ -239,10 +242,24 @@ export function diningTable(b, len = 2.0, r = rng(8)) {
   void r;
 }
 
+const shadeMats = new Map();
+/** Abajur materiali ikki tomonlama: pastdan qaralganda ichki yuzasi ham ko'rinadi (aks holda "teshik" bo'lib qolardi) */
+function shadeMat(key) {
+  if (!shadeMats.has(key)) {
+    const m = mat(key).clone();
+    m.side = THREE.DoubleSide;
+    shadeMats.set(key, m);
+  }
+  return shadeMats.get(key);
+}
+
 export function pendant(b, y, ceil, key = 'metalBlack') {
-  b.cyl('carbon', 0.004, 0.004, ceil - y, 0, (ceil + y) / 2, 0, 4);
-  b.add(new THREE.SphereGeometry(0.17, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), key, { y: y - 0.02 });
-  b.sphere('bulb', 0.05, 0, y - 0.06, 0, { seg: 10, segY: 6 });
+  b.cyl('carbon', 0.004, 0.004, ceil - y - 0.1, 0, (ceil + y + 0.1) / 2, 0, 4);
+  b.add(new THREE.SphereGeometry(0.17, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), shadeMat(key), { y: y - 0.02 });
+  b.cyl(key, 0.025, 0.03, 0.06, 0, y + 0.17, 0, 10); // patron qopqog'i
+  b.cyl('cabinetWhite', 0.06, 0.06, 0.012, 0, ceil - 0.006, 0, 16); // shiftdagi rozetka
+  // lampochka abajur ichida (ilgari abajur ostida osilib qolardi)
+  b.sphere('bulb', 0.045, 0, y + 0.04, 0, { seg: 10, segY: 6 });
 }
 
 export function ceilingLamp(b, ceil) {

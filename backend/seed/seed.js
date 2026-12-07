@@ -7,7 +7,7 @@ import { extraApartments, extraHouses, extraTowerUnits, extraVillage, mahallaHou
 import { START_BALANCE } from '../game/rules.js';
 import { CITY_PLOT_COUNT, plotInfo } from '../game/city.js';
 
-const SEED_VERSION = 6; // 5: Elyor Tower qavatlari; 6: Chinorli va Yangiobod mahallalari, uylarga mahalla nomi
+const SEED_VERSION = 7; // 5: Elyor Tower qavatlari; 6: Chinorli va Yangiobod mahallalari, uylarga mahalla nomi; 7: kengaytirilgan qishloq (125–140)
 
 async function ensureAdmin() {
   const email = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
@@ -48,7 +48,7 @@ export async function ensureSeed({ reset = false } = {}) {
   const usedFloors = (await Property.find({ kind: 'apartment', slot: { $exists: false } }).select('towerFloor')).map((p) => p.towerFloor);
   const houses = ver < 2 ? extraHouses().filter((h) => !usedPlots.has(h.plot)) : [];
   const apts = ver < 2 ? extraApartments(usedFloors) : [];
-  const village = ver < 3 ? extraVillage().filter((h) => !usedPlots.has(h.plot)) : [];
+  const village = [...(ver < 3 ? extraVillage() : []), ...(ver < 7 ? extraVillage(125, 140) : [])].filter((h) => !usedPlots.has(h.plot));
   const mahalla = ver < 6 ? mahallaHouses(plotInfo).filter((h) => !usedPlots.has(h.plot)) : [];
   if (ver < 6) {
     // shahardagi barcha uylarga o'z mahallasining nomi (tuman) — ro'yxatda qidirish va saralash uchun

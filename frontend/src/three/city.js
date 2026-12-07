@@ -7,7 +7,7 @@ import { rng } from './textures.js';
 import {
   BLOCKS, BRIDGE, BUSINESS, BUSINESS_AREA, EDGE, EDGE_N, EDGE_X, FAR_SHORE, PARK, PLOT_W, RACE, ROADS_X, ROADS_Z, ROAD_W,
   SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER, bridgeX, bridgeDeck,
-  LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X,
+  LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X, OFFROAD, PASTURES, WORLD, RESTAURANT,
 } from './layout.js';
 import { matVariant } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -25,8 +25,19 @@ export function buildCity(trees) {
   b.flat('lawnDark', 3400, 1700 + SHORE_Z, 0, 0, -(1700 - SHORE_Z) / 2 - SHORE_Z + SHORE_Z, {});
   // ── Ko'l ──
   b.flat('seaWater', 6000, 3000, 0, -0.55, SHORE_Z + 1500 - 10);
-  // qarama-qarshi qirg'oq (boshqa viloyat)
-  b.flat('lawnDark', 6000, 2000, 0, 0.02, FAR_SHORE + 1000);
+  // qarama-qarshi qirg'oq (boshqa viloyat) — tepaliklar hududi (countryside.js) bundan mustasno
+  {
+    const O = OFFROAD,
+      X1 = -3000,
+      X2 = 3000,
+      Z1 = FAR_SHORE,
+      Z2 = FAR_SHORE + 2000;
+    const rect = (x1, x2, z1, z2) => b.flat('lawnDark', x2 - x1, z2 - z1, (x1 + x2) / 2, 0.02, (z1 + z2) / 2);
+    rect(X1, X2, Z1, O.z1);
+    rect(X1, X2, O.z2, Z2);
+    rect(X1, O.x1, O.z1, O.z2);
+    rect(O.x2, X2, O.z1, O.z2);
+  }
   b.add(new THREE.PlaneGeometry(6000, 16), 'sand', { x: 0, y: -0.3, z: FAR_SHORE - 6, rx: -Math.PI / 2 - 0.07 });
 
   buildRoads(b, r);
@@ -442,7 +453,7 @@ function buildWaterfront(b, trees, r) {
   for (let x = -X + 8; x < X; x += 16) {
     if (Math.abs(x - TOWER.x) < TOWER.w / 2 + 6) continue;
     trees.add('palm', x, z2 - 3, 1, SW_H);
-    trees.add('palm', x + 8, z1 + 3, 0.9, SW_H);
+    if (Math.abs(x + 8 - RESTAURANT.x) > RESTAURANT.w / 2) trees.add('palm', x + 8, z1 + 3, 0.9, SW_H); // restoran eshigi oldida emas
     bench(b, x + 4, SW_H, z2 - 1.2, Math.PI);
   }
   for (let x = -X + 4; x < X; x += 20) {
@@ -622,19 +633,51 @@ function buildVillage(b, trees, r) {
     const m = crops[Math.floor(r() * crops.length)];
     for (let s = 0; s < 6; s++) b.flat(m, 80, 8, fx, 0.05, fz + s * 10 - 25);
   }
-  // qishloq atrofidagi daraxtlar va mevali bog'lar
-  for (let i = 0; i < 260; i++) {
-    const x = FIELDS_X - 260 + r() * 700,
-      z = FAR_SHORE + 20 + r() * 420;
+  // qishloq atrofidagi daraxtlar va mevali bog'lar (yaylovlar, dalalar va tepaliklar hududidan tashqarida)
+  const inPasture = (x, z) => PASTURES.some((p) => x > p.x1 - 6 && x < p.x2 + 6 && z > p.z1 - 6 && z < p.z2 + 6);
+  const inOffroad = (x, z) => x > OFFROAD.x1 - 2 && x < OFFROAD.x2 + 2 && z > OFFROAD.z1 - 2 && z < OFFROAD.z2 + 2;
+  for (let i = 0; i < 900; i++) {
+    const x = WORLD.x1 + 8 + r() * (BRIDGE.x + 125 - WORLD.x1),
+      z = FAR_SHORE + 20 + r() * (WORLD.z2 + 160 - FAR_SHORE);
     const inVillage = x > x0 - 12 && x < x1 + 12 && z > z0 - 12 && z < z1 + 12;
     const inFields = x < FIELDS_X + 55 && x > FIELDS_X - 240 && z < FAR_SHORE + 448;
-    if (inVillage || inFields || Math.abs(x - BRIDGE.x) < 12) continue;
+    if (inVillage || inFields || inPasture(x, z) || inOffroad(x, z) || Math.abs(x - BRIDGE.x) < 12) continue;
     trees.add(r() < 0.3 ? 'tall' : 'round', x, z, 0.85 + r() * 0.5);
   }
   for (const bl of VILLAGE_BLOCKS) {
     const o = PLOT_W / 2 + 1.5;
     for (let s = -20; s <= 20; s += 20) trees.add('round', bl.x + s, bl.z - o, 0.7, 0.1);
   }
+  // ko'prikdan tushganda qishloq darvozasi (yog'och ravoq, ustida nomi)
+  const gz = z0 - 14,
+    gx = BRIDGE.x;
+  const wood = matVariant('deckWood', 0x7a5536);
+  for (const s of [-1, 1]) {
+    b.box(wood, 0.5, 6.2, 0.5, gx + s * 6.4, 3.1, gz);
+    b.box('fountainStone', 0.9, 0.6, 0.9, gx + s * 6.4, 0.3, gz);
+    SKYLINE_BOXES.push({ x1: gx + s * 6.4 - 0.6, x2: gx + s * 6.4 + 0.6, z1: gz - 0.6, z2: gz + 0.6 });
+  }
+  b.box(wood, 14.4, 0.45, 0.6, gx, 6.1, gz);
+  b.box(matVariant('roofTiles', 0x9a4a32), 15.6, 0.25, 1.6, gx, 6.5, gz);
+  const sign = canvasMat(
+    1024,
+    200,
+    (g, w, h) => {
+      g.fillStyle = '#3b2a1c';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#d9b77a';
+      g.lineWidth = 10;
+      g.strokeRect(12, 12, w - 24, h - 24);
+      g.fillStyle = '#f3e3bf';
+      g.font = '800 92px Manrope, "Segoe UI", Arial, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText("BOG'LI QISHLOQ", w / 2, h / 2 + 4, w - 70);
+    },
+    0.15
+  );
+  for (const s of [-1, 1]) b.add(new THREE.PlaneGeometry(9, 1.75), sign, { x: gx, y: 5.0, z: gz + s * 0.32, ry: s > 0 ? 0 : Math.PI });
+  b.box(wood, 9.4, 0.12, 0.5, gx, 4.08, gz);
 }
 
 // ─────────── Biznes markazi maydoni ───────────

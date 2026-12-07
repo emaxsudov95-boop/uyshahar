@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Engine } from './engine.js';
 import { buildCity, buildTower, updateCity } from './city.js';
+import { buildCountryside } from './countryside.js';
 import { buildBuilding, buildLot } from './plot.js';
 import { Builder } from './builder.js';
 import { buildInterior, setRoomLight } from './interior.js';
@@ -12,6 +13,7 @@ import { towerName } from '../utils.js';
 import { Trees } from './trees.js';
 import { Traffic } from './traffic.js';
 import { People } from './people.js';
+import { Restaurant } from './restaurant.js';
 import { progress } from './assets.js';
 import { Walker } from './walker.js';
 import { FurnitureEditor } from './editor.js';
@@ -65,6 +67,13 @@ export class World {
     this.trees = new Trees();
     this.city = buildCity(this.trees);
     this.scene.add(this.city);
+    // qishloq orti: tepaliklar, offroad yo'l, botqoqlar, fermalar va hayvonlar
+    this.country = buildCountryside(this.trees);
+    this.scene.add(this.country.group);
+    this.animals = this.country.animals;
+    // sohil bo'yidagi SENSEY RESTAURANT (oshxona, bar, terassa)
+    this.restaurant = new Restaurant(this.trees);
+    this.scene.add(this.restaurant.group);
     this.tower = buildTower();
     this.scene.add(this.tower.group);
     // biznes markazi va shahar markazidagi osmono'par binolar (har qavati — alohida kvartira)
@@ -1268,6 +1277,13 @@ export class World {
     updateCity(time); // svetoforlar
     this.traffic.update(dt, cam);
     this.people.update(dt, cam, this.traffic.pedestrian); // piyoda o'yinchini odamlar aylanib o'tadi
+    // hayvonlar: ko'chadagi o'yinchidan (piyoda yoki mashinada) qochadi
+    const st = this.street;
+    const me = st.active ? (st.driving ? { x: st.driving.x, z: st.driving.z, car: true, speed: st.driving.speed } : { x: st.pos.x, z: st.pos.z, car: false, speed: 0 }) : null;
+    this.country.update(dt, time, cam, me, this.engine.nightFactor || 0);
+    // SENSEY RESTAURANT: oshpazlar, ofitsiant, barmen (odam modellari yuklangach paydo bo'ladi)
+    if (!this.restaurant.spawned && this.people.ready) this.restaurant.spawn(this.people);
+    this.restaurant.update(dt, cam, me && !me.car ? me : null, this.engine.nightFactor || 0);
     this.friends.update(dt);
     this._updatePins();
   }

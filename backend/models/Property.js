@@ -2,8 +2,8 @@ import mongoose from 'mongoose';
 
 // 1–38 — markaz va ikkinchi halqa, 39–70 — Chinorli va Yangiobod mahallalari
 export const PLOT_COUNT = 70;
-// Qishloq uchastkalari ko'prikning narigi tomonida: 101–124
-export const VILLAGE_PLOTS = { from: 101, to: 124 };
+// Qishloq uchastkalari ko'prikning narigi tomonida: 101–124, kengaytirilgan qishloq — 125–140
+export const VILLAGE_PLOTS = { from: 101, to: 140 };
 export const isValidPlot = (n) => (n >= 1 && n <= PLOT_COUNT) || (n >= VILLAGE_PLOTS.from && n <= VILLAGE_PLOTS.to);
 export const allPlots = () => [
   ...Array.from({ length: PLOT_COUNT }, (_, i) => i + 1),

@@ -1,6 +1,6 @@
 // Uy ichida "odamdek" yurish: devorlar to'sadi, eshik va arkalardan o'tiladi, zinadan qavatga chiqiladi.
 // Barcha hisob-kitoblar uyning lokal koordinatalarida (reja koordinatalari) olib boriladi.
-import { EXT_T, FLOOR_H, INT_T, floorY } from './plan.js';
+import { EXT_T, FLOOR_H, INT_T, floorY, stairVoid } from './plan.js';
 
 const PASSABLE = new Set(['door', 'arch', 'lift']);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -40,11 +40,25 @@ export class Walker {
     const st = plan.stairs;
     if (st) {
       const top = st.z1 + (st.z2 - st.z1) * 0.25;
+      const v = stairVoid(plan);
       // 1-qavat: zinaga faqat pastki uchidan kiriladi (yon tomonda panjara)
       this.rects[0].push({ x1: st.x2, x2: st.x2 + 0.06, z1: st.z1, z2: st.z2 - 0.9 });
-      // 2-qavat: bo'shliq atrofida panjara, faqat yuqori uchidan tushiladi
-      this.rects[1].push({ x1: st.x2 + 0.09, x2: st.x2 + 0.15, z1: top, z2: st.z2 });
-      this.rects[1].push({ x1: st.x1 - 0.1, x2: st.x2 + 0.15, z1: st.z2, z2: st.z2 + 0.06 });
+      // 2-qavat: bo'shliq atrofida panjara (sharq, g'arb, janub), faqat yuqori uchidan tushiladi
+      this.rects[1].push({ x1: v.x2 - 0.03, x2: v.x2 + 0.03, z1: top, z2: st.z2 });
+      this.rects[1].push({ x1: v.x1 - 0.03, x2: v.x1 + 0.03, z1: top, z2: st.z2 });
+      this.rects[1].push({ x1: v.x1, x2: v.x2 + 0.03, z1: st.z2, z2: st.z2 + 0.06 });
+    }
+    // ochiq turgan ichki eshik tabaqalari ham to'sadi (ilgari ulardan o'tib ketilardi)
+    for (const w of plan.walls) {
+      for (const o of w.openings) {
+        const L = o.leaf;
+        if (!L) continue;
+        this.rects[w.floor].push(
+          w.axis === 'x'
+            ? { x1: L.s, x2: L.s + 0.06, z1: Math.min(w.c, w.c + L.sg * L.len), z2: Math.max(w.c, w.c + L.sg * L.len) }
+            : { x1: Math.min(w.c, w.c + L.sg * L.len), x2: Math.max(w.c, w.c + L.sg * L.len), z1: L.s, z2: L.s + 0.06 }
+        );
+      }
     }
   }
 

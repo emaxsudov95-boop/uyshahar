@@ -207,6 +207,8 @@ export class CarAudio {
     this.screech = this._noiseChain('bandpass', 2300, 6);
     this.wind = this._noiseChain('lowpass', 650, 0.7);
     this.nitro = this._noiseChain('highpass', 3200, 0.7);
+    this.splash = this._noiseChain('lowpass', 750, 0.9); // botqoqda suv/loy shaloplashi
+    this.animalT = 2;
     this.engine = null;
     this.kind = null;
     this.voices = [];
@@ -415,6 +417,43 @@ export class CarAudio {
     }
   }
 
+  /** Mashina eshigi: open — qulf "chiq" etishi, aks holda — eshik yopilishining bo'g'iq "gup" ovozi */
+  door(open) {
+    const ac = this.ac;
+    if (!ac || !this.enabled) return;
+    const t = ac.currentTime;
+    const burst = (type, freq, q, gain, dur, at = 0) => {
+      const n = ac.createBufferSource();
+      n.buffer = this.noise;
+      const f = ac.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(gain, t + at);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+      n.connect(f).connect(g).connect(this.master);
+      n.start(t + at, Math.random());
+      n.stop(t + at + dur + 0.05);
+    };
+    if (open) {
+      burst('bandpass', 2600, 4, 0.16, 0.05); // qulf tilchasi
+      burst('bandpass', 1400, 3, 0.08, 0.12, 0.05);
+    } else {
+      burst('lowpass', 420, 0.8, 0.55, 0.25); // og'ir eshik zarbasi
+      burst('bandpass', 1900, 5, 0.12, 0.06, 0.01); // qulf "chiq"
+      const o = ac.createOscillator();
+      o.frequency.setValueAtTime(70, t);
+      o.frequency.exponentialRampToValueAtTime(40, t + 0.2);
+      const og = ac.createGain();
+      og.gain.setValueAtTime(0.5, t);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.connect(og).connect(this.master);
+      o.start(t);
+      o.stop(t + 0.3);
+    }
+  }
+
   /** Har kadr: street — StreetMode */
   update(dt, street) {
     if (!this.active || !this.enabled || dt <= 0) return;
@@ -457,14 +496,102 @@ export class CarAudio {
       this.wind.g.gain.setTargetAtTime(Math.pow(v / 80, 2) * 0.16, t, 0.2);
       this.wind.f.frequency.setTargetAtTime(400 + v * 12, t, 0.2);
       this.nitro.g.gain.setTargetAtTime(c.nitro && c.throttle > 0 && v > 3 ? 0.05 : 0, t, 0.08);
+      // botqoqda: g'ildiraklar ostidan suv va loy shaloplashi
+      const wet = c.wet || 0;
+      this.splash.g.gain.setTargetAtTime(wet * clamp(v / 8, 0, 1) * 0.3, t, 0.12);
+      this.splash.f.frequency.setTargetAtTime(500 + v * 40 + Math.sin(t * 7) * 120, t, 0.1);
       // urilish / sakrab tushish
       if (c.hit > 3 && this.hitT === 0) {
         this._thump(c.hit);
         this.hitT = 0.25;
       }
       c.hit = 0;
-    }
+    } else this.splash.g.gain.setTargetAtTime(0, t, 0.1);
     this._traffic(dt, street);
+    this._animals(dt);
+  }
+
+  /** Qishloq hayvonlari: yaqindagi hayvon vaqti-vaqti bilan ovoz chiqaradi (qo'rqib qochsa — tez-tez) */
+  _animals(dt) {
+    const an = this.world.animals;
+    if (!an) return;
+    this.animalT -= dt;
+    if (this.animalT > 0) return;
+    const cam = this.world.camera;
+    const p = cam.position;
+    const n = an.nearest(p.x, p.z, 60);
+    if (!n) {
+      this.animalT = 1.5;
+      return;
+    }
+    const a = n.a;
+    const scared = a.state === 'flee';
+    this.animalT = scared ? 1.2 + Math.random() * 2 : 3 + Math.random() * 7;
+    const dir = cam.getWorldDirection(this._dir2 || (this._dir2 = p.clone()));
+    const hl = Math.hypot(dir.x, dir.z) || 1;
+    const pan = clamp(((a.x - p.x) * (-dir.z / hl) + (a.z - p.z) * (dir.x / hl)) / (n.d + 1), -0.85, 0.85);
+    const gain = Math.pow(clamp(1 - n.d / 60, 0, 1), 1.5) * 0.55;
+    if (gain > 0.01) this._call(a.kind, gain, pan, a.s || 1);
+  }
+
+  /** Hayvon ovozi sintezi: mo'-o (sigir), kishnash (ot), ma'rash (qo'y, echki), qaqillash (tovuq, o'rdak) */
+  _call(kind, gain, pan, size = 1) {
+    const ac = this.ac;
+    const t = ac.currentTime + 0.02;
+    const p = ac.createStereoPanner();
+    p.pan.value = pan;
+    const out = ac.createGain();
+    out.gain.value = gain;
+    out.connect(p).connect(this.master);
+    const voice = (type, f0, f1, dur, at, formant, q, trem = 0, depth = 0, vol = 1) => {
+      const o = ac.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(f0 / size, t + at);
+      o.frequency.exponentialRampToValueAtTime(f1 / size, t + at + dur);
+      const f = ac.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = formant;
+      f.Q.value = q;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(vol, t + at + Math.min(0.08, dur * 0.25));
+      g.gain.setValueAtTime(vol, t + at + dur * 0.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+      let node = o.connect(f).connect(g);
+      if (trem) {
+        // titroq ovoz (qo'y "ba-a-a", ot kishnashi)
+        const lfo = ac.createOscillator();
+        lfo.frequency.value = trem;
+        const lg = ac.createGain();
+        lg.gain.value = depth;
+        const tg = ac.createGain();
+        tg.gain.value = 1 - depth;
+        lfo.connect(lg).connect(tg.gain);
+        node = g.connect(tg);
+        lfo.start(t + at);
+        lfo.stop(t + at + dur + 0.05);
+      }
+      node.connect(out);
+      o.start(t + at);
+      o.stop(t + at + dur + 0.05);
+    };
+    if (kind === 'cow') {
+      voice('sawtooth', 105, 92, 1.4, 0, 480, 1.4, 4, 0.12, 1);
+      voice('sawtooth', 105, 94, 1.4, 0, 1050, 3, 0, 0, 0.3);
+    } else if (kind === 'horse') {
+      voice('sawtooth', 720, 380, 1.1, 0, 1400, 2, 15, 0.5, 0.8);
+      voice('square', 950, 560, 0.45, 0, 2100, 3, 19, 0.5, 0.25);
+    } else if (kind === 'sheep') {
+      voice('sawtooth', 320, 285, 0.8, 0, 1000, 2.2, 22, 0.55, 1);
+    } else if (kind === 'goat') {
+      voice('sawtooth', 440, 380, 0.65, 0, 1300, 2.2, 27, 0.6, 1);
+    } else if (kind === 'chicken') {
+      for (let i = 0; i < 3; i++) voice('square', 540 + Math.random() * 90, 400, 0.07, i * 0.15, 1500, 2, 0, 0, 0.5);
+      voice('sawtooth', 720, 470, 0.28, 0.47, 1600, 2.5, 0, 0, 0.8);
+    } else if (kind === 'duck') {
+      voice('sawtooth', 430, 300, 0.16, 0, 950, 4, 0, 0, 1);
+      voice('sawtooth', 420, 290, 0.2, 0.24, 950, 4, 0, 0, 1);
+    }
   }
 
   _traffic(dt, street) {

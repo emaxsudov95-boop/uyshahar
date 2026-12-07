@@ -33,6 +33,9 @@ export const EDGE = EDGE_S;
 export const SHORE_Z = EDGE_S + 41;
 
 export const TOWER = { x: 0, z: EDGE_S + 22, w: 24, d: 24, floors: 28, floorH: 3.6, baseH: 7.2 };
+/** Sohil bo'yidagi SENSEY RESTAURANT (Sensey Tower'ning g'arbida): eshigi shimolda (ko'cha tomonda),
+ *  janubda — ko'lga qaragan terassa; g'arbiy qismida ochiq oshxona */
+export const RESTAURANT = { x: -46, z: EDGE_S + 19.5, w: 30, d: 19, terrace: 3.4 };
 
 const S = SPACING;
 // Asl 8 ta kvartal (1–16 uchastkalar) — tartibi o'zgarmasin
@@ -112,12 +115,96 @@ export function bridgeDeck(z) {
 // qishloq — ko'prikning narigi uchida (tor tuproq yo'llar, 70 m qadam)
 const VX = BRIDGE.x,
   VZ = FAR_SHORE + 63;
-export const VILLAGE_ROADS_X = [VX - 280, VX - 210, VX - 140, VX - 70, VX];
-export const VILLAGE_ROADS_Z = [VZ, VZ + 70, VZ + 140, VZ + 210];
+export const VILLAGE_ROADS_X = [VX - 350, VX - 280, VX - 210, VX - 140, VX - 70, VX];
+export const VILLAGE_ROADS_Z = [VZ, VZ + 70, VZ + 140, VZ + 210, VZ + 280];
 export const VILLAGE_BLOCKS = [];
 for (const z of [VZ + 35, VZ + 105, VZ + 175]) for (const x of [VX - 245, VX - 175, VX - 105, VX - 35]) VILLAGE_BLOCKS.push({ x, z });
+// kengaytirilgan qishloq: shimolda 4-qator va g'arbda 5-ustun (eski uchastkalar raqami o'zgarmaydi — 125–140)
+for (const x of [VX - 245, VX - 175, VX - 105, VX - 35]) VILLAGE_BLOCKS.push({ x, z: VZ + 245 });
+for (const z of [VZ + 35, VZ + 105, VZ + 175, VZ + 245]) VILLAGE_BLOCKS.push({ x: VX - 315, z });
 /** Qishloq dalalari (g'arbda) */
-export const FIELDS_X = VX - 365;
+export const FIELDS_X = VX - 445;
+
+// ─── Qishloq orti: tepaliklar, offroad yo'l va botqoqlar ───
+/** Tepalikli hudud (chegarasida yer sathi asta-sekin tekislanadi) */
+export const OFFROAD = { x1: VX - 480, x2: VX + 60, z1: VZ + 300, z2: VZ + 680 };
+/** Botqoqlar: markaz va radius (offroad yo'l ularning ichidan o'tadi) */
+export const SWAMPS = [
+  { x: VX - 292, z: VZ + 382, r: 30 },
+  { x: VX - 205, z: VZ + 606, r: 26 },
+  { x: VX - 66, z: VZ + 468, r: 34 },
+  { x: VX - 412, z: VZ + 522, r: 24 },
+];
+export const SWAMP_LEVEL = -0.2; // botqoq suvi sathi
+const SWAMP_BED = -0.78; // botqoq tubi
+/** Offroad yo'l (yopiq halqa, nazorat nuqtalari) va qishloqdan unga kiradigan yo'l */
+export const TRAIL_LOOP = [
+  [-140, 336], [-212, 352], [-292, 382], [-372, 410], [-426, 468], [-412, 522], [-382, 588], [-300, 632],
+  [-205, 606], [-128, 634], [-42, 618], [8, 560], [-24, 506], [-66, 468], [-92, 400],
+].map(([x, z]) => [VX + x, VZ + z]);
+export const TRAIL_SPUR = [
+  [VX - 140, VZ + 282],
+  [VX - 140, VZ + 336],
+];
+/** Yaylovlar (hayvonlar yuradigan, atrofi devor bilan o'ralgan joylar); gate — darvoza tomoni */
+export const PASTURES = [
+  { id: 'cows', x1: VX + 12, x2: VX + 92, z1: VZ + 6, z2: VZ + 92, gate: 'w', barn: 'e' },
+  { id: 'horses', x1: VX + 12, x2: VX + 92, z1: VZ + 112, z2: VZ + 210, gate: 'w', barn: 'e' },
+  { id: 'sheep', x1: FIELDS_X - 345, x2: FIELDS_X - 245, z1: VZ - 12, z2: VZ + 120, gate: 'e', barn: 'w' },
+  { id: 'goats', x1: VX - 475, x2: VX - 410, z1: VZ + 590, z2: VZ + 665, gate: 's', barn: 'n' },
+];
+
+const smooth01 = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+/** Tepaliklar balandligi (botqoqlar o'yilgan) — offroad hududida, boshqa joyda 0 */
+export function terrainH(x, z) {
+  const O = OFFROAD;
+  if (x <= O.x1 || x >= O.x2 || z <= O.z1 || z >= O.z2) return 0;
+  const e = Math.min(x - O.x1, O.x2 - x, z - O.z1, O.z2 - z);
+  const raw =
+    6.5 * Math.sin(x * 0.019 + 0.7) * Math.sin(z * 0.023 + 1.9) +
+    3.2 * Math.sin(x * 0.043 - z * 0.029 + 2.3) +
+    1.3 * Math.sin(x * 0.097 + z * 0.081 + 0.4) +
+    0.45 * Math.sin(x * 0.21 - z * 0.17) +
+    1.5;
+  // yumshoq max(0, raw): tepaliklar orasida tekis o'tloqlar
+  let h = ((raw + Math.sqrt(raw * raw + 3)) / 2) * smooth01(e / 45);
+  for (const s of SWAMPS) {
+    const dx = x - s.x,
+      dz = z - s.z;
+    const d2 = dx * dx + dz * dz;
+    const R = s.r * 1.75;
+    if (d2 > R * R) continue;
+    const d = (Math.sqrt(d2) / s.r) * (1 + 0.13 * Math.sin(Math.atan2(dz, dx) * 3 + s.x));
+    const m = 1 - smooth01((d - 0.72) / 0.95);
+    h = h * (1 - m) + SWAMP_BED * m;
+  }
+  return h;
+}
+/** Offroad yo'lining silliq nuqtalari (yopiq halqa, taxminan step m oraliqda) — Catmull-Rom egri chizig'i */
+export function trailPoints(step = 2) {
+  const P = TRAIL_LOOP,
+    n = P.length,
+    out = [];
+  const f = (a, b, c, d, t) => {
+    const t2 = t * t;
+    return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t2 * t);
+  };
+  for (let i = 0; i < n; i++) {
+    const p0 = P[(i - 1 + n) % n],
+      p1 = P[i],
+      p2 = P[(i + 1) % n],
+      p3 = P[(i + 2) % n];
+    const k = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let j = 0; j < k; j++) out.push([f(p0[0], p1[0], p2[0], p3[0], j / k), f(p0[1], p1[1], p2[1], p3[1], j / k)]);
+  }
+  return out;
+}
+
+/** Botqoq suvining shu nuqtadagi chuqurligi (0 — quruq yer) */
+export function swampDepth(x, z) {
+  const h = terrainH(x, z);
+  return h < SWAMP_LEVEL ? SWAMP_LEVEL - h : 0;
+}
 
 // ─── Biznes markazi (shaharning sharqi): sotib olinadigan osmono'par binolar ───
 const BX = EDGE_X + 61; // birinchi qator binolar
@@ -149,7 +236,7 @@ export function towerOf(slot) {
 export const RACE = { cx: 0, cz: EDGE_N - 115, half: 100, r: 45, w: 14 };
 
 /** Yurish/haydash mumkin bo'lgan dunyo chegarasi */
-export const WORLD = { x1: FIELDS_X - 260, x2: BUSINESS_AREA.x2 + 260, z1: RACE.cz - 470, z2: VZ + 330 };
+export const WORLD = { x1: FIELDS_X - 380, x2: BUSINESS_AREA.x2 + 260, z1: RACE.cz - 470, z2: OFFROAD.z2 + 40 };
 /** Trassa markaziy chizig'i bo'yicha nazorat nuqtalari (1 aylana, start/finish — pastki to'g'ri yo'lda) */
 export function raceCheckpoints() {
   const { cx, cz, half, r } = RACE;
@@ -168,8 +255,9 @@ export function raceCheckpoints() {
   return pts.map(([x, z]) => ({ x, z }));
 }
 
-/** Yer sathi balandligi (ko'prik ustida ko'tariladi) */
+/** Yer sathi balandligi (ko'prik ustida ko'tariladi, qishloq ortida — tepaliklar va botqoqlar) */
 export function groundY(x, z) {
+  if (z > OFFROAD.z1) return terrainH(x, z);
   const B = BRIDGE;
   if (z < B.z1 || z > B.z2 || Math.abs(x - bridgeX(z)) > B.w / 2 + 0.5) return 0;
   return bridgeDeck(z);

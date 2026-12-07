@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { SPECS, buildKind, lightSpots, wheelGeometries } from './carModels.js';
 import { loadGLTF, loadTexture, MODELS } from './assets.js';
-import { carLoops, LANES, ROADS_X, ROADS_Z, ROAD_W } from './layout.js';
+import { BRIDGE, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, carLoops, groundY, LANES, ROADS_X, ROADS_Z, ROAD_W, trailPoints } from './layout.js';
 import { LIGHTS } from './city.js';
 
 const STOP_AT = ROAD_W / 2 + 5.4; // to'xtash chizig'i (zebradan oldin) chorraha markazidan shuncha uzoqda
@@ -41,6 +41,96 @@ const ROAD_MIX = ['sedan', 'suv', 'hatch', 'taxi', 'sport', 'coupe', 'van', 'pic
 const PARK_MIX = ['sedan', 'suv', 'sport', 'coupe', 'hatch', 'pickup', 'suv', 'sedan', 'van', 'coupe', 'hatch'];
 const MAX = 240;
 const SPORT_LOD = 70; // m: shundan uzoqda sport mashina yengil modelda
+
+/** Silliq ko'p burchakli yo'l: yopiq chiziq bo'ylab (har nuqtada y — yer sathi), burchaklari R radiusda yumaloqlangan */
+function polyPath(pts, { R = 6, n = 2, mix = null, noLights = true, roll: withRoll = false, speedMul = 1 } = {}) {
+  const out = [];
+  const N = pts.length;
+  for (let i = 0; i < N; i++) {
+    const p = pts[i],
+      prev = pts[(i - 1 + N) % N],
+      next = pts[(i + 1) % N];
+    const l1 = Math.hypot(p[0] - prev[0], p[1] - prev[1]),
+      l2 = Math.hypot(next[0] - p[0], next[1] - p[1]);
+    const d1x = (p[0] - prev[0]) / (l1 || 1),
+      d1z = (p[1] - prev[1]) / (l1 || 1);
+    const d2x = (next[0] - p[0]) / (l2 || 1),
+      d2z = (next[1] - p[1]) / (l2 || 1);
+    const turn = Math.abs(d1x * d2z - d1z * d2x);
+    if (turn < 0.05) {
+      out.push([p[0], p[1]]);
+      continue;
+    }
+    const r = Math.min(R, l1 / 2, l2 / 2);
+    const ax = p[0] - d1x * r,
+      az = p[1] - d1z * r,
+      bx = p[0] + d2x * r,
+      bz = p[1] + d2z * r;
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6;
+      out.push([ax * (1 - t) * (1 - t) + p[0] * 2 * t * (1 - t) + bx * t * t, az * (1 - t) * (1 - t) + p[1] * 2 * t * (1 - t) + bz * t * t]);
+    }
+  }
+  // uzun to'g'ri qismlarni bo'lib chiqamiz (ko'prik va tepaliklarda balandlik silliq o'zgarsin)
+  const dense = [];
+  for (let i = 0; i < out.length; i++) {
+    const a = out[i],
+      b = out[(i + 1) % out.length];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const k = Math.max(1, Math.ceil(L / 3));
+    for (let j = 0; j < k; j++) dense.push([a[0] + ((b[0] - a[0]) * j) / k, a[1] + ((b[1] - a[1]) * j) / k]);
+  }
+  const P = dense.map(([x, z]) => new THREE.Vector3(x, groundY(x, z) + 0.02, z));
+  const samples = [];
+  let total = 0;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i],
+      b = P[(i + 1) % P.length];
+    const len = a.distanceTo(b);
+    const hl = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    let roll = 0;
+    if (withRoll) {
+      // yon tomondagi qiyalik (mashina kuzovi yonboshlab turadi)
+      const lx = -(b.z - a.z) / hl,
+        lz = (b.x - a.x) / hl;
+      roll = -Math.atan2(groundY(a.x + lx * 0.8, a.z + lz * 0.8) - groundY(a.x - lx * 0.8, a.z - lz * 0.8), 1.6);
+    }
+    samples.push({ a, b, s: total, len, pitch: -Math.atan2(b.y - a.y, hl), roll });
+    total += len;
+  }
+  return { samples, total, n, mix, noLights, tilt: true, speedMul };
+}
+
+/** O'ng tomondan yurish uchun yo'l markazidan off m o'ngga surilgan chiziq (yopiq) */
+function offsetRight(pts, off) {
+  const N = pts.length;
+  return pts.map((p, i) => {
+    const a = pts[(i - 1 + N) % N],
+      b = pts[(i + 1) % N];
+    let d1x = p[0] - a[0],
+      d1z = p[1] - a[1],
+      d2x = b[0] - p[0],
+      d2z = b[1] - p[1];
+    const l1 = Math.hypot(d1x, d1z) || 1,
+      l2 = Math.hypot(d2x, d2z) || 1;
+    d1x /= l1;
+    d1z /= l1;
+    d2x /= l2;
+    d2z /= l2;
+    // o'ng tomon (mashina lokal −x): yo'nalish (dx, dz) uchun dunyoda (−dz, dx)
+    const n1x = -d1z,
+      n1z = d1x,
+      n2x = -d2z,
+      n2z = d2x;
+    let nx = n1x + n2x,
+      nz = n1z + n2z;
+    const nl = Math.hypot(nx, nz) || 1;
+    nx /= nl;
+    nz /= nl;
+    const miter = Math.min(2.5, 1 / Math.max(0.3, nx * n1x + nz * n1z));
+    return [p[0] + nx * off * miter, p[1] + nz * off * miter];
+  });
+}
 
 function loopPath(L) {
   // O'ng tomonlama harakat: soat yo'nalishida (ekranda) — yo'l markazidan ichkariga, aksincha — tashqariga;
@@ -91,7 +181,7 @@ function loopPath(L) {
   return { samples, total, n: L.n };
 }
 
-function samplePath(path, s, outPos) {
+function samplePath(path, s, outPos, car = null) {
   s = ((s % path.total) + path.total) % path.total;
   let lo = 0,
     hi = path.samples.length - 1;
@@ -103,7 +193,49 @@ function samplePath(path, s, outPos) {
   const seg = path.samples[lo];
   const t = seg.len > 0 ? (s - seg.s) / seg.len : 0;
   outPos.lerpVectors(seg.a, seg.b, t);
+  if (car && path.tilt) {
+    // ko'prik va tepaliklarda kuzov qiyaligi (keyingi bo'lak bilan silliq)
+    const nx = path.samples[(lo + 1) % path.samples.length];
+    car.pitch = seg.pitch + (nx.pitch - seg.pitch) * t;
+    car.roll = seg.roll + (nx.roll - seg.roll) * t;
+  }
   return Math.atan2(seg.b.x - seg.a.x, seg.b.z - seg.a.z);
+}
+
+/** Qishloq va ko'prik marshrutlari: shahar ↔ ko'prik ↔ qishloq, qishloq ichidagi halqalar va offroad yo'l */
+function countryPaths() {
+  const B = BRIDGE;
+  const VX = VILLAGE_ROADS_X,
+    VZ = VILLAGE_ROADS_Z;
+  const zs = ROADS_Z[ROADS_Z.length - 1];
+  const paths = [];
+  // 1) shahardan ko'prik orqali qishloqqa va qaytib (har ikki tomonda o'z qatori)
+  const stick = [[ROADS_X[0], zs], [B.x, zs], [B.x, B.z1]];
+  for (let z = B.z1 + 6; z < B.z2 - 3; z += 6) stick.push([bridgeX(z), z]);
+  stick.push([B.x, B.z2], [B.x, VZ[0]]);
+  const village = [[VX[0], VZ[0]], [VX[0], VZ[VZ.length - 1]], [VX[VX.length - 1], VZ[VZ.length - 1]]];
+  const city = [[ROADS_X[1], zs], [ROADS_X[1], ROADS_Z[ROADS_Z.length - 2]], [ROADS_X[0], ROADS_Z[ROADS_Z.length - 2]]];
+  const route = [...stick, ...village, ...[...stick].reverse(), ...city];
+  paths.push(polyPath(offsetRight(route, 2.2), { R: 7, n: 10, mix: ['sedan', 'suv', 'pickup', 'hatch', 'van', 'taxi', 'coupe', 'suv', 'pickup', 'bus'], speedMul: 1 }));
+  // 2) qishloq ichidagi halqalar (tor tuproq yo'llar — sekinroq)
+  const rects = [
+    [VX[0], VZ[0], VX[3], VZ[2], 3],
+    [VX[2], VZ[2], VX[5], VZ[4], 3],
+    [VX[1], VZ[1], VX[4], VZ[3], 2],
+  ];
+  for (const [x1, z1, x2, z2, n] of rects)
+    for (const cw of [true, false]) {
+      let pts = [[x1, z1], [x2, z1], [x2, z2], [x1, z2]];
+      if (!cw) pts = pts.reverse();
+      paths.push(polyPath(offsetRight(pts, 2.0), { R: 5, n, mix: ['pickup', 'hatch', 'suv', 'sedan', 'van', 'pickup'], speedMul: 0.72 }));
+    }
+  // 3) offroad yo'l: tepaliklar va botqoqlar orqali (yo'ltanlamaslar va pikaplar)
+  const trail = trailPoints(5);
+  for (const dir of [1, -1]) {
+    const pts = dir > 0 ? trail : [...trail].reverse();
+    paths.push(polyPath(offsetRight(pts, 1.6), { R: 3, n: 3, mix: ['suv', 'pickup', 'suv'], speedMul: 0.62, roll: true }));
+  }
+  return paths;
 }
 
 export class Traffic {
@@ -115,7 +247,7 @@ export class Traffic {
     this.garageVisible = new Set();
     this.ready = false;
     this.hasSport = false;
-    this.paths = carLoops().map(loopPath);
+    this.paths = [...carLoops().map(loopPath), ...countryPaths()];
   }
 
   _inst(geo, material, count = MAX, colored = false) {
@@ -189,13 +321,13 @@ export class Traffic {
     this.paths.forEach((path, pi) => {
       const n = path.n || 2;
       for (let k = 0; k < n; k++) {
-        const kind = this._kind(ROAD_MIX[ci % ROAD_MIX.length]);
+        const kind = this._kind(path.mix ? path.mix[k % path.mix.length] : ROAD_MIX[ci % ROAD_MIX.length]);
         const S = SPECS[kind];
         this.moving.push({
           path,
           s: (path.total / n) * k + pi * 13,
           speed: 0,
-          target: (9.5 + ((ci * 37) % 8)) * (S.speed || 1), // har mashina o'z tezligida (sport tez, avtobus sekin)
+          target: (9.5 + ((ci * 37) % 8)) * (S.speed || 1) * (path.speedMul || 1), // har mashina o'z tezligida (sport tez, avtobus sekin)
           kind,
           half: S.L / 2,
           color: this._color(kind, ci * 7 + pi),
@@ -297,13 +429,17 @@ export class Traffic {
     const R = this._r || (this._r = new THREE.Matrix4());
     const C = (this._c || (this._c = new THREE.Color())).setHex(color);
     const V = this._v || (this._v = new THREE.Vector3());
+    const E = this._e || (this._e = new THREE.Euler());
+    const F = this._f || (this._f = new THREE.Matrix4());
     const S = SPECS[kind] || SPECS.sedan;
+    // mashina "ramkasi": burilish + qiyalik (ko'prik, tepaliklar) + joy
+    F.makeRotationFromEuler(E.set(car.pitch || 0, ry, car.roll || 0, 'YXZ'));
+    F.setPosition(x, y, z);
     if (kind === 'sport') {
       const i = cnt.sport++;
       if (i >= MAX) return;
-      M.makeRotationY(ry + this.forwardOffset);
+      M.copy(F).multiply(R.makeRotationY(this.forwardOffset));
       M.scale(V.set(this.scale, this.scale, this.scale));
-      M.setPosition(x, y, z);
       for (const p of this.parts) {
         if (p.wheelLocal) {
           R.makeRotationX(car.spin || 0);
@@ -316,8 +452,7 @@ export class Traffic {
       const K = this.kinds[kind];
       const i = cnt[kind]++;
       if (i >= MAX) return;
-      M.makeRotationY(ry);
-      M.setPosition(x, y, z);
+      M.copy(F);
       K.paint.setMatrixAt(i, M);
       K.paint.setColorAt(i, C);
       K.glass.setMatrixAt(i, M);
@@ -348,10 +483,6 @@ export class Traffic {
     // faralar (dunyo koordinatalarida)
     const li = cnt.light++;
     if (li >= MAX) return;
-    const fx = Math.sin(ry),
-      fz = Math.cos(ry);
-    const rx = Math.cos(ry),
-      rz = -Math.sin(ry);
     const sport = kind === 'sport';
     const LS = sport ? null : this.kinds[kind].L;
     const hf = sport ? 2.18 : LS.hz,
@@ -361,10 +492,9 @@ export class Traffic {
     const lx = sport ? 0.62 : LS.x;
     for (let s = 0; s < 2; s++) {
       const side = s ? lx : -lx;
-      R.makeRotationY(ry);
-      R.setPosition(x + fx * hf + rx * side, y + hy, z + fz * hf + rz * side);
+      R.copy(F).setPosition(V.set(side, hy, hf).applyMatrix4(F));
       this.head.setMatrixAt(li * 2 + s, R);
-      R.setPosition(x - fx * hb + rx * side, y + ty, z - fz * hb + rz * side);
+      R.copy(F).setPosition(V.set(side, ty, -hb).applyMatrix4(F));
       this.tail.setMatrixAt(li * 2 + s, R);
     }
   }
@@ -424,13 +554,13 @@ export class Traffic {
         }
       }
       // qizil/sariq chiroqda to'xtash chizig'i oldida sekinlab to'xtaydi
-      const lg = lightGap(c, fx, fz);
+      const lg = c.path.noLights ? Infinity : lightGap(c, fx, fz);
       if (lg < Infinity) free = Math.min(free, Math.max(0, lg - 0.3) / 14);
       c.wait = byPlayer && c.speed < 0.6 ? (c.wait || 0) + dt : Math.min(0, (c.wait || 0) + dt);
       const target = c.target * Math.max(0, free);
       c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4 : 1.2));
       c.s += c.speed * dt;
-      c.ry = samplePath(c.path, c.s, c.pos);
+      c.ry = samplePath(c.path, c.s, c.pos, c);
       c.spin -= (c.speed * dt) / 0.34;
       c.x = c.pos.x;
       c.z = c.pos.z;

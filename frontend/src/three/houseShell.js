@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Builder } from './builder.js';
 import { mat, matVariant } from './materials.js';
-import { BASE_Y, EXT_T, FLOOR_H, INT_T, SLAB_T, WALL_H, floorY } from './plan.js';
+import { BASE_Y, EXT_T, FLOOR_H, INT_T, SLAB_T, WALL_H, floorY, stairVoid } from './plan.js';
 import { rng } from './textures.js';
 
 // Har bir uy o'ziga xos ko'rinishi uchun: rang palitralari (uslub bo'yicha)
@@ -207,10 +207,15 @@ function interiorDoor(b, w, o, fy, r) {
     piece(b, 'trimWhite', w, s - 0.07, e + 0.07, top, top + 0.07, 0.02, sg * (INT_T / 2 + 0.01));
   }
   if (o.kind !== 'door') return;
-  // ochiq eshik tabaqasi (devorga qarab 90° burilgan)
-  const sg = r() < 0.5 ? 1 : -1;
+  // ochiq eshik tabaqasi (devorga qarab 90° burilgan) — yo'lak/zalga emas, xona ichiga ochiladi,
+  // shunda zal va zina oldi bo'sh qoladi
+  let sg = r() < 0.5 ? 1 : -1;
+  const corridor = (rm) => rm && (rm.type === 'hall' || rm.type === 'landing');
+  if (corridor(w.roomB) && !corridor(w.roomA)) sg = -1;
+  else if (corridor(w.roomA) && !corridor(w.roomB)) sg = 1;
   const hinge = at(w, s + 0.02, sg * 0.04);
   const leafW = o.w - 0.06;
+  o.leaf = { s: s + 0.02, sg, len: leafW + 0.04 }; // walker.js uchun (tabaqa ham to'siq)
   if (w.axis === 'x') b.box('cabinetWhite', 0.04, o.top - 0.02, leafW, hinge.x + 0.02, fy + (o.top - 0.02) / 2, hinge.z + sg * leafW / 2);
   else b.box('cabinetWhite', leafW, o.top - 0.02, 0.04, hinge.x + sg * leafW / 2, fy + (o.top - 0.02) / 2, hinge.z + 0.02);
   const hp = w.axis === 'x' ? { x: hinge.x + 0.05, z: hinge.z + sg * (leafW - 0.08) } : { x: hinge.x + sg * (leafW - 0.08), z: hinge.z + 0.05 };
@@ -339,6 +344,8 @@ function buildBalcony(b, plan, kit) {
   b.box(kit.frame, w + 0.04, 0.04, 0.05, cx, y + 1.0, z - depth / 2 + 0.02);
 }
 
+const stairVoidX1 = (plan) => stairVoid(plan).x1;
+
 function buildFloorsAndCeilings(plan, floorsB, ceilB, kit) {
   const st = plan.stairs;
   for (const room of plan.rooms) {
@@ -359,7 +366,7 @@ function buildFloorsAndCeilings(plan, floorsB, ceilB, kit) {
       else B.box(slabKey, x2 - x1, SLAB_T, z2 - z1, (x1 + x2) / 2, fy - SLAB_T / 2, (z1 + z2) / 2);
     };
     if (voidHere) {
-      const vx1 = st.x1 - 0.1,
+      const vx1 = stairVoidX1(plan),
         vx2 = st.x2 + 0.12,
         vz1 = st.z1,
         vz2 = st.z2;
@@ -369,8 +376,12 @@ function buildFloorsAndCeilings(plan, floorsB, ceilB, kit) {
       addFloor(room.x1, vx1, vz1, vz2);
       // bo'shliq atrofida shisha panjara (zinaning yuqori uchi ochiq — tushish uchun)
       const rz1 = vz1 + (vz2 - vz1) * 0.25;
-      B.box('glassRail', 0.02, 1.0, vz2 - rz1, vx2, fy + 0.5, (rz1 + vz2) / 2);
-      B.box('metalBlack', 0.05, 0.05, vz2 - rz1, vx2, fy + 1.0, (rz1 + vz2) / 2);
+      for (const rx of [vx2, vx1]) {
+        // sharq va g'arb tomonda (g'arbda — hammom eshigidan keladigan yo'lak)
+        if (rx === vx1 && vx1 - room.x1 < 0.5) continue;
+        B.box('glassRail', 0.02, 1.0, vz2 - rz1, rx, fy + 0.5, (rz1 + vz2) / 2);
+        B.box('metalBlack', 0.05, 0.05, vz2 - rz1, rx, fy + 1.0, (rz1 + vz2) / 2);
+      }
       B.box('glassRail', vx2 - vx1, 1.0, 0.02, (vx1 + vx2) / 2, fy + 0.5, vz2);
       B.box('metalBlack', vx2 - vx1, 0.05, 0.05, (vx1 + vx2) / 2, fy + 1.0, vz2);
     } else addFloor(room.x1, room.x2, room.z1, room.z2);
@@ -378,7 +389,18 @@ function buildFloorsAndCeilings(plan, floorsB, ceilB, kit) {
     // Shift
     const ch = room.type === 'garage' ? 3.0 : fy + WALL_H;
     const C = ceilB[room.type === 'garage' ? 0 : f];
-    C.flat('ceiling', w, d, cx, ch - 0.002, cz, { rx: Math.PI / 2 });
+    if (st && f === 0 && room.type === 'hall' && plan.floors > 1) {
+      // zinapoya tepasida shiftda teshik (ilgari zina shiftga kirib ketardi)
+      const vx1 = stairVoidX1(plan),
+        vx2 = st.x2 + 0.12;
+      const cf = (x1, x2, z1, z2) => {
+        if (x2 - x1 > 0.01 && z2 - z1 > 0.01) C.flat('ceiling', x2 - x1, z2 - z1, (x1 + x2) / 2, ch - 0.002, (z1 + z2) / 2, { rx: Math.PI / 2 });
+      };
+      cf(room.x1, room.x2, room.z1, st.z1);
+      cf(room.x1, room.x2, st.z2, room.z2);
+      cf(vx2, room.x2, st.z1, st.z2);
+      cf(room.x1, vx1, st.z1, st.z2);
+    } else C.flat('ceiling', w, d, cx, ch - 0.002, cz, { rx: Math.PI / 2 });
     if (room.type === 'garage') C.box('roofFlat', w + 0.3, 0.25, d + 0.3, cx, ch + 0.13, cz);
     else if (f === plan.floors - 1) C.box('ceiling', w, SLAB_T, d, cx, ch + SLAB_T / 2, cz);
     // LED yashirin yoritish (mehmonxona va yotoqxonada)
@@ -430,22 +452,40 @@ function buildFloorsAndCeilings(plan, floorsB, ceilB, kit) {
 
   // Zinapoya
   if (st) {
+    // Zina: pastdan (z2) yuqoriga (z1) ko'tariladi. Pog'onalar uzunlikning 80% ida (walker.js ham shu qiyalikda yuradi),
+    // qolgan 20% — 2-qavat sathidagi maydoncha, undan sharq tomonga zalga chiqiladi.
     const B = floorsB[0];
-    const n = st.steps;
-    const rise = FLOOR_H / n;
-    const run = (st.z2 - st.z1) / n;
+    const y0 = floorY(0);
+    const L = st.z2 - st.z1;
+    const Ls = L * 0.8;
+    const n = st.steps - 1; // oxirgi (16-) pog'ona — maydoncha
+    const rise = FLOOR_H / st.steps;
+    const run = Ls / n;
     const w = st.x2 - st.x1;
+    const xc = (st.x1 + st.x2) / 2;
     for (let i = 0; i < n; i++) {
-      const top = floorY(0) + rise * (i + 1);
+      const top = y0 + rise * (i + 1);
       const z = st.z2 - run * (i + 0.5);
-      B.box('wall', w, top - floorY(0) - 0.05, run, (st.x1 + st.x2) / 2, floorY(0) + (top - floorY(0) - 0.05) / 2, z);
-      B.box('oak', w + 0.02, 0.05, run + 0.03, (st.x1 + st.x2) / 2, top - 0.025, z);
+      B.box('wall', w, top - y0 - 0.04, run, xc, y0 + (top - y0 - 0.04) / 2, z);
+      B.box('oak', w + 0.02, 0.04, run + 0.025, xc, top - 0.02, z + 0.0125);
     }
-    // shisha panjara
-    const len = Math.hypot(st.z2 - st.z1, FLOOR_H);
-    const ang = Math.atan2(FLOOR_H, st.z2 - st.z1);
-    B.box('glassRail', 0.02, 0.95, len, st.x2 + 0.02, floorY(0) + FLOOR_H / 2 + 0.5, (st.z1 + st.z2) / 2, 0, { rx: ang });
-    B.box('metalBlack', 0.04, 0.04, len, st.x2 + 0.02, floorY(0) + FLOOR_H / 2 + 0.98, (st.z1 + st.z2) / 2, 0, { rx: ang });
+    // yuqori maydoncha: zal poligacha (bo'shliq chetigacha) yetadi — oraliq qolmasin
+    const pz1 = st.z1,
+      pz2 = st.z2 - Ls,
+      px2 = st.x2 + 0.12;
+    const yt = floorY(1);
+    B.box('wall', px2 - st.x1, yt - y0 - 0.04, pz2 - pz1, (st.x1 + px2) / 2, y0 + (yt - y0 - 0.04) / 2, (pz1 + pz2) / 2);
+    B.box('oak', px2 - st.x1, 0.04, pz2 - pz1, (st.x1 + px2) / 2, yt - 0.02, (pz1 + pz2) / 2);
+    // shisha panjara — faqat pog'onali qism bo'ylab (maydonchada zal panjarasi davom etadi)
+    const len = Math.hypot(Ls, FLOOR_H);
+    const ang = Math.atan2(FLOOR_H, Ls);
+    const rx = st.x2 + 0.03;
+    const mz = st.z2 - Ls / 2;
+    B.box('glassRail', 0.02, 0.9, len, rx, y0 + FLOOR_H / 2 + 0.5, mz, 0, { rx: ang });
+    B.box('metalBlack', 0.045, 0.045, len, rx, y0 + FLOOR_H / 2 + 0.96, mz, 0, { rx: ang });
+    B.box('metalBlack', 0.05, 0.96, 0.05, rx, y0 + 0.48, st.z2 - 0.03); // pastki ustuncha
+    // devor tomonda yog'och tutqich
+    B.box('walnut', 0.05, 0.05, len, st.x1 + 0.03, y0 + FLOOR_H / 2 + 0.9, mz, 0, { rx: ang });
   }
 }
 

@@ -4,13 +4,15 @@
 // Taksi/kuryer ishida — Yandex navigatoridagidek yo'llar bo'ylab marshrut chizig'i, A (olish) va B (yetkazish) nuqtalari.
 import {
   BRIDGE, BUSINESS_AREA, CENTER_TOWER, ELYOR_TOWER, FAR_SHORE, PARK, RACE, RACE_ROAD_X, ROADS_X, ROADS_Z, ROAD_W,
-  SHORE_Z, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
+  SHORE_Z, TOWER, RESTAURANT, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
+  OFFROAD, PASTURES, SWAMPS, SWAMP_LEVEL, TRAIL_SPUR, terrainH, trailPoints,
 } from '../three/layout.js';
 import { h } from '../utils.js';
 
 const WB = WORLD; // xarita chegarasi (dunyo koordinatalari)
 // katta xaritaning boshlang'ich ko'rinishi (hamma muhim joylar)
-const VB = { x1: VILLAGE_ROADS_X[0] - 60, x2: BUSINESS_AREA.x2 + 40, z1: RACE.cz - RACE.r - 30, z2: VILLAGE_ROADS_Z[VILLAGE_ROADS_Z.length - 1] + 60 };
+const VB = { x1: FIELDS_X - 365, x2: BUSINESS_AREA.x2 + 40, z1: RACE.cz - RACE.r - 30, z2: OFFROAD.z2 + 25 };
+const PASTURE_NAMES = { cows: '🐄 Ferma', horses: '🐎 Otxona', sheep: "🐑 Qo'ylar", goats: '🐐 Echkilar' };
 const VILLAGE_C = { x: (VILLAGE_ROADS_X[0] + VILLAGE_ROADS_X[VILLAGE_ROADS_X.length - 1]) / 2, z: (VILLAGE_ROADS_Z[0] + VILLAGE_ROADS_Z[VILLAGE_ROADS_Z.length - 1]) / 2 };
 /** Mahalla nomi xaritada qayerda yoziladi */
 const mahallaLabel = (m) => (m.id === 'markaz' ? [0, 80] : [(m.x1 + m.x2) / 2, (m.z1 + m.z2) / 2]);
@@ -266,10 +268,39 @@ export class Minimap {
     g.fillRect(PARK.x - PARK.size / 2, PARK.z - PARK.size / 2, PARK.size, PARK.size);
     // qishloq dalalari
     g.fillStyle = C.field;
-    for (let i = 0; i < 6; i++) g.fillRect(FIELDS_X - 250 + (i % 3) * 95, FAR_SHORE + 13 + Math.floor(i / 3) * 210, 82, 200);
+    for (let i = 0; i < 6; i++) g.fillRect(FIELDS_X - 40 - (i % 3) * 95, FAR_SHORE + 13 + Math.floor(i / 3) * 210, 82, 200);
     for (const bl of VILLAGE_BLOCKS) {
       g.fillStyle = '#26301f';
       g.fillRect(bl.x - 29, bl.z - 29, 58, 58);
+    }
+    // tepaliklar (offroad hudud) — balandlik bo'yicha soyalangan
+    {
+      const O = OFFROAD;
+      for (let x = O.x1; x < O.x2; x += 6)
+        for (let z = O.z1; z < O.z2; z += 6) {
+          const hh = terrainH(x + 3, z + 3);
+          if (hh < SWAMP_LEVEL) g.fillStyle = '#2f3d2c';
+          else {
+            const k = Math.min(1, hh / 10);
+            g.fillStyle = `rgb(${Math.round(36 + k * 40)},${Math.round(52 + k * 34)},${Math.round(36 + k * 14)})`;
+          }
+          g.fillRect(x, z, 6.4, 6.4);
+        }
+      // botqoqlar
+      g.fillStyle = '#3c5a4a';
+      for (const s of SWAMPS) {
+        g.beginPath();
+        g.arc(s.x, s.z, s.r * 1.15, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    // yaylovlar (fermalar)
+    for (const p of PASTURES) {
+      g.fillStyle = '#34482a';
+      g.fillRect(p.x1, p.z1, p.x2 - p.x1, p.z2 - p.z1);
+      g.strokeStyle = '#8c6d4b';
+      g.lineWidth = 1.5;
+      g.strokeRect(p.x1, p.z1, p.x2 - p.x1, p.z2 - p.z1);
     }
     // ko'l
     g.fillStyle = C.water;
@@ -304,6 +335,11 @@ export class Minimap {
     // qishloq tuproq yo'llari
     for (const x of VILLAGE_ROADS_X) stroke(VILLAGE_ROADS_Z.map((z) => [x, z]), 8, C.dirt);
     for (const z of VILLAGE_ROADS_Z) stroke(VILLAGE_ROADS_X.map((x) => [x, z]), 8, C.dirt);
+    // offroad yo'l (halqa) va unga kirish
+    const trail = trailPoints(6);
+    g.setLineDash([]);
+    stroke([...trail, trail[0]], 7, '#8a6a42');
+    stroke(TRAIL_SPUR, 7, '#8a6a42');
     // poyga trassasi
     const { cx, cz, half, r } = RACE;
     g.beginPath();
@@ -321,7 +357,13 @@ export class Minimap {
     g.stroke();
     // binolar
     const towers = [TOWER, CENTER_TOWER, ELYOR_TOWER];
+    // SENSEY RESTAURANT — bitta bino (ichidagi stol va devor to'siqlari chizilmaydi)
+    g.fillStyle = C.tower;
+    g.fillRect(RESTAURANT.x - RESTAURANT.w / 2, RESTAURANT.z - RESTAURANT.d / 2, RESTAURANT.w, RESTAURANT.d);
+    g.fillStyle = '#b08a5a';
+    g.fillRect(RESTAURANT.x - RESTAURANT.w / 2, RESTAURANT.z + RESTAURANT.d / 2, RESTAURANT.w, RESTAURANT.terrace);
     for (const b of boxes) {
+      if (b.rest) continue;
       const big = b.entry?.towerSlot !== undefined || b.entry?.kind === 'building' || towers.some((t) => Math.abs(t.x - (b.x1 + b.x2) / 2) < 2 && Math.abs(t.z - (b.z1 + b.z2) / 2) < 2);
       g.fillStyle = big ? C.tower : C.house;
       g.fillRect(b.x1 + 0.6, b.z1 + 0.6, b.x2 - b.x1 - 1.2, b.z2 - b.z1 - 1.2);
@@ -560,21 +602,30 @@ export class Minimap {
     const labels = big
       ? [
           [TOWER.x, TOWER.z + 16, 'Sensey Tower'],
+          [RESTAURANT.x, RESTAURANT.z, '🍽 SENSEY RESTAURANT'],
           [CENTER_TOWER.x, CENTER_TOWER.z - 14, 'Markaz Tower'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z + 14, 'Elyor Tower'],
           [RACE.cx, RACE.cz, '🏁 Poyga trassasi'],
           [(BUSINESS_AREA.x1 + BUSINESS_AREA.x2) / 2, BUSINESS_AREA.z2 + 14, 'Biznes markaz'],
           [BRIDGE.x + 60, (SHORE_Z + FAR_SHORE) / 2, "Ko'prik"],
-          [VILLAGE_C.x, VILLAGE_ROADS_Z[VILLAGE_ROADS_Z.length - 1] + 35, 'Qishloq'],
+          [VILLAGE_C.x, VILLAGE_C.z, "Bog'li qishloq"],
           [250, (SHORE_Z + FAR_SHORE) / 2, "Ko'l"],
+          [(OFFROAD.x1 + OFFROAD.x2) / 2, OFFROAD.z1 + 40, '⛰ Offroad tepaliklar'],
+          [SWAMPS[2].x, SWAMPS[2].z, 'Botqoq'],
+          [FIELDS_X - 95, FAR_SHORE + 230, 'Dalalar'],
+          ...PASTURES.map((p) => [(p.x1 + p.x2) / 2, (p.z1 + p.z2) / 2, PASTURE_NAMES[p.id]]),
         ]
       : [
           [TOWER.x, TOWER.z, 'Sensey'],
+          [RESTAURANT.x, RESTAURANT.z, '🍽 Restoran'],
           [CENTER_TOWER.x, CENTER_TOWER.z, 'Markaz'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z, 'Elyor Tower'],
           [RACE.cx, RACE.cz, 'Poyga'],
           [BRIDGE.x + 40, (SHORE_Z + FAR_SHORE) / 2, "Ko'prik"],
           [VILLAGE_C.x, VILLAGE_C.z, 'Qishloq'],
+          [(OFFROAD.x1 + OFFROAD.x2) / 2, OFFROAD.z1 + 40, 'Offroad'],
+          ...SWAMPS.map((s) => [s.x, s.z, 'Botqoq']),
+          ...PASTURES.map((p) => [(p.x1 + p.x2) / 2, (p.z1 + p.z2) / 2, PASTURE_NAMES[p.id]]),
         ];
     // mahalla nomlari (o'z rangida)
     for (const m of MAHALLAS) {
