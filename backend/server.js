@@ -28,8 +28,10 @@ app.use(cors({ origin: origins, credentials: true }));
 app.use(compression()); // 300+ mulk ro'yxati ~230 KB → gzip bilan ~30 KB (sekin internetda tez ochilsin)
 app.use(express.json({ limit: '1mb' }));
 
+// commit — Render'da qaysi versiya ishlayotganini ko'rish uchun (RENDER_GIT_COMMIT'ni Render o'zi beradi)
+const COMMIT = (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7);
 app.get('/api/health', (req, res) =>
-  res.json({ ok: true, db: mongoose.connection.readyState === 1, time: new Date().toISOString() })
+  res.json({ ok: true, db: mongoose.connection.readyState === 1, commit: COMMIT, time: new Date().toISOString() })
 );
 
 // Baza ulanmagan bo'lsa so'rovlar osilib qolmasin — darhol 503 qaytaramiz
