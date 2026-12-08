@@ -6,6 +6,7 @@ import { SPECS, buildKind, lightSpots, wheelGeometries } from './carModels.js';
 import { loadGLTF, loadTexture, MODELS } from './assets.js';
 import { BRIDGE, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, carLoops, groundY, LANES, ROADS_X, ROADS_Z, ROAD_W, trailPoints } from './layout.js';
 import { LIGHTS } from './city.js';
+import { disposeBody } from './carCrash.js';
 
 const STOP_AT = ROAD_W / 2 + 5.4; // to'xtash chizig'i (zebradan oldin) chorraha markazidan shuncha uzoqda
 
@@ -41,6 +42,7 @@ const ROAD_MIX = ['sedan', 'suv', 'hatch', 'taxi', 'sport', 'coupe', 'van', 'pic
 const PARK_MIX = ['sedan', 'suv', 'sport', 'coupe', 'hatch', 'pickup', 'suv', 'sedan', 'van', 'coupe', 'hatch'];
 const MAX = 240;
 const SPORT_LOD = 70; // m: shundan uzoqda sport mashina yengil modelda
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0); // alohida kuzovi bor mashinaning instancing nusxasi ko'rinmaydi
 
 /** Silliq ko'p burchakli yo'l: yopiq chiziq bo'ylab (har nuqtada y — yer sathi), burchaklari R radiusda yumaloqlangan */
 function polyPath(pts, { R = 6, n = 2, mix = null, noLights = true, roll: withRoll = false, speedMul = 1 } = {}) {
@@ -420,9 +422,12 @@ export class Traffic {
     const y = car.y ?? car.pos?.y ?? 0.03;
     let kind = car.kind || 'sport';
     if (kind === 'sport' && !this.hasSport) kind = 'sedan';
+    // ezilgan/loyli kuzov — alohida mesh (instancing'da faqat g'ildiraklar, chiroqlar va soya qoladi)
+    const body = car.body;
+    if (body) kind = body.kind;
     // sport mashina modeli juda batafsil (~300 ming uchburchak) — uzoqdagilari yengil kupe sifatida chiziladi
     const cam = this._cam;
-    if (kind === 'sport' && cam && car !== this.player && (x - cam.x) ** 2 + (z - cam.z) ** 2 > SPORT_LOD * SPORT_LOD) kind = 'coupe';
+    if (!body && kind === 'sport' && cam && car !== this.player && (x - cam.x) ** 2 + (z - cam.z) ** 2 > SPORT_LOD * SPORT_LOD) kind = 'coupe';
     const cnt = this._cnt;
     const M = this._m || (this._m = new THREE.Matrix4());
     const T = this._t || (this._t = new THREE.Matrix4());
@@ -435,6 +440,12 @@ export class Traffic {
     // mashina "ramkasi": burilish + qiyalik (ko'prik, tepaliklar) + joy
     F.makeRotationFromEuler(E.set(car.pitch || 0, ry, car.roll || 0, 'YXZ'));
     F.setPosition(x, y, z);
+    if (body) {
+      body.group.matrix.copy(F);
+      body.group.matrixWorldNeedsUpdate = true;
+      body.group.visible = true;
+      body.seen = this._frame;
+    }
     if (kind === 'sport') {
       const i = cnt.sport++;
       if (i >= MAX) return;
@@ -444,7 +455,8 @@ export class Traffic {
         if (p.wheelLocal) {
           R.makeRotationX(car.spin || 0);
           T.copy(M).multiply(p.wheelLocal).multiply(R).multiply(p.rel);
-        } else T.copy(M).multiply(p.local);
+        } else if (body) T.copy(ZERO);
+        else T.copy(M).multiply(p.local);
         p.im.setMatrixAt(i, T);
         if (p.paint) p.im.setColorAt(i, C);
       }
@@ -453,13 +465,14 @@ export class Traffic {
       const i = cnt[kind]++;
       if (i >= MAX) return;
       M.copy(F);
-      K.paint.setMatrixAt(i, M);
+      const B = body ? ZERO : M;
+      K.paint.setMatrixAt(i, B);
       K.paint.setColorAt(i, C);
-      K.glass.setMatrixAt(i, M);
-      K.dark.setMatrixAt(i, M);
-      K.plate.setMatrixAt(i, M);
-      if (K.chrome) K.chrome.setMatrixAt(i, M);
-      if (K.lit) K.lit.setMatrixAt(i, M);
+      K.glass.setMatrixAt(i, B);
+      K.dark.setMatrixAt(i, B);
+      K.plate.setMatrixAt(i, B);
+      if (K.chrome) K.chrome.setMatrixAt(i, B);
+      if (K.lit) K.lit.setMatrixAt(i, B);
       // g'ildiraklar: disklar yurganda aylanadi (spin — sport modeli bilan bir xil hisob)
       const roll = (-(car.spin || 0) * 0.34) / S.wr;
       for (const az of [S.axF, S.axR])
@@ -492,10 +505,17 @@ export class Traffic {
     const lx = sport ? 0.62 : LS.x;
     for (let s = 0; s < 2; s++) {
       const side = s ? lx : -lx;
-      R.copy(F).setPosition(V.set(side, hy, hf).applyMatrix4(F));
-      this.head.setMatrixAt(li * 2 + s, R);
-      R.copy(F).setPosition(V.set(side, ty, -hb).applyMatrix4(F));
-      this.tail.setMatrixAt(li * 2 + s, R);
+      // singan faralar/stop-chiroqlar yonmaydi
+      if (body?.headBroken) this.head.setMatrixAt(li * 2 + s, ZERO);
+      else {
+        R.copy(F).setPosition(V.set(side, hy, hf).applyMatrix4(F));
+        this.head.setMatrixAt(li * 2 + s, R);
+      }
+      if (body?.tailBroken) this.tail.setMatrixAt(li * 2 + s, ZERO);
+      else {
+        R.copy(F).setPosition(V.set(side, ty, -hb).applyMatrix4(F));
+        this.tail.setMatrixAt(li * 2 + s, R);
+      }
     }
   }
 
@@ -557,16 +577,35 @@ export class Traffic {
       const lg = c.path.noLights ? Infinity : lightGap(c, fx, fz);
       if (lg < Infinity) free = Math.min(free, Math.max(0, lg - 0.3) / 14);
       c.wait = byPlayer && c.speed < 0.6 ? (c.wait || 0) + dt : Math.min(0, (c.wait || 0) + dt);
+      // urilgan mashina bir necha soniya to'xtab turadi
+      if (c.stun > 0) {
+        c.stun -= dt;
+        free = 0;
+      }
       const target = c.target * Math.max(0, free);
-      c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4 : 1.2));
+      c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? (c.stun > 0 ? 9 : 4) : 1.2));
       c.s += c.speed * dt;
       c.ry = samplePath(c.path, c.s, c.pos, c);
+      // zarbadan chetga surilgan bo'lsa — yurib ketganda asta o'z qatoriga qaytadi
+      if (c.kx || c.kz || c.kr) {
+        c.pos.x += c.kx;
+        c.pos.z += c.kz;
+        c.ry += c.kr;
+        if (!(c.stun > 0)) {
+          const d = Math.exp(-dt * (0.4 + c.speed * 0.12));
+          c.kx *= d;
+          c.kz *= d;
+          c.kr *= d;
+          if (Math.abs(c.kx) + Math.abs(c.kz) + Math.abs(c.kr) < 0.01) c.kx = c.kz = c.kr = 0;
+        }
+      }
       c.spin -= (c.speed * dt) / 0.34;
       c.x = c.pos.x;
       c.z = c.pos.z;
     }
     const cnt = (this._cnt = { sport: 0, wheel: 0, shadow: 0, light: 0 });
     for (const k in this.kinds) cnt[k] = 0;
+    this._frame = (this._frame || 0) + 1;
     if (this.player) this._writeCar(this.player);
     // do'stlarning mashinalari (real vaqtda)
     for (const p of this.remote || []) this._writeCar(p);
@@ -596,5 +635,45 @@ export class Traffic {
     if (this.shadow) flush(this.shadow, cnt.shadow);
     flush(this.head, cnt.light * 2);
     flush(this.tail, cnt.light * 2);
+    this._bodiesGC(dt);
+  }
+
+  // ─────────── ezilgan/loyli kuzovlar (o'yinchi mashinasi — alohida mesh) ───────────
+  addBody(body) {
+    (this._bodies ||= new Set()).add(body);
+    body.idle = 0;
+    this.group.add(body.group);
+  }
+
+  removeBody(body) {
+    this._bodies?.delete(body);
+    this.group.remove(body.group);
+  }
+
+  /** Bu kadrda chizilmagan kuzovlar yashiriladi; uzoq vaqt hech kimga tegishli bo'lmasa — xotiradan o'chiriladi */
+  _bodiesGC(dt) {
+    if (!this._bodies?.size) return;
+    let stale = null;
+    for (const b of this._bodies) {
+      if (b.seen === this._frame) {
+        b.idle = 0;
+        continue;
+      }
+      b.group.visible = false;
+      b.idle += dt;
+      if (b.idle > 6) (stale ||= []).push(b);
+    }
+    if (!stale) return;
+    const used = new Set();
+    if (this.player?.body) used.add(this.player.body);
+    if (this.keepBody) used.add(this.keepBody);
+    for (const list of this.parked.values()) for (const p of list) if (p.body) used.add(p.body);
+    for (const b of stale) {
+      if (used.has(b)) {
+        b.idle = 0;
+        continue;
+      }
+      disposeBody(this, b);
+    }
   }
 }

@@ -7,7 +7,7 @@ import { rng } from './textures.js';
 import {
   BLOCKS, BRIDGE, BUSINESS, BUSINESS_AREA, EDGE, EDGE_N, EDGE_X, FAR_SHORE, PARK, PLOT_W, RACE, ROADS_X, ROADS_Z, ROAD_W,
   SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER, bridgeX, bridgeDeck,
-  LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X, OFFROAD, PASTURES, WORLD, RESTAURANT,
+  LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X, OFFROAD, PASTURES, WORLD, RESTAURANT, MALL, CARWASH, BEACH,
 } from './layout.js';
 import { matVariant } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -38,7 +38,9 @@ export function buildCity(trees) {
     rect(X1, O.x1, O.z1, O.z2);
     rect(O.x2, X2, O.z1, O.z2);
   }
-  b.add(new THREE.PlaneGeometry(6000, 16), 'sand', { x: 0, y: -0.3, z: FAR_SHORE - 6, rx: -Math.PI / 2 - 0.07 });
+  // narigi qirg'oqdagi qum qiyaligi: yuqori cheti maysa chetiga (FAR_SHORE, y≈0.015) to'g'ri keladi —
+  // plyajda suvga kirib borilganda yer sathi shu qiyalik bo'yicha (layout.js → shoreY)
+  b.add(new THREE.PlaneGeometry(6000, 14), 'sand', { x: 0, y: 0.015 - 0.0701 * 7, z: FAR_SHORE - 7, rx: -Math.PI / 2 - 0.07 });
 
   buildRoads(b, r);
   buildSidewalks(b);
@@ -450,10 +452,12 @@ function buildWaterfront(b, trees, r) {
     b.add(new THREE.PlaneGeometry(1500, 18), 'sand', { x: s * (X + 750), y: -0.45, z: z2 + 10, rx: -Math.PI / 2 + 0.06 });
   }
   // palmalar, skameykalar, chiroqlar
+  // City Mall va avtomoyka atrofida palma o'smaydi (devor/kirish yo'lini to'smasin)
+  const free = (x) => Math.abs(x - MALL.x) > MALL.w / 2 + 4 && Math.abs(x - CARWASH.x) > CARWASH.len / 2 + 6;
   for (let x = -X + 8; x < X; x += 16) {
     if (Math.abs(x - TOWER.x) < TOWER.w / 2 + 6) continue;
-    trees.add('palm', x, z2 - 3, 1, SW_H);
-    if (Math.abs(x + 8 - RESTAURANT.x) > RESTAURANT.w / 2) trees.add('palm', x + 8, z1 + 3, 0.9, SW_H); // restoran eshigi oldida emas
+    if (free(x)) trees.add('palm', x, z2 - 3, 1, SW_H);
+    if (Math.abs(x + 8 - RESTAURANT.x) > RESTAURANT.w / 2 && free(x + 8)) trees.add('palm', x + 8, z1 + 3, 0.9, SW_H); // restoran eshigi oldida emas
     bench(b, x + 4, SW_H, z2 - 1.2, Math.PI);
   }
   for (let x = -X + 4; x < X; x += 20) {
@@ -641,7 +645,8 @@ function buildVillage(b, trees, r) {
       z = FAR_SHORE + 20 + r() * (WORLD.z2 + 160 - FAR_SHORE);
     const inVillage = x > x0 - 12 && x < x1 + 12 && z > z0 - 12 && z < z1 + 12;
     const inFields = x < FIELDS_X + 55 && x > FIELDS_X - 240 && z < FAR_SHORE + 448;
-    if (inVillage || inFields || inPasture(x, z) || inOffroad(x, z) || Math.abs(x - BRIDGE.x) < 12) continue;
+    const onBeach = x > BEACH.x1 - 6 && x < BEACH.x2 + 6 && z < BEACH.z2 + 18; // plyaj va qishloqqa yo'lakchalar
+    if (inVillage || inFields || onBeach || inPasture(x, z) || inOffroad(x, z) || Math.abs(x - BRIDGE.x) < 12) continue;
     trees.add(r() < 0.3 ? 'tall' : 'round', x, z, 0.85 + r() * 0.5);
   }
   for (const bl of VILLAGE_BLOCKS) {

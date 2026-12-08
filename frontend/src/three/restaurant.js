@@ -600,7 +600,7 @@ const _m = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();
 const _p = new THREE.Vector3();
 
-const findBone = (av, re) => {
+export const findBone = (av, re) => {
   let hit = null;
   av.obj.traverse((o) => {
     if (!hit && o.isBone && re.test(o.name)) hit = o;
@@ -609,7 +609,7 @@ const findBone = (av, re) => {
 };
 
 /** Suyakka buyum biriktirish: avatar tik turgan holatda buyumning avatar fazosidagi joyi (ofs) bo'yicha */
-function attachTo(av, bone, mesh, ofs) {
+export function attachTo(av, bone, mesh, ofs) {
   if (!bone) return;
   av.obj.updateMatrixWorld(true);
   _m.copy(av.obj.matrixWorld).invert().multiply(bone.matrixWorld); // suyak → avatar fazosi

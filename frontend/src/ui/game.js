@@ -339,7 +339,11 @@ export function streetPanel(actions) {
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       const sp = el.querySelector('[data-speed]');
       sp.style.display = s.driving ? '' : 'none';
-      sp.innerHTML = `${s.speed}<span class="text-xs font-sans text-mute ml-1">km/soat</span>${s.car ? `<div class="text-[10px] font-sans text-mute mt-1 tracking-wide">maks ${s.car.top} km/soat</div>` : ''}`;
+      // mashina holati: shikast (ezilgan) va ifloslik — avtomoykada tuzatiladi
+      const cond = s.car
+        ? `<div class="text-[10px] font-sans mt-1 tracking-wide flex gap-2"><span class="${s.car.dmg > 50 ? 'text-bad' : s.car.dmg > 0 ? 'text-warn' : 'text-ok'}" title="Mashina holati">🔧 ${100 - s.car.dmg}%</span>${s.car.dirt > 5 ? `<span class="text-sand-300" title="Ifloslik — avtomoykada yuving">🟤 ${s.car.dirt}%</span>` : ''}</div>`
+        : '';
+      sp.innerHTML = `${s.speed}<span class="text-xs font-sans text-mute ml-1">km/soat</span>${s.car ? `<div class="text-[10px] font-sans text-mute mt-1 tracking-wide">maks ${s.car.top} km/soat</div>` : ''}${cond}`;
       el.querySelector('[data-keys]').innerHTML = s.driving
         ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} nitro · ${key('Space')} sakrash · ${key('H')} signal · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
         : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina`;

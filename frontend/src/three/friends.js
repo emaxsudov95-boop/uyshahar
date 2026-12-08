@@ -27,6 +27,9 @@ export class Friends {
       f = this._create(p);
       this.map.set(p.id, f);
     }
+    // do'st City Mall'da kiyim almashtirsa — modeli ham almashadi
+    const look = Number.isInteger(p.look) && p.look >= 0 ? p.look : -1;
+    if (f.look !== look && f.mixer) this._reskin(f, p.id, look);
     f.target.set(p.x, p.y, p.z);
     f.ry = p.ry;
     f.mode = p.mode;
@@ -78,7 +81,17 @@ export class Friends {
     this.layer.appendChild(tag);
     const name = String(p.name || "Do'st").split(' ')[0];
     const css = '#' + tint.toString(16).padStart(6, '0'); // xaritada shu rangda ko'rinadi
-    return { name, css, obj, mixer, walk, idle, clipSpeed, tag, pos: new THREE.Vector3(), target: new THREE.Vector3(), ry: 0, curRy: 0, first: true, mode: 'walk', last: 0, speed: 0 };
+    return { name, css, obj, av, look: -1, mixer, walk, idle, clipSpeed, tag, pos: new THREE.Vector3(), target: new THREE.Vector3(), ry: 0, curRy: 0, first: true, mode: 'walk', last: 0, speed: 0 };
+  }
+
+  _reskin(f, id, look) {
+    const av = this.world.people.makeAvatar(look >= 0 ? look : hashId(id));
+    if (!av) return;
+    if (f.av) f.obj.remove(f.av.obj);
+    f.obj.add(av.obj);
+    f.av = av;
+    f.look = look;
+    ({ mixer: f.mixer, walk: f.walk, idle: f.idle, clipSpeed: f.clipSpeed } = av);
   }
 
   update(dt) {

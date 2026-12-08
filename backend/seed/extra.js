@@ -121,8 +121,8 @@ export function mahallaHouses(info) {
 }
 
 // ─── 3-versiya: qishloq (ko'prikning narigi tomoni) va biznes markazi ───
-// bo'sh qoldiriladigan uchastkalar (o'yinchilar o'zi quradi); 125–140 — 7-versiyada qo'shilgan qishloq qismi
-export const FREE_VILLAGE = [104, 111, 117, 123, 128, 133, 139];
+// bo'sh qoldiriladigan uchastkalar (o'yinchilar o'zi quradi); 125–140 — 7-versiyada, 141–148 — 8-versiyada qo'shilgan qishloq qismi
+export const FREE_VILLAGE = [104, 111, 117, 123, 128, 133, 139, 142, 145, 148];
 const VILLAGE_NAMES = ["Bog'li qishloq uyi", "«Chinorli» hovli", "Yog'och ayvonli uy", 'Ota-bobolar hovlisi', 'Uzumzorli uy', "Tog' etagidagi uy", "«Bo'stonliq» kotteji", 'Shinam qishloq uyi'];
 
 export function extraVillage(from = 101, to = 124) {

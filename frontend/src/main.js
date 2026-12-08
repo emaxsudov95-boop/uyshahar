@@ -13,7 +13,8 @@ import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
 import { setupInstall } from './ui/install.js';
-import { holdLeft } from '../../backend/game/rules.js';
+import { fineAmount, holdLeft } from '../../backend/game/rules.js';
+import { fineBanner, kitchenDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
 
@@ -106,6 +107,7 @@ const actions = {
   },
   toggleLight: () => world.toggleLight(),
   liftCall: () => world.liftCall(),
+  openKitchen: () => world.openKitchen(),
   toggleSound: () => world.street.toggleSound(),
   liftCloseDoors: () => world.liftClose(),
   liftFloor: (f) => world.liftToFloor(f),
@@ -621,6 +623,7 @@ async function refreshGame() {
     const g = await Game.me();
     const prevRoom = s.game?.room?._id;
     store.set({ game: g });
+    world?.setOutfit(g.outfit); // City Mall'da kiyilgan kiyim
     if (g.room && (!net.inRoom || prevRoom !== g.room._id)) net.joinRoom();
     if (!g.room && net.inRoom) {
       net.leaveRoom();
@@ -705,7 +708,10 @@ function onUserChanged() {
   net.inRoom = false;
   if (!store.get().offline) net.connect();
   if (u) refreshGame();
-  else store.set({ game: null });
+  else {
+    store.set({ game: null });
+    world?.setOutfit(''); // chiqib ketdi — o'z ko'rinishiga qaytadi
+  }
 }
 
 function filteredIds() {
@@ -745,6 +751,7 @@ world = new World(document.getElementById('scene'), pins, {
   onToast: (msg) => toast(msg, 'warn'),
   onPresence: (p) => net.presence(p),
   playerId: () => store.get().user?._id || 'guest',
+  canCook: (p) => isMine(p, store.get().user), // muzlatkich faqat o'z uyida
   async onRaceFinish(time) {
     const s = store.get();
     if (!s.user || s.offline) return toast(`🏁 Natija: ${time.toFixed(2)} s — pul olish uchun tizimga kiring`, 'warn');
@@ -768,6 +775,96 @@ world = new World(document.getElementById('scene'), pins, {
     } catch (e) {
       toast(errMsg(e), 'error');
     }
+  },
+  // ─── shahar hayoti: jarimalar, avtomoyka, City Mall, uy oshxonasi ───
+  async onFine(kind, info = {}) {
+    const s = store.get();
+    const title =
+      kind === 'speed' ? `📸 Radar: ${info.speed} km/soat` : kind === 'redlight' ? "🚦 Qizil chiroqdan o'tdingiz" : '💥 Mashinani urib ketdingiz';
+    const sub = kind === 'speed' ? `Tezlik cheklovi ${info.limit} km/soat` : kind === 'redlight' ? "Svetofor kamerasi qayd etdi" : `Zarba tezligi ${info.speed} km/soat`;
+    if (kind !== 'crash') screenFlash();
+    if (!s.user || s.offline) return fineBanner(title, `${sub} · mehmon rejimi (yechilmadi)`, fineAmount(kind, info));
+    try {
+      const res = await Game.fine(kind, info.speed, info.limit);
+      store.set({ game: { ...store.get().game, balance: res.balance } });
+      topbar.flashWallet(false);
+      fineBanner(title, sub, res.charged);
+    } catch (e) {
+      if (e?.response?.status !== 429) toast(errMsg(e), 'error');
+    }
+  },
+  onService(car) {
+    const s = store.get();
+    const guest = !s.user || s.offline;
+    serviceDialog({ dirt: car.dirt || 0, dmg: car.dmg || 0, guest, balance: s.game?.balance }, async (kind) => {
+      if (guest) {
+        world.street.serviceDone(kind);
+        return true;
+      }
+      try {
+        const res = await Game.service(kind, car.dmg || 0);
+        store.set({ game: { ...store.get().game, balance: res.balance } });
+        topbar.flashWallet(false);
+        world.street.serviceDone(kind);
+        return true;
+      } catch (e) {
+        return errMsg(e);
+      }
+    });
+  },
+  onShop(section) {
+    const s = store.get();
+    const guest = !s.user || s.offline;
+    shopDialog({ section, game: s.game, guest }, {
+      async buy(items) {
+        try {
+          const res = await Game.shop(items);
+          store.set({ game: { ...store.get().game, ...res } });
+          topbar.flashWallet(false);
+          toast(section === 'food' ? `🛒 Xarid muzlatkichingizga qo'shildi · −${money(res.total)}` : `🛍 Yangi kiyim shkafingizda · −${money(res.total)}`);
+          return true;
+        } catch (e) {
+          return errMsg(e);
+        }
+      },
+      async wear(id) {
+        try {
+          const res = await Game.wear(id);
+          store.set({ game: { ...store.get().game, ...res } });
+          world.setOutfit(res.outfit);
+          toast(id ? '👕 Kiyim almashtirildi' : '👕 Asl kiyimingizga qaytdingiz');
+          return true;
+        } catch (e) {
+          toast(errMsg(e), 'error');
+          return false;
+        }
+      },
+    });
+  },
+  onKitchen() {
+    const s = store.get();
+    const guest = !s.user || s.offline;
+    kitchenDialog({ game: s.game, guest }, {
+      async cook(id, r) {
+        try {
+          const res = await Game.cook(id);
+          store.set({ game: { ...store.get().game, ...res } });
+          world.cookAnim(r);
+          return res;
+        } catch (e) {
+          return errMsg(e);
+        }
+      },
+      async eat(id) {
+        try {
+          const res = await Game.eat(id);
+          store.set({ game: { ...store.get().game, ...res } });
+          return res;
+        } catch (e) {
+          return errMsg(e);
+        }
+      },
+    });
   },
   onLockChange: (locked) => (crosshair.style.display = locked ? '' : 'none'),
   onExitRequest: () => actions.exitTour(),

@@ -28,9 +28,16 @@ export function modal(content, { width = 'max-w-md', onClose } = {}) {
       <div data-body class="overflow-y-auto scroll-thin"></div>
     </div></div>`);
   wrap.querySelector('[data-body]').appendChild(content);
+  // ochiq oynalar soni (3D sahna klaviaturasi shu vaqtda ishlamaydi)
+  const body = document.body;
+  body.dataset.modals = String((+body.dataset.modals || 0) + 1);
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     wrap.remove();
     removeEventListener('keydown', onKey);
+    body.dataset.modals = String(Math.max(0, (+body.dataset.modals || 0) - 1));
     onClose?.();
   };
   const onKey = (e) => e.key === 'Escape' && close();

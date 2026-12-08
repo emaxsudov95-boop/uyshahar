@@ -36,6 +36,11 @@ export const TOWER = { x: 0, z: EDGE_S + 22, w: 24, d: 24, floors: 28, floorH: 3
 /** Sohil bo'yidagi SENSEY RESTAURANT (Sensey Tower'ning g'arbida): eshigi shimolda (ko'cha tomonda),
  *  janubda — ko'lga qaragan terassa; g'arbiy qismida ochiq oshxona */
 export const RESTAURANT = { x: -46, z: EDGE_S + 19.5, w: 30, d: 19, terrace: 3.4 };
+/** Sohil bo'yidagi avtomoyka: g'arbdan sharqqa o'tadigan tunnel (mashina konveyerda yuradi) */
+export const CARWASH = { x: 104, z: EDGE_S + 18.5, len: 20, w: 7.4, h: 4.8 };
+/** CITY MALL — sohil bo'yida, eshigi shimolda (ko'cha tomonda): g'arbiy yarmi supermarket, sharqiy yarmi kiyim do'koni.
+ *  Sohil bo'yidagi piyodalar yo'lagi (z ≈ EDGE+6 va SHORE_Z−6) bino oldidan va orqasidan o'tadi */
+export const MALL = { x: -160, z: EDGE_S + 20.75, w: 78, d: 23.5, h: 8 };
 
 const S = SPACING;
 // Asl 8 ta kvartal (1–16 uchastkalar) — tartibi o'zgarmasin
@@ -115,15 +120,26 @@ export function bridgeDeck(z) {
 // qishloq — ko'prikning narigi uchida (tor tuproq yo'llar, 70 m qadam)
 const VX = BRIDGE.x,
   VZ = FAR_SHORE + 63;
-export const VILLAGE_ROADS_X = [VX - 350, VX - 280, VX - 210, VX - 140, VX - 70, VX];
+export const VILLAGE_ROADS_X = [VX - 420, VX - 350, VX - 280, VX - 210, VX - 140, VX - 70, VX];
 export const VILLAGE_ROADS_Z = [VZ, VZ + 70, VZ + 140, VZ + 210, VZ + 280];
 export const VILLAGE_BLOCKS = [];
 for (const z of [VZ + 35, VZ + 105, VZ + 175]) for (const x of [VX - 245, VX - 175, VX - 105, VX - 35]) VILLAGE_BLOCKS.push({ x, z });
 // kengaytirilgan qishloq: shimolda 4-qator va g'arbda 5-ustun (eski uchastkalar raqami o'zgarmaydi — 125–140)
 for (const x of [VX - 245, VX - 175, VX - 105, VX - 35]) VILLAGE_BLOCKS.push({ x, z: VZ + 245 });
 for (const z of [VZ + 35, VZ + 105, VZ + 175, VZ + 245]) VILLAGE_BLOCKS.push({ x: VX - 315, z });
+// yana kengaytirildi: g'arbda 6-ustun (141–148)
+for (const z of [VZ + 35, VZ + 105, VZ + 175, VZ + 245]) VILLAGE_BLOCKS.push({ x: VX - 385, z });
 /** Qishloq dalalari (g'arbda) */
-export const FIELDS_X = VX - 445;
+export const FIELDS_X = VX - 515;
+
+// ─── Sohil plyaji: qishloq oldida, ko'l bo'yida (ko'prikdan g'arbda) ───
+export const BEACH = { x1: VX - 330, x2: VX - 16, z1: FAR_SHORE - 1, z2: FAR_SHORE + 44 };
+/** Suvga kirib boriladigan yog'och pirs (ustida yurish mumkin) */
+export const PIER = { x: BEACH.x2 - 100, z1: FAR_SHORE - 42, z2: FAR_SHORE + 2.5, w: 3.2, y: 0.32 };
+/** Plyajda suvga kirib borish mumkin bo'lgan chuqurlik (qirg'oqdan shuncha metr) */
+export const WADE = 12;
+/** Ko'l qirg'og'idagi qum qiyaligi balandligi (FAR_SHORE da 0.015 → suv ostiga) */
+export const shoreY = (z) => 0.015 + 0.0701 * (z - FAR_SHORE);
 
 // ─── Qishloq orti: tepaliklar, offroad yo'l va botqoqlar ───
 /** Tepalikli hudud (chegarasida yer sathi asta-sekin tekislanadi) */
@@ -258,6 +274,11 @@ export function raceCheckpoints() {
 /** Yer sathi balandligi (ko'prik ustida ko'tariladi, qishloq ortida — tepaliklar va botqoqlar) */
 export function groundY(x, z) {
   if (z > OFFROAD.z1) return terrainH(x, z);
+  // plyaj: pirs ustida — taxta balandligi, suv bo'yida — qum qiyaligi
+  if (z < FAR_SHORE + 2.5 && x > BEACH.x1 && x < BEACH.x2) {
+    if (Math.abs(x - PIER.x) < PIER.w / 2 && z > PIER.z1) return PIER.y;
+    if (z < FAR_SHORE && z > FAR_SHORE - WADE - 2) return shoreY(z);
+  }
   const B = BRIDGE;
   if (z < B.z1 || z > B.z2 || Math.abs(x - bridgeX(z)) > B.w / 2 + 0.5) return 0;
   return bridgeDeck(z);

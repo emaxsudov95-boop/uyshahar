@@ -449,6 +449,10 @@ export function tourPanel(actions) {
       <span class="w-8 h-8 rounded-full bg-sand-100 text-ink font-bold flex items-center justify-center">E</span>
       <span>Lift tugmasini bosish — chaqirish</span>
     </button>
+    <button data-kprompt class="pe absolute left-1/2 -translate-x-1/2 bottom-[150px] glass rounded-full pl-2 pr-5 py-2 flex items-center gap-3 text-sm hover:bg-white/10 transition" style="display:none">
+      <span class="w-8 h-8 rounded-full bg-sand-100 text-ink font-bold flex items-center justify-center">E</span>
+      <span>Muzlatkichni ochish — ovqat olish va pishirish</span>
+    </button>
     <div data-cabin class="pe absolute right-6 top-1/2 -translate-y-1/2 w-[230px] rounded-[26px] p-4 lift-panel" style="display:none">
       <div class="flex items-center justify-between mb-3">
         <div class="text-[10px] uppercase tracking-[0.25em] text-sand-300">Elyor Tower</div>
@@ -530,6 +534,8 @@ export function tourPanel(actions) {
   const lPrompt = el.querySelector('[data-lprompt]');
   const cabin = el.querySelector('[data-cabin]');
   lPrompt.onclick = () => actions.liftCall();
+  const kPrompt = el.querySelector('[data-kprompt]');
+  kPrompt.onclick = () => actions.openKitchen?.();
   el.querySelector('[data-cabopen]').onclick = () => actions.liftCall();
   el.querySelector('[data-cabclose]').onclick = () => actions.liftCloseDoors();
   let cabFor = null;
@@ -562,6 +568,7 @@ export function tourPanel(actions) {
       el.style.display = '';
       if (cur?.id !== t.id) liftBox.style.display = 'none';
       lPrompt.style.display = t.liftNear && t.mode === 'room' ? '' : 'none';
+      kPrompt.style.display = t.kitchenNear && !t.liftNear ? '' : 'none';
       const showCab = !!t.liftInside && t.mode === 'room';
       cabin.style.display = showCab ? '' : 'none';
       if (showCab && cabFor !== t.id) buildCabin(t);

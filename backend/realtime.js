@@ -77,6 +77,7 @@ export function initRealtime(httpServer, origins) {
         ry: +p.ry || 0,
         mode: String(p.mode || 'walk').slice(0, 10),
         color: +p.color || 0,
+        look: Number.isInteger(p.look) && p.look >= 0 && p.look < 10 ? p.look : -1, // City Mall'da kiyilgan kiyim
       });
     });
 

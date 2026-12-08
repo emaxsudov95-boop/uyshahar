@@ -417,6 +417,86 @@ export class CarAudio {
     }
   }
 
+  /** Radar kamerasi: chaqnash chirog'ining "chik-chik" ovozi va kondensator chiyillashi */
+  shutter() {
+    if (!this.active || !this.enabled) return;
+    const ac = this.ac;
+    const t = ac.currentTime;
+    for (const at of [0, 0.16]) {
+      const n = ac.createBufferSource();
+      n.buffer = this.noise;
+      const f = ac.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = 3800;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(0.22, t + at + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.05);
+      n.connect(f).connect(g).connect(this.master);
+      n.start(t + at, Math.random());
+      n.stop(t + at + 0.08);
+    }
+    const o = ac.createOscillator();
+    o.frequency.setValueAtTime(2400, t + 0.05);
+    o.frequency.exponentialRampToValueAtTime(5200, t + 0.7);
+    const og = ac.createGain();
+    og.gain.setValueAtTime(0.0001, t + 0.05);
+    og.gain.exponentialRampToValueAtTime(0.025, t + 0.12);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
+    o.connect(og).connect(this.master);
+    o.start(t + 0.05);
+    o.stop(t + 0.8);
+  }
+
+  /** Mashinalar to'qnashuvi / devorga urilish: zarba, metall ezilishi va jaranglashi, kuchli zarbada — oyna sinishi */
+  crash(s) {
+    if (!this.active || !this.enabled) return;
+    if (s < 3.2) {
+      if (s > 1.4) this._thump(s * 0.9);
+      return;
+    }
+    const ac = this.ac;
+    const t = ac.currentTime;
+    const k = clamp(s / 24, 0.15, 1);
+    this._thump(s);
+    const grain = (at, type, freq, q, gain, dur) => {
+      const n = ac.createBufferSource();
+      n.buffer = this.noise;
+      const f = ac.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(gain, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      n.connect(f).connect(g).connect(this.master);
+      n.start(at, Math.random());
+      n.stop(at + dur + 0.05);
+    };
+    // metall ezilishi: qisqa "qarsillagan" bo'laklar ketma-ket
+    const grains = 7 + Math.round(k * 12);
+    for (let i = 0; i < grains; i++) grain(t + Math.random() * (0.1 + k * 0.28), 'bandpass', 450 + Math.random() * 2600, 2 + Math.random() * 6, (0.14 + Math.random() * 0.26) * k, 0.04 + Math.random() * 0.12);
+    // kuzov temirining jaranglashi (garmonik bo'lmagan tovushlar)
+    const base = 150 + Math.random() * 140;
+    for (const r of [1, 2.76, 5.4, 8.93]) {
+      const o = ac.createOscillator();
+      o.frequency.value = base * r;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime((0.07 * k) / Math.sqrt(r), t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35 + (k * 0.7) / r);
+      o.connect(g).connect(this.master);
+      o.start(t);
+      o.stop(t + 1.2);
+    }
+    // kuchli zarba — oyna sinib, siniqlari yerga to'kiladi
+    if (k > 0.42) {
+      grain(t + 0.01, 'highpass', 2500, 0.7, 0.3 * k, 0.18);
+      for (let i = 0; i < 22; i++) grain(t + 0.04 + Math.random() * Math.random() * 0.9, 'bandpass', 3200 + Math.random() * 5200, 8 + Math.random() * 10, 0.05 + Math.random() * 0.12, 0.02 + Math.random() * 0.05);
+    }
+  }
+
   /** Mashina eshigi: open — qulf "chiq" etishi, aks holda — eshik yopilishining bo'g'iq "gup" ovozi */
   door(open) {
     const ac = this.ac;
@@ -498,7 +578,10 @@ export class CarAudio {
       this.nitro.g.gain.setTargetAtTime(c.nitro && c.throttle > 0 && v > 3 ? 0.05 : 0, t, 0.08);
       // botqoqda: g'ildiraklar ostidan suv va loy shaloplashi
       const wet = c.wet || 0;
-      this.splash.g.gain.setTargetAtTime(wet * clamp(v / 8, 0, 1) * 0.3, t, 0.12);
+      // avtomoykada: suv purkagichlar va cho'tkalar shovqini
+      const wj = c.washing ? this.world.carwash?.job : null;
+      const washG = wj?.wash && wj.t > 0.8 && wj.t < 9 ? (wj.t > 7.6 ? 0.12 : 0.24) : 0;
+      this.splash.g.gain.setTargetAtTime(Math.max(wet * clamp(v / 8, 0, 1) * 0.3, washG), t, 0.12);
       this.splash.f.frequency.setTargetAtTime(500 + v * 40 + Math.sin(t * 7) * 120, t, 0.1);
       // urilish / sakrab tushish
       if (c.hit > 3 && this.hitT === 0) {

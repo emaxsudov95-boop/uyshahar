@@ -28,6 +28,14 @@ const userSchema = new mongoose.Schema(
     lastWorkAt: { type: Date },
     lastRaceAt: { type: Date },
     room: { type: mongoose.Schema.Types.ObjectId, ref: 'Room' },
+    // Muzlatkich (oziq-ovqat va tayyor taomlar soni), kiyim shkafi va kiyib yurgan kiyim
+    inventory: { type: Map, of: Number, default: {} },
+    wardrobe: { type: [String], default: [] },
+    outfit: { type: String, default: '' },
+    fedUntil: { type: Date },
+    // jarimalar: oxirgi jarima vaqti (takroriy so'rovlardan himoya) va jami to'langan
+    lastFineAt: { type: Date },
+    finesPaid: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

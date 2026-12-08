@@ -11,6 +11,7 @@ import {
 } from '../game/economy.js';
 import { emitRoom, emitAll, onlineInRoom } from '../realtime.js';
 import { plotInfo } from '../game/city.js';
+import { CLOTHES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, RECIPES, eatMinutes, fineAmount, serviceCost } from '../game/rules.js';
 
 const router = Router();
 router.use(protect);
@@ -33,12 +34,20 @@ async function chargeRoom(roomId, amount) {
   return r.modifiedCount === 1;
 }
 
+/** O'yinchining shaxsiy narsalari: muzlatkich, kiyimlar, to'qlik */
+const stash = (u) => ({
+  inventory: Object.fromEntries([...(u.inventory || new Map())].filter(([, n]) => n > 0)),
+  wardrobe: u.wardrobe || [],
+  outfit: u.outfit || '',
+  fedUntil: u.fedUntil && u.fedUntil > new Date() ? u.fedUntil : null,
+});
+
 // GET /api/game/me — hamyon, mulklar, xona
 router.get('/me', async (req, res) => {
   const user = await User.findById(req.user._id);
   const owned = await Property.find({ 'holders.user': user._id }).sort({ boughtAt: -1 });
   const room = await myRoom(user);
-  res.json({ balance: user.balance, earned: user.earned, properties: owned, room: await roomPayload(room) });
+  res.json({ balance: user.balance, earned: user.earned, properties: owned, room: await roomPayload(room), ...stash(user) });
 });
 
 // POST /api/game/buy/:id — sotib olish (o'z pulim yoki xona hamyonidan)
@@ -201,12 +210,121 @@ router.post('/work', async (req, res) => {
   if (user.lastWorkAt && Date.now() - user.lastWorkAt.getTime() < 12000) return fail(res, 429, 'Biroz dam oling — keyingi ishni 10 soniyadan keyin oling');
   const job = req.body?.job === 'taxi' ? 'taxi' : 'courier';
   const dist = Math.min(700, Math.max(0, Number(req.body?.distance) || 0));
-  const reward = Math.round(job === 'taxi' ? Math.min(2500, 250 + dist * 4) : Math.min(1800, 180 + dist * 3));
+  const base = job === 'taxi' ? Math.min(2500, 250 + dist * 4) : Math.min(1800, 180 + dist * 3);
+  // uyda ovqatlanib olgan (to'q) o'yinchi ko'proq ishlab topadi
+  const fed = user.fedUntil && user.fedUntil > new Date();
+  const reward = Math.round(base * (fed ? 1 + FED_BONUS : 1));
   user.balance += reward;
   user.earned += reward;
   user.lastWorkAt = new Date();
   await user.save();
-  res.json({ reward, balance: user.balance });
+  res.json({ reward, fed: !!fed, balance: user.balance });
+});
+
+// ─────────────── Shahar hayoti: jarimalar, avtomoyka, City Mall, oshxona ───────────────
+
+// POST /api/game/fine — yo'l harakati jarimasi: { kind: 'speed'|'redlight'|'crash', speed, limit }
+router.post('/fine', async (req, res) => {
+  const kind = req.body?.kind;
+  if (!FINE_NAMES[kind]) return fail(res, 400, "Jarima turi noto'g'ri");
+  const amount = fineAmount(kind, { speed: req.body?.speed, limit: req.body?.limit });
+  // bir xil jarima ketma-ket yozilib qolmasin (3 soniyada bittadan ko'p emas)
+  const since = new Date(Date.now() - 3000);
+  const before = await User.findOneAndUpdate(
+    { _id: req.user._id, $or: [{ lastFineAt: null }, { lastFineAt: { $lt: since } }] },
+    { $set: { lastFineAt: new Date() } }
+  );
+  if (!before) return fail(res, 429, 'Jarima allaqachon yozildi');
+  // balans manfiy bo'lmaydi: pul yetmasa — borini oladi
+  const charged = Math.min(before.balance, amount);
+  const user = await User.findOneAndUpdate({ _id: req.user._id }, { $inc: { balance: -charged, finesPaid: charged } }, { new: true });
+  if (user.balance < 0) await User.updateOne({ _id: user._id }, { $set: { balance: 0 } });
+  res.json({ kind, name: FINE_NAMES[kind], amount, charged, balance: Math.max(0, user.balance) });
+});
+
+// POST /api/game/service — avtomoyka va ta'mirlash: { kind: 'wash'|'repair'|'full', dmg }
+router.post('/service', async (req, res) => {
+  const kind = req.body?.kind;
+  if (!['wash', 'repair', 'full'].includes(kind)) return fail(res, 400, "Xizmat turi noto'g'ri");
+  const cost = serviceCost(kind, req.body?.dmg);
+  if (cost <= 0) return fail(res, 400, "Mashina butun — ta'mirlash shart emas");
+  if (!(await charge(req.user._id, cost))) return fail(res, 400, `Pulingiz yetarli emas ($${cost.toLocaleString('en-US')} kerak)`);
+  res.json({ kind, cost, balance: (await User.findById(req.user._id)).balance });
+});
+
+// POST /api/game/shop — City Mall'dan xarid: { items: [{ id, qty }] } (oziq-ovqat → muzlatkichga, kiyim → shkafga)
+router.post('/shop', async (req, res) => {
+  const list = Array.isArray(req.body?.items) ? req.body.items.slice(0, 40) : [];
+  const inc = {};
+  const clothes = [];
+  let total = 0;
+  for (const it of list) {
+    const id = String(it?.id || '');
+    const qty = Math.min(50, Math.max(1, Math.round(Number(it?.qty) || 1)));
+    if (FOODS[id]) {
+      inc[`inventory.${id}`] = (inc[`inventory.${id}`] || 0) + qty;
+      total += FOODS[id].price * qty;
+    } else if (CLOTHES[id]) {
+      if (!clothes.includes(id)) {
+        clothes.push(id);
+        total += CLOTHES[id].price;
+      }
+    }
+  }
+  if (!total) return fail(res, 400, "Savat bo'sh");
+  const user0 = await User.findById(req.user._id).select('wardrobe');
+  // allaqachon olingan kiyim uchun qayta pul olinmaydi
+  for (const id of clothes.filter((c) => user0.wardrobe.includes(c))) total -= CLOTHES[id].price;
+  const fresh = clothes.filter((c) => !user0.wardrobe.includes(c));
+  if (total <= 0) return fail(res, 400, 'Bu kiyimlar sizda allaqachon bor');
+  const update = { $inc: { balance: -total, ...inc } };
+  if (fresh.length) update.$addToSet = { wardrobe: { $each: fresh } };
+  const user = await User.findOneAndUpdate({ _id: req.user._id, balance: { $gte: total } }, update, { new: true });
+  if (!user) return fail(res, 400, `Pulingiz yetarli emas ($${total.toLocaleString('en-US')} kerak)`);
+  res.json({ total, balance: user.balance, ...stash(user) });
+});
+
+// POST /api/game/cook — uyda taom pishirish: { recipe } (masalliqlar muzlatkichdan olinadi)
+router.post('/cook', async (req, res) => {
+  const id = String(req.body?.recipe || '');
+  const r = RECIPES[id];
+  if (!r) return fail(res, 400, 'Bunday taom yo\'q');
+  const cond = { _id: req.user._id };
+  const inc = { [`inventory.${id}`]: 1 };
+  for (const [k, n] of Object.entries(r.needs)) {
+    cond[`inventory.${k}`] = { $gte: n };
+    inc[`inventory.${k}`] = -n;
+  }
+  const user = await User.findOneAndUpdate(cond, { $inc: inc }, { new: true });
+  if (!user) {
+    const missing = Object.entries(r.needs).map(([k, n]) => `${FOODS[k].emoji} ${FOODS[k].name} ×${n}`).join(', ');
+    return fail(res, 400, `Masalliq yetarli emas. Kerak: ${missing}`);
+  }
+  res.json({ recipe: id, ...stash(user) });
+});
+
+// POST /api/game/eat — taom yoki mahsulotni yeyish: { item } → to'q yurish (ish haqi +15%)
+router.post('/eat', async (req, res) => {
+  const id = String(req.body?.item || '');
+  const min = eatMinutes(id);
+  if (!min) return fail(res, 400, 'Buni yeb bo\'lmaydi');
+  const user = await User.findOneAndUpdate({ _id: req.user._id, [`inventory.${id}`]: { $gte: 1 } }, { $inc: { [`inventory.${id}`]: -1 } }, { new: true });
+  if (!user) return fail(res, 400, 'Muzlatkichda bu yo\'q');
+  const now = Date.now();
+  const from = Math.max(now, user.fedUntil?.getTime() || 0);
+  user.fedUntil = new Date(Math.min(now + FED_MAX_MIN * 60000, from + min * 60000));
+  await user.save();
+  res.json({ item: id, minutes: min, ...stash(user) });
+});
+
+// POST /api/game/wear — kiyimni kiyish: { outfit } ('' — asl kiyim)
+router.post('/wear', async (req, res) => {
+  const id = String(req.body?.outfit || '');
+  const user = await User.findById(req.user._id);
+  if (id && !user.wardrobe.includes(id)) return fail(res, 400, 'Bu kiyim sizda yo\'q');
+  user.outfit = id;
+  await user.save();
+  res.json(stash(user));
 });
 
 // POST /api/game/race — poyga natijasi: { time }

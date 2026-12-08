@@ -3,7 +3,12 @@
 //  Erkin turadigan buyumlar (stol, gilam, orol) markazi (0,0) da.
 import * as THREE from 'three';
 import { paintingTexture, rng } from './textures.js';
-import { mat } from './materials.js';
+import { mat, matVariant } from './materials.js';
+
+// muzlatkich ichi: eshik ochilganda yorug' ko'rinadi
+const FRIDGE_IN = new THREE.MeshStandardMaterial({ color: 0xeef4f8, emissive: 0xdde9f5, emissiveIntensity: 0.65, roughness: 0.5, name: 'fridgeInner' });
+FRIDGE_IN.userData.noCast = true;
+const FRIDGE_FOOD = [0xf2f2ee, 0xd23a22, 0x7fae3a, 0xf08a24, 0x2f6fb5, 0xe9d36a, 0x8a5a3a];
 
 const paintMats = new Map();
 function paintingMat(seed) {
@@ -176,11 +181,39 @@ export function kitchenRun(b, len, opts = {}) {
     }
   }
   // muzlatkich
-  if (fridgeW) {
+  if (fridgeW && opts.out) {
+    // ochiladigan muzlatkich: korpus ichi yorug', tokchalarda mahsulotlar; eshigi alohida (interior.js aylantiradi)
+    const fx = x1 + fridgeW / 2,
+      t = 0.04,
+      fd = d - 0.06;
+    b.box(cab, fridgeW, 2.3, t, fx, 1.15, t / 2);
+    for (const s of [-1, 1]) b.box(cab, t, 2.3, fd, fx + s * (fridgeW / 2 - t / 2), 1.15, fd / 2);
+    b.box(cab, fridgeW, t, fd, fx, 2.3 - t / 2, fd / 2);
+    b.box(cab, fridgeW, 0.1, fd, fx, 0.05, fd / 2);
+    b.box(FRIDGE_IN, fridgeW - 2 * t, 2.14, 0.01, fx, 1.17, t + 0.006);
+    b.box(cab, fridgeW - 2 * t, 0.05, fd - 0.02, fx, 1.62, fd / 2); // muzlatgich bo'limi ajratgichi
+    for (const y of [0.55, 0.95, 1.3, 1.95]) b.box('glassRail', fridgeW - 2 * t, 0.012, fd - 0.06, fx, y, fd / 2);
+    // mahsulotlar: idishlar, shishalar, mevalar
+    const fr = rng(Math.round(len * 100));
+    for (const y of [0.106, 0.55, 0.95, 1.3]) {
+      for (let x = x1 + t + 0.08; x < x1 + fridgeW - t - 0.06; x += 0.13 + fr() * 0.05) {
+        const col = FRIDGE_FOOD[Math.floor(fr() * FRIDGE_FOOD.length)];
+        const m = matVariant('ceramic', col, { roughness: 0.5 });
+        const z = 0.12 + fr() * (fd - 0.26);
+        const k = fr();
+        const hh = y > 1.2 ? 0.12 + fr() * 0.06 : 0.18 + fr() * 0.08; // eng yuqori tokcha past (ajratgich bor)
+        if (k < 0.45) b.cyl(m, 0.035, 0.035, hh, x, y + hh / 2 + 0.006, z, 10);
+        else if (k < 0.7) b.box(m, 0.1, 0.07 + fr() * 0.04, 0.12, x, y + 0.06, z);
+        else b.sphere(m, 0.045, x, y + 0.051, z, { seg: 8, segY: 6 });
+      }
+    }
+    opts.out.fridge = { x: x1 + fridgeW, w: fridgeW, d: fd, h: 2.3, cab };
+  } else if (fridgeW) {
     b.box(cab, fridgeW, 2.3, d, x1 + fridgeW / 2, 1.15, d / 2);
     b.box('steel', 0.02, 0.9, 0.03, x1 + 0.08, 1.2, d + 0.01);
     b.box('carbon', 0.005, 2.2, 0.005, x1 + 0.002, 1.15, d);
   }
+  if (opts.out) Object.assign(opts.out, { stove: { x: cx, y: h + 0.05, z: d / 2 }, x0, x1: len / 2, d });
   // dekor
   b.cyl('walnut', 0.18, 0.18, 0.02, x0 + 0.35, h + 0.05, 0.3, 24);
   b.cyl('ceramic', 0.05, 0.05, 0.16, x0 + 0.6, h + 0.12, 0.18, 12);

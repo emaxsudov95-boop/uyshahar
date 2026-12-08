@@ -192,7 +192,12 @@ const LAYOUT = {
       sinkX = (win.c - sp.c) * dirX;
     }
     const cabinet = ctx.cabinet || (ctx.style === 'dark' ? 'cabinetDark' : 'cabinetWhite');
-    place(B, room, side, sp.c, fy, () => F.kitchenRun(B, runLen, { window: !!win, cabinet, sinkX }));
+    place(B, room, side, sp.c, fy, () => {
+      // muzlatkich eshigi va plita joyi keyin kerak bo'ladi (ochish, ovqat pishirish animatsiyasi)
+      const out = {};
+      F.kitchenRun(B, runLen, { window: !!win, cabinet, sinkX, out });
+      ctx.kitchens?.push({ anchor: B.top.clone(), floor: room.floor, room, ...out });
+    });
     const ceil = fy + WALL_H;
     let used = 0.62;
     if (depth >= 3.9) {
@@ -532,7 +537,7 @@ export function buildInterior(plan, property) {
   curPlan = plan;
   const r = rng((property.plot || property.towerFloor || 3) * 17 + 1);
   const fb = [new Builder(), new Builder()];
-  const ctx = { style: plan.style, sofa: shell.kit.interior?.sofa, cabinet: shell.kit.interior?.cabinet };
+  const ctx = { style: plan.style, sofa: shell.kit.interior?.sofa, cabinet: shell.kit.interior?.cabinet, kitchens: [] };
   const lightSpots = [];
 
   for (const room of plan.rooms) {
@@ -567,6 +572,19 @@ export function buildInterior(plan, property) {
   }
 
   shell.parts.floors.forEach((g, i) => g.add(fb[i].build({ name: 'furniture' + i })));
+  // oshxona: muzlatkich eshigi (alohida, ochiladi) — oshxona qatori koordinatasida
+  const kitchen = ctx.kitchens[0] || null;
+  if (kitchen) {
+    const frame = new THREE.Group();
+    frame.matrixAutoUpdate = false;
+    frame.matrix.copy(kitchen.anchor);
+    shell.parts.floors[kitchen.floor].add(frame);
+    kitchen.frame = frame;
+    if (kitchen.fridge) {
+      kitchen.door = fridgeDoor(kitchen.fridge);
+      frame.add(kitchen.door);
+    }
+  }
   let lift = null;
   if (plan.lift) {
     lift = buildLift(plan, property);
@@ -597,5 +615,38 @@ export function buildInterior(plan, property) {
     proxies,
     lightSpots,
     lift,
+    kitchen,
   };
+}
+
+/** Muzlatkich eshigi: o'ng chetidagi lo'la atrofida ochiladi (pivot.rotation.y > 0 — tashqariga) */
+function fridgeDoor(f) {
+  const pivot = new THREE.Group();
+  pivot.position.set(f.x, 0, f.d);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(f.w - 0.01, f.h - 0.02, 0.05), mat(f.cab));
+  door.position.set(-f.w / 2, f.h / 2, 0.025);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.9, 0.03), mat('steel'));
+  handle.position.set(-f.w + 0.08, 1.2, 0.065);
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(f.w - 0.02, 0.006, 0.006), mat('carbon'));
+  seam.position.set(-f.w / 2, 1.62, 0.052); // muzlatgich bo'limi chizig'i
+  pivot.add(door, handle, seam);
+  // eshik ichidagi tokchalar (shishalar bilan)
+  for (const y of [0.55, 1.1]) {
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(f.w - 0.14, 0.1, 0.07), mat('glassRail'));
+    sh.position.set(-f.w / 2, y, -0.035);
+    pivot.add(sh);
+    for (let k = 0; k < 4; k++) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.22, 10), mat(['ceramic', 'glassRail', 'ceramic', 'brass'][k]));
+      b.position.set(-0.12 - k * ((f.w - 0.24) / 3.2), y + 0.12, -0.035);
+      pivot.add(b);
+    }
+  }
+  pivot.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+  pivot.userData = { open: 0, target: 0 };
+  return pivot;
 }

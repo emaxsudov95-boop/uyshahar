@@ -4,7 +4,7 @@
 // Taksi/kuryer ishida — Yandex navigatoridagidek yo'llar bo'ylab marshrut chizig'i, A (olish) va B (yetkazish) nuqtalari.
 import {
   BRIDGE, BUSINESS_AREA, CENTER_TOWER, ELYOR_TOWER, FAR_SHORE, PARK, RACE, RACE_ROAD_X, ROADS_X, ROADS_Z, ROAD_W,
-  SHORE_Z, TOWER, RESTAURANT, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
+  SHORE_Z, TOWER, RESTAURANT, MALL, CARWASH, BEACH, PIER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
   OFFROAD, PASTURES, SWAMPS, SWAMP_LEVEL, TRAIL_SPUR, terrainH, trailPoints,
 } from '../three/layout.js';
 import { h } from '../utils.js';
@@ -308,6 +308,11 @@ export class Minimap {
     g.fillStyle = C.waterEdge;
     g.fillRect(WB.x1, SHORE_Z, WB.x2 - WB.x1, 3);
     g.fillRect(WB.x1, FAR_SHORE - 3, WB.x2 - WB.x1, 3);
+    // sohil plyaji (qum) va pirs
+    g.fillStyle = '#d9c391';
+    g.fillRect(BEACH.x1, FAR_SHORE - 4, BEACH.x2 - BEACH.x1, BEACH.z2 - FAR_SHORE + 4);
+    g.fillStyle = '#9a7650';
+    g.fillRect(PIER.x - PIER.w / 2 - 0.5, PIER.z1, PIER.w + 1, PIER.z2 - PIER.z1);
     // yo'llar
     g.lineCap = 'round';
     g.lineJoin = 'round';
@@ -362,8 +367,13 @@ export class Minimap {
     g.fillRect(RESTAURANT.x - RESTAURANT.w / 2, RESTAURANT.z - RESTAURANT.d / 2, RESTAURANT.w, RESTAURANT.d);
     g.fillStyle = '#b08a5a';
     g.fillRect(RESTAURANT.x - RESTAURANT.w / 2, RESTAURANT.z + RESTAURANT.d / 2, RESTAURANT.w, RESTAURANT.terrace);
+    // CITY MALL va avtomoyka — butun bino bitta to'rtburchak
+    g.fillStyle = C.tower;
+    g.fillRect(MALL.x - MALL.w / 2, MALL.z - MALL.d / 2, MALL.w, MALL.d);
+    g.fillStyle = '#5b8fb8';
+    g.fillRect(CARWASH.x - CARWASH.len / 2, CARWASH.z - CARWASH.w / 2, CARWASH.len, CARWASH.w);
     for (const b of boxes) {
-      if (b.rest) continue;
+      if (b.rest || b.mall || b.wash || b.beach) continue;
       const big = b.entry?.towerSlot !== undefined || b.entry?.kind === 'building' || towers.some((t) => Math.abs(t.x - (b.x1 + b.x2) / 2) < 2 && Math.abs(t.z - (b.z1 + b.z2) / 2) < 2);
       g.fillStyle = big ? C.tower : C.house;
       g.fillRect(b.x1 + 0.6, b.z1 + 0.6, b.x2 - b.x1 - 1.2, b.z2 - b.z1 - 1.2);
@@ -603,6 +613,9 @@ export class Minimap {
       ? [
           [TOWER.x, TOWER.z + 16, 'Sensey Tower'],
           [RESTAURANT.x, RESTAURANT.z, '🍽 SENSEY RESTAURANT'],
+          [MALL.x, MALL.z, '🛍 CITY MALL'],
+          [CARWASH.x, CARWASH.z - 9, '🧽 Avtomoyka'],
+          [(BEACH.x1 + BEACH.x2) / 2, FAR_SHORE + 18, '🏖 Sohil plyaji'],
           [CENTER_TOWER.x, CENTER_TOWER.z - 14, 'Markaz Tower'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z + 14, 'Elyor Tower'],
           [RACE.cx, RACE.cz, '🏁 Poyga trassasi'],
@@ -618,6 +631,9 @@ export class Minimap {
       : [
           [TOWER.x, TOWER.z, 'Sensey'],
           [RESTAURANT.x, RESTAURANT.z, '🍽 Restoran'],
+          [MALL.x, MALL.z, '🛍 Mall'],
+          [CARWASH.x, CARWASH.z, '🧽 Moyka'],
+          [(BEACH.x1 + BEACH.x2) / 2, FAR_SHORE + 18, '🏖 Plyaj'],
           [CENTER_TOWER.x, CENTER_TOWER.z, 'Markaz'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z, 'Elyor Tower'],
           [RACE.cx, RACE.cz, 'Poyga'],

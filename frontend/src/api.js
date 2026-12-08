@@ -81,6 +81,13 @@ export const Game = {
   joinRoom: (code) => api.post('/game/rooms/join', { code }).then(data),
   leaveRoom: () => api.post('/game/rooms/leave').then(data),
   contribute: (amount) => api.post('/game/rooms/contribute', { amount }).then(data),
+  // shahar hayoti: jarimalar, avtomoyka, City Mall, oshxona
+  fine: (kind, speed, limit) => api.post('/game/fine', { kind, speed, limit }).then(data),
+  service: (kind, dmg) => api.post('/game/service', { kind, dmg }).then(data),
+  shop: (items) => api.post('/game/shop', { items }).then(data),
+  cook: (recipe) => api.post('/game/cook', { recipe }).then(data),
+  eat: (item) => api.post('/game/eat', { item }).then(data),
+  wear: (outfit) => api.post('/game/wear', { outfit }).then(data),
 };
 
 /** Socket.io serveri manzili: GitHub Pages'da — Render, lokal/Render'da — shu sayt (Vite proxy yoki Render rewrite emas, to'g'ridan-to'g'ri API) */

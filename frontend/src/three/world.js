@@ -14,6 +14,11 @@ import { Trees } from './trees.js';
 import { Traffic } from './traffic.js';
 import { People } from './people.js';
 import { Restaurant } from './restaurant.js';
+import { TrafficLaw } from './fines.js';
+import { CarWash } from './carwash.js';
+import { Mall } from './mall.js';
+import { Beach } from './beach.js';
+import { CLOTHES } from '../../../backend/game/rules.js';
 import { progress } from './assets.js';
 import { Walker } from './walker.js';
 import { FurnitureEditor } from './editor.js';
@@ -74,6 +79,17 @@ export class World {
     // sohil bo'yidagi SENSEY RESTAURANT (oshxona, bar, terassa)
     this.restaurant = new Restaurant(this.trees);
     this.scene.add(this.restaurant.group);
+    // yo'l harakati nazorati: tezlik radarlari va svetofor kameralari
+    this.law = new TrafficLaw();
+    this.scene.add(this.law.group);
+    // sohil bo'yidagi avtomoyka va avtoservis
+    this.carwash = new CarWash();
+    this.scene.add(this.carwash.group);
+    // CITY MALL: supermarket va kiyim do'koni (ichkariga kirib xarid qilinadi)
+    this.mall = new Mall();
+    this.scene.add(this.mall.group);
+    this.beach = new Beach();
+    this.scene.add(this.beach.group);
     this.tower = buildTower();
     this.scene.add(this.tower.group);
     // biznes markazi va shahar markazidagi osmono'par binolar (har qavati — alohida kvartira)
@@ -543,6 +559,7 @@ export class World {
             lift: !!t.plan.lift || t.plan.floors > 1,
             liftNear: !!t.liftState?.near && !t.liftState.isOpen,
             liftInside: !!t.liftState?.inside,
+            kitchenNear: !!t.kitchenNear && t.mode === 'room',
           }
         : null
     );
@@ -831,6 +848,156 @@ export class World {
     return true;
   }
 
+  // ─────────── uy oshxonasi: muzlatkich va plita ───────────
+  /** Oshxona qatori (lokal: x — qator bo'ylab, +z — xona ichiga) → uy (reja) koordinatasi */
+  _kitchenToPlan(k) {
+    return this.tour.root.matrixWorld.clone().invert().multiply(k.frame.matrixWorld);
+  }
+
+  /** O'yinchi oshxona peshtaxtasi oldida turibdimi (o'sha qavatda, 1.4 m ichida) */
+  _nearKitchen() {
+    const t = this.tour;
+    const k = t?.interior.kitchen;
+    if (!k || t.mode !== 'room' || t.walker.floorOf(t.walk.y) !== k.floor) return false;
+    const p = new THREE.Vector3(t.walk.x, t.walk.y, t.walk.z).applyMatrix4(this._kitchenToPlan(k).invert());
+    return p.x > k.x0 - 0.4 && p.x < k.x1 + 0.4 && p.z > k.d - 0.1 && p.z < k.d + 1.4;
+  }
+
+  /** E tugmasi: o'z uyingizda — muzlatkich ochiladi va oshxona oynasi chiqadi */
+  openKitchen() {
+    const t = this.tour;
+    if (!t?.kitchenNear) return false;
+    if (!this.hooks.canCook?.(t.entry.property)) {
+      this.hooks.onToast?.("Muzlatkich faqat o'z uyingizda ochiladi 🙂");
+      return true;
+    }
+    const d = t.interior.kitchen.door;
+    if (d) Object.assign(d.userData, { target: 1, at: performance.now() });
+    this.releaseInput();
+    this.hooks.onKitchen?.();
+    return true;
+  }
+
+  /** Taom pishirildi: plitada qozon, olov va bug' (r.time soniya), so'ng «tayyor» */
+  cookAnim(r) {
+    const k = this.tour?.interior.kitchen;
+    if (this.cooking) this.cooking.g.parent?.remove(this.cooking.g);
+    this.cooking = null;
+    if (!k?.stove) return this.hooks.onToast?.(`${r.emoji} ${r.name} tayyor — muzlatkichda turibdi!`);
+    const g = new THREE.Group();
+    const potM = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.7, envMapIntensity: 0.4, side: THREE.DoubleSide });
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.135, 0.17, 28, 1, true), potM);
+    pot.position.y = 0.09;
+    const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.135, 28), potM);
+    bottom.rotation.x = -Math.PI / 2;
+    bottom.position.y = 0.006;
+    const food = new THREE.Mesh(new THREE.CircleGeometry(0.145, 28), new THREE.MeshStandardMaterial({ color: 0xc98a3a, roughness: 0.7 }));
+    food.rotation.x = -Math.PI / 2;
+    food.position.y = 0.13;
+    const lid = new THREE.Group();
+    const lidM = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.012, 28), potM);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), new THREE.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.5 }));
+    knob.position.y = 0.022;
+    lid.add(lidM, knob);
+    lid.position.y = 0.181;
+    for (const s of [-1, 1]) {
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.018, 0.03), potM);
+      h.position.set(s * 0.175, 0.15, 0);
+      g.add(h);
+    }
+    const flame = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.012, 6, 28), new THREE.MeshBasicMaterial({ color: 0x4aa8ff, transparent: true, opacity: 0.9 }));
+    flame.rotation.x = Math.PI / 2;
+    flame.position.y = 0.004;
+    g.add(pot, bottom, food, lid, flame);
+    g.traverse((o) => o.isMesh && o !== flame && (o.castShadow = true));
+    // bug' zarrachalari
+    const N = 26;
+    const pos = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const cg = c.getContext('2d');
+    const grd = cg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    cg.fillStyle = grd;
+    cg.fillRect(0, 0, 64, 64);
+    const steam = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.22, map: new THREE.CanvasTexture(c), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    steam.frustumCulled = false;
+    g.add(steam);
+    const parts = Array.from({ length: N }, (_, i) => ({ life: (i / N) * 2, max: 2, x: 0, y: 0, z: 0 }));
+    g.position.set(k.stove.x + 0.15, k.stove.y, k.stove.z + 0.12); // old o'ng konforka
+    k.frame.add(g);
+    this.cooking = { g, lid, flame, steam, parts, pos, col, t: 0, dur: Math.max(2.5, r.time || 4), r, tour: this.tour, done: false };
+  }
+
+  _updateCooking(dt) {
+    const ck = this.cooking;
+    if (!ck) return;
+    if (ck.tour !== this.tour) return void (this.cooking = null); // uydan chiqib ketildi
+    ck.t += dt;
+    const boiling = !ck.done;
+    // qopqoq qaynaganda titraydi, olov lipillaydi
+    ck.lid.position.y = 0.181 + (boiling ? Math.max(0, Math.sin(ck.t * 38)) * 0.006 * Math.min(1, ck.t) : 0);
+    ck.lid.rotation.z = boiling ? Math.sin(ck.t * 23) * 0.03 : 0;
+    ck.flame.visible = boiling;
+    ck.flame.scale.setScalar(1 + Math.sin(ck.t * 30) * 0.05);
+    ck.parts.forEach((p, i) => {
+      p.life += dt;
+      if (p.life >= p.max) {
+        p.life = 0;
+        p.max = 1.4 + Math.random() * 0.9;
+        const a = Math.random() * Math.PI * 2;
+        p.x = Math.cos(a) * 0.12;
+        p.z = Math.sin(a) * 0.12;
+        p.y = 0.2;
+      }
+      p.y += dt * (0.28 + p.life * 0.1);
+      p.x *= 1 + dt * 0.3;
+      p.z *= 1 + dt * 0.3;
+      const a = boiling || ck.t - ck.dur < 2 ? Math.sin((Math.PI * p.life) / p.max) * (boiling ? 0.2 : 0.1) : 0;
+      ck.pos.set([p.x, p.y, p.z], i * 3);
+      ck.col.set([a, a, a], i * 3);
+    });
+    ck.steam.geometry.attributes.position.needsUpdate = true;
+    ck.steam.geometry.attributes.color.needsUpdate = true;
+    if (!ck.done && ck.t >= ck.dur) {
+      ck.done = true;
+      this._sound('ding');
+      this.hooks.onToast?.(`${ck.r.emoji} ${ck.r.name} tayyor! Muzlatkichda turibdi — E bosib yeyishingiz mumkin`);
+    }
+    if (ck.done && ck.t > ck.dur + 6) {
+      ck.g.parent?.remove(ck.g);
+      this.cooking = null;
+    }
+  }
+
+  /** Har kadr: muzlatkich eshigi, pishirish animatsiyasi, «E — muzlatkich» ko'rsatkichi */
+  _updateKitchen(dt) {
+    const t = this.tour;
+    const k = t.interior.kitchen;
+    if (!k) return;
+    const d = k.door;
+    if (d) {
+      const u = d.userData;
+      // oyna yopilgach eshik ham yopiladi
+      if (u.target && +document.body.dataset.modals === 0 && performance.now() - (u.at || 0) > 700) u.target = 0;
+      if (u.open !== u.target) {
+        u.open += Math.sign(u.target - u.open) * Math.min(Math.abs(u.target - u.open), dt * 2.4);
+        d.rotation.y = ease(u.open) * 1.85;
+      }
+    }
+    this._updateCooking(dt);
+    const near = this._nearKitchen();
+    if (near !== !!t.kitchenNear) {
+      t.kitchenNear = near;
+      this._emitTour();
+    }
+  }
+
   /** Eshikni yopish (qavat tanlanganda) — yopilib bo'lguncha kutadi */
   liftClose() {
     const s = this.tour?.liftState;
@@ -999,6 +1166,7 @@ export class World {
     );
     addEventListener('keydown', (e) => {
       if (e.target.closest?.('input,textarea,select')) return;
+      if (+document.body.dataset.modals > 0) return; // oyna (do'kon, avtomoyka…) ochiq — o'yin tugmalari ishlamaydi
       const k = e.key.toLowerCase();
       // klaviatura tartibidan qat'i nazar (kirill/lotin) — jismoniy tugma bo'yicha
       const code = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }[e.code] || k;
@@ -1013,7 +1181,7 @@ export class World {
         return;
       }
       if (this.tour && !e.repeat && e.code === 'KeyL') this.toggleLight();
-      if (this.tour && !e.repeat && e.code === 'KeyE') this.liftCall();
+      if (this.tour && !e.repeat && e.code === 'KeyE') this.liftCall() || this.openKitchen();
       if (this.street.active && !e.repeat) {
         if (e.code === 'KeyE') this.street.interact();
         if (e.code === 'KeyC') this.street.summonCar();
@@ -1045,6 +1213,19 @@ export class World {
     t.yaw += dyaw;
     t.pitch = THREE.MathUtils.clamp(t.pitch + dpitch, -1.3, 1.3);
     this._applyLook();
+  }
+
+  /** Oyna ochilishidan oldin: sichqoncha qulfi yechiladi, bosilgan tugmalar unutiladi (mashina o'zi yurib ketmasin) */
+  releaseInput() {
+    this.keys.clear();
+    this.street.horn(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  /** City Mall'da sotib olingan kiyim kiyildi: o'yinchi modeli (eshik animatsiyasi, do'stlar ko'radigan ko'rinish) almashadi */
+  setOutfit(id) {
+    const look = CLOTHES[id]?.avatar;
+    this.street.setLook(Number.isInteger(look) ? look : -1);
   }
 
   /** O'yin rejimi: sichqoncha qulflanadi, sudramasdan aylantiriladi, WASD bilan yuriladi */
@@ -1247,6 +1428,8 @@ export class World {
 
     // lift eshiklari va kabina
     if (t?.liftState) this._updateLift(dt);
+    // oshxona: muzlatkich eshigi va ovqat pishirish
+    if (t) this._updateKitchen(dt);
 
     // garaj eshiklari
     for (const e of this.plotEntries.values()) for (const d of e.garageDoors || []) this._animateDoor(d, dt);
@@ -1284,6 +1467,24 @@ export class World {
     // SENSEY RESTAURANT: oshpazlar, ofitsiant, barmen (odam modellari yuklangach paydo bo'ladi)
     if (!this.restaurant.spawned && this.people.ready) this.restaurant.spawn(this.people);
     this.restaurant.update(dt, cam, me && !me.car ? me : null, this.engine.nightFactor || 0);
+    // CITY MALL: kassirlar va xaridorlar
+    if (!this.mall.spawned && this.people.ready) this.mall.spawn(this.people);
+    this.mall.update(dt, cam, me && !me.car ? me : null, this.engine.nightFactor || 0);
+    // ko'chada (kamera past) kunduzi ochiq osmon va suv bloom'da oqarib ketmasin; kechasi neon yozuvlar porlaydi
+    if (!this.engine.interiorMode && this.engine.bloom) {
+      const d = st.active ? 1 - (this.engine.nightFactor || 0) : 0;
+      this.engine.bloom.threshold = 1.6 + 2.4 * d;
+      this.engine.bloom.strength = 0.32 - 0.27 * d;
+    }
+    // SOHIL PLYAJI: quyoshda yotganlar, cho'milayotganlar, voleybolchilar
+    if (!this.beach.spawned && this.people.ready) this.beach.spawn(this.people);
+    this.beach.update(dt, cam, me && !me.car ? me : null, this.engine.nightFactor || 0);
+    // radarlar va svetoforlar: qoidabuzarlikda — jarima (serverda yechiladi)
+    this.law.update(dt, st.active && !st.race.locked() ? st.driving : null, {
+      onFine: (kind, info) => this.hooks.onFine?.(kind, info),
+      onFlash: () => st.audio?.shutter(),
+    });
+    this.carwash.update(dt, time);
     this.friends.update(dt);
     this._updatePins();
   }
