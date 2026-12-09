@@ -11,7 +11,7 @@ import {
 } from '../game/economy.js';
 import { emitRoom, emitAll, onlineInRoom } from '../realtime.js';
 import { plotInfo } from '../game/city.js';
-import { CLOTHES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, RECIPES, eatMinutes, fineAmount, serviceCost } from '../game/rules.js';
+import { CLOTHES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, JOBS, RECIPES, eatMinutes, fineAmount, jobReward, serviceCost } from '../game/rules.js';
 
 const router = Router();
 router.use(protect);
@@ -204,21 +204,23 @@ router.post('/build', async (req, res) => {
   res.status(201).json({ property: p, cost, balance: (await User.findById(req.user._id)).balance });
 });
 
-// POST /api/game/work — ish uchun maosh: { job: 'taxi' | 'courier', distance }
+// POST /api/game/work — ish uchun maosh: { job, ...natija } (maosh qoidalari: rules.js → jobReward)
 router.post('/work', async (req, res) => {
-  const user = await User.findById(req.user._id);
-  if (user.lastWorkAt && Date.now() - user.lastWorkAt.getTime() < 12000) return fail(res, 429, 'Biroz dam oling — keyingi ishni 10 soniyadan keyin oling');
-  const job = req.body?.job === 'taxi' ? 'taxi' : 'courier';
-  const dist = Math.min(700, Math.max(0, Number(req.body?.distance) || 0));
-  const base = job === 'taxi' ? Math.min(2500, 250 + dist * 4) : Math.min(1800, 180 + dist * 3);
+  const job = Object.hasOwn(JOBS, req.body?.job) ? req.body.job : 'courier';
+  // ikki ish orasida eng kamida JOBS[job].gap ms o'tishi kerak — atomar tekshiruv (bir vaqtda kelgan so'rovlar ikki marta to'lanmaydi)
+  const since = new Date(Date.now() - JOBS[job].gap);
+  const user = await User.findOneAndUpdate(
+    { _id: req.user._id, $or: [{ lastWorkAt: null }, { lastWorkAt: { $lt: since } }] },
+    { $set: { lastWorkAt: new Date() } },
+    { new: true }
+  );
+  if (!user) return fail(res, 429, 'Biroz dam oling — keyingi ishni bir necha soniyadan keyin oling');
   // uyda ovqatlanib olgan (to'q) o'yinchi ko'proq ishlab topadi
   const fed = user.fedUntil && user.fedUntil > new Date();
-  const reward = Math.round(base * (fed ? 1 + FED_BONUS : 1));
-  user.balance += reward;
-  user.earned += reward;
-  user.lastWorkAt = new Date();
-  await user.save();
-  res.json({ reward, fed: !!fed, balance: user.balance });
+  const reward = Math.round(jobReward(job, req.body || {}) * (fed ? 1 + FED_BONUS : 1));
+  if (!(reward > 0)) return res.json({ reward: 0, fed: !!fed, balance: user.balance });
+  const after = await User.findOneAndUpdate({ _id: user._id }, { $inc: { balance: reward, earned: reward } }, { new: true });
+  res.json({ reward, fed: !!fed, balance: after.balance });
 });
 
 // ─────────────── Shahar hayoti: jarimalar, avtomoyka, City Mall, oshxona ───────────────

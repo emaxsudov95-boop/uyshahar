@@ -72,7 +72,7 @@ export const Game = {
   unlist: (id) => api.post(`/game/unlist/${id}`).then(data),
   demolish: (id) => api.post(`/game/demolish/${id}`).then(data),
   build: (body) => api.post('/game/build', body).then(data),
-  work: (job, distance) => api.post('/game/work', { job, distance }).then(data),
+  work: (job, params = {}) => api.post('/game/work', { ...params, job }).then(data),
   race: (time) => api.post('/game/race', { time }).then(data),
   races: () => api.get('/game/races').then(data),
   leaders: () => api.get('/game/leaders').then(data),

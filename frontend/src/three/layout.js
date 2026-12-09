@@ -41,6 +41,9 @@ export const CARWASH = { x: 104, z: EDGE_S + 18.5, len: 20, w: 7.4, h: 4.8 };
 /** CITY MALL — sohil bo'yida, eshigi shimolda (ko'cha tomonda): g'arbiy yarmi supermarket, sharqiy yarmi kiyim do'koni.
  *  Sohil bo'yidagi piyodalar yo'lagi (z ≈ EDGE+6 va SHORE_Z−6) bino oldidan va orqasidan o'tadi */
 export const MALL = { x: -160, z: EDGE_S + 20.75, w: 78, d: 23.5, h: 8 };
+/** SENSEY OSHXONA — milliy taomlar oshxonasi (Sensey Tower va avtomoyka orasida): o'yinchi shu yerda ishlaydi.
+ *  Eshigi shimolda (ko'cha tomonda), zal — oldinda, oshxona (qozon, tandir, mangal…) — orqa devor bo'ylab */
+export const OSHXONA = { x: 54, z: EDGE_S + 19.5, w: 24, d: 17 };
 
 const S = SPACING;
 // Asl 8 ta kvartal (1–16 uchastkalar) — tartibi o'zgarmasin

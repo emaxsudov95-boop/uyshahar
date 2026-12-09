@@ -4,7 +4,7 @@
 // Taksi/kuryer ishida — Yandex navigatoridagidek yo'llar bo'ylab marshrut chizig'i, A (olish) va B (yetkazish) nuqtalari.
 import {
   BRIDGE, BUSINESS_AREA, CENTER_TOWER, ELYOR_TOWER, FAR_SHORE, PARK, RACE, RACE_ROAD_X, ROADS_X, ROADS_Z, ROAD_W,
-  SHORE_Z, TOWER, RESTAURANT, MALL, CARWASH, BEACH, PIER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
+  SHORE_Z, TOWER, RESTAURANT, MALL, CARWASH, OSHXONA, BEACH, PIER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
   OFFROAD, PASTURES, SWAMPS, SWAMP_LEVEL, TRAIL_SPUR, terrainH, trailPoints,
 } from '../three/layout.js';
 import { h } from '../utils.js';
@@ -372,8 +372,11 @@ export class Minimap {
     g.fillRect(MALL.x - MALL.w / 2, MALL.z - MALL.d / 2, MALL.w, MALL.d);
     g.fillStyle = '#5b8fb8';
     g.fillRect(CARWASH.x - CARWASH.len / 2, CARWASH.z - CARWASH.w / 2, CARWASH.len, CARWASH.w);
+    // SENSEY OSHXONA — ko'k gumbazli bino
+    g.fillStyle = '#3d7fb8';
+    g.fillRect(OSHXONA.x - OSHXONA.w / 2, OSHXONA.z - OSHXONA.d / 2, OSHXONA.w, OSHXONA.d);
     for (const b of boxes) {
-      if (b.rest || b.mall || b.wash || b.beach) continue;
+      if (b.rest || b.mall || b.wash || b.beach || b.osh) continue;
       const big = b.entry?.towerSlot !== undefined || b.entry?.kind === 'building' || towers.some((t) => Math.abs(t.x - (b.x1 + b.x2) / 2) < 2 && Math.abs(t.z - (b.z1 + b.z2) / 2) < 2);
       g.fillStyle = big ? C.tower : C.house;
       g.fillRect(b.x1 + 0.6, b.z1 + 0.6, b.x2 - b.x1 - 1.2, b.z2 - b.z1 - 1.2);
@@ -397,7 +400,7 @@ export class Minimap {
 
   _updateRoute(me) {
     const job = this.world.street.jobs.job;
-    if (!job) {
+    if (!job || !job.target || job.noRoute) {
       this.route = null;
       return;
     }
@@ -518,7 +521,7 @@ export class Minimap {
       g.stroke();
       // keyingi bosqich (A dan B ga) — xira chiziq
       const job = this.world.street.jobs.job;
-      if (job && job.stage === 'pickup') {
+      if (job && job.stage === 'pickup' && job.from && job.to) {
         const [ax, ay] = S(job.from.x, job.from.z),
           [bx, by] = S(job.to.x, job.to.z);
         g.setLineDash([4, 5]);
@@ -592,8 +595,21 @@ export class Minimap {
         g.textBaseline = 'middle';
         g.fillText(letter, p[0], p[1] + 0.5);
       };
-      if (job.stage === 'pickup') pin(job.from, 'A', '#ff5a5f', true);
-      pin(job.to, 'B', C.route, job.stage === 'drop');
+      // teriladigan narsalar (axlat, qovunlar) — kichik nuqtalar
+      for (const it of job.items || []) {
+        if (it.taken) continue;
+        const [x, y] = S(it.x, it.z);
+        if (x < -5 || y < -5 || x > W + 5 || y > H + 5) continue;
+        g.fillStyle = job.kind === 'melon' ? '#9fd27a' : '#ffc857';
+        g.strokeStyle = '#1a1a1a';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.arc(x, y, big ? 3 : 4, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+      if (job.stage === 'pickup' && job.from) pin(job.from, 'A', '#ff5a5f', true);
+      if (job.to) pin(job.to, job.pin || 'B', C.route, job.stage !== 'pickup');
     }
     // do'stlar
     for (const f of this.world.friends?.map.values() || []) {
@@ -615,6 +631,7 @@ export class Minimap {
           [RESTAURANT.x, RESTAURANT.z, '🍽 SENSEY RESTAURANT'],
           [MALL.x, MALL.z, '🛍 CITY MALL'],
           [CARWASH.x, CARWASH.z - 9, '🧽 Avtomoyka'],
+          [OSHXONA.x, OSHXONA.z, '🥘 SENSEY OSHXONA'],
           [(BEACH.x1 + BEACH.x2) / 2, FAR_SHORE + 18, '🏖 Sohil plyaji'],
           [CENTER_TOWER.x, CENTER_TOWER.z - 14, 'Markaz Tower'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z + 14, 'Elyor Tower'],
@@ -633,6 +650,7 @@ export class Minimap {
           [RESTAURANT.x, RESTAURANT.z, '🍽 Restoran'],
           [MALL.x, MALL.z, '🛍 Mall'],
           [CARWASH.x, CARWASH.z, '🧽 Moyka'],
+          [OSHXONA.x, OSHXONA.z, '🥘 Oshxona'],
           [(BEACH.x1 + BEACH.x2) / 2, FAR_SHORE + 18, '🏖 Plyaj'],
           [CENTER_TOWER.x, CENTER_TOWER.z, 'Markaz'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z, 'Elyor Tower'],

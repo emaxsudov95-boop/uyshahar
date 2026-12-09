@@ -17,6 +17,7 @@ import { Restaurant } from './restaurant.js';
 import { TrafficLaw } from './fines.js';
 import { CarWash } from './carwash.js';
 import { Mall } from './mall.js';
+import { Oshxona } from './oshxona.js';
 import { Beach } from './beach.js';
 import { CLOTHES } from '../../../backend/game/rules.js';
 import { progress } from './assets.js';
@@ -88,6 +89,9 @@ export class World {
     // CITY MALL: supermarket va kiyim do'koni (ichkariga kirib xarid qilinadi)
     this.mall = new Mall();
     this.scene.add(this.mall.group);
+    // SENSEY OSHXONA: milliy taomlar oshxonasi — o'yinchi shu yerda oshpaz va ofitsiant bo'lib ishlaydi
+    this.oshxona = new Oshxona(this);
+    this.scene.add(this.oshxona.group);
     this.beach = new Beach();
     this.scene.add(this.beach.group);
     this.tower = buildTower();
@@ -1422,8 +1426,19 @@ export class World {
       // xonada svet o'chiq bo'lsa — kunduzi derazadan yorug', kechasi qorong'i
       const dark = t.mode === 'room' ? t.interior.rooms.find((r) => r.id === t.room)?.lightOff : t.interior.rooms.every((r) => r.lightOff);
       this.tourAmbient.intensity = (t.mode === 'room' ? 0.75 : 0.35) * (dark ? 0.55 * (1 - night * 0.85) : 1 + night * 0.4);
-    } else if (this.tourAmbient.intensity) {
-      this.tourAmbient.intensity = 0;
+    } else {
+      // ko'chada: Sensey Oshxona ichiga kirsa — zal va oshxona chiroqlari (shu uchta chiroq qayta ishlatiladi)
+      const lit = this.street.active && !this.street.driving ? this.oshxona.lights(this.street.pos, this.engine.nightFactor || 0) : null;
+      if (lit) {
+        this.tourLights.forEach((l, i) => {
+          l.position.copy(lit.spots[i]);
+          l.intensity = lit.power;
+        });
+        this.tourAmbient.intensity = lit.ambient;
+      } else if (this.tourAmbient.intensity) {
+        this.tourAmbient.intensity = 0;
+        for (const l of this.tourLights) l.intensity = 0;
+      }
     }
 
     // lift eshiklari va kabina
@@ -1470,6 +1485,9 @@ export class World {
     // CITY MALL: kassirlar va xaridorlar
     if (!this.mall.spawned && this.people.ready) this.mall.spawn(this.people);
     this.mall.update(dt, cam, me && !me.car ? me : null, this.engine.nightFactor || 0);
+    // SENSEY OSHXONA: mijozlar, o'choqlar va o'yinchining smenasi
+    if (!this.oshxona.spawned && this.people.ready) this.oshxona.spawn(this.people);
+    this.oshxona.update(dt, this.camera, me && !me.car ? me : null, this.engine.nightFactor || 0);
     // ko'chada (kamera past) kunduzi ochiq osmon va suv bloom'da oqarib ketmasin; kechasi neon yozuvlar porlaydi
     if (!this.engine.interiorMode && this.engine.bloom) {
       const d = st.active ? 1 - (this.engine.nightFactor || 0) : 0;

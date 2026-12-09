@@ -549,7 +549,7 @@ function route(from, to) {
 }
 
 // Ish paytidagi qo'l harakatlari (suyaklar lokal Z o'qi atrofida — oldinga/orqaga)
-function workPose(av, act, t, w) {
+export function workPose(av, act, t, w) {
   if (w < 0.01 || act === 'idle') return;
   const B = av.arms;
   if (!B) return;

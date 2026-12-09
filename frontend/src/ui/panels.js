@@ -51,7 +51,7 @@ export function header(actions) {
           <div class="menu-sec">O'yin</div>
           <button class="menu-item" data-go="street"><span class="menu-ic">🚶</span><span><b>Ko'chaga chiqish</b><small>Piyoda yurish, mashina haydash</small></span></button>
           <button class="menu-item" data-go="friends"><span class="menu-ic">👥</span><span><b>Do'stlar</b><small>Xona, umumiy hamyon, chat</small></span><span data-online class="menu-badge hidden"></span></button>
-          <button class="menu-item" data-go="work"><span class="menu-ic">💼</span><span><b>Ishlash va poyga</b><small>Taksi, kuryer, reyting</small></span></button>
+          <button class="menu-item" data-go="work"><span class="menu-ic">💼</span><span><b>Ishlash va poyga</b><small>Oshxona, yetkazish, baliq ovi, reyting</small></span></button>
           <div class="menu-sep"></div>
           <div class="menu-sec">Ko'rinish</div>
           <div class="px-3 pb-1">
@@ -319,7 +319,7 @@ function economyBlock(p, s) {
     body = `
       <button data-buy class="btn btn-primary w-full">Sotib olish — ${money(p.price)}</button>
       ${room ? `<button data-buy-room class="btn btn-ghost w-full mt-2">👥 Do'stlar hamyonidan · ${money(room.fund)}</button>` : `<div class="text-[11px] text-mute mt-1.5">Pul yetmasa — «Do'stlar» xonasida birga pul yig'ing</div>`}
-      ${bal < p.price ? `<div class="text-[11px] text-warn mt-1.5">Sizda ${money(bal)} bor — yana ${money(p.price - bal)} kerak. Taksi, kuryer yoki poygada ishlang!</div>` : ''}`;
+      ${bal < p.price ? `<div class="text-[11px] text-warn mt-1.5">Sizda ${money(bal)} bor — yana ${money(p.price - bal)} kerak. Sensey Oshxonada, taksida yoki boshqa ishlarda pul ishlang!</div>` : ''}`;
   } else if (owners.length) body = `<div class="text-xs text-mute">Bu mulk hozir sotuvda emas.</div>`;
   if (!body && !ownersHtml) return '';
   return `<div class="mt-4 rounded-2xl bg-white/[.04] border ${mine ? 'border-sand-300/30' : 'border-white/5'} p-3.5">

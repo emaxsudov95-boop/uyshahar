@@ -3,6 +3,7 @@ import { store } from '../store.js';
 import { ICONS, STATUS, STYLE_NAMES, esc, fmtPricePlain, h, isMine, money, towerName } from '../utils.js';
 import { CATALOG } from '../three/catalog.js';
 import { towerOf } from '../three/layout.js';
+import { JOB_LIST, JOB_NAME } from '../three/missions.js';
 import { buildCost } from '../../../backend/game/rules.js';
 
 // ─────────────────────────── Sensey Tower: qavatlar ro'yxati ───────────────────────────
@@ -298,12 +299,26 @@ export function streetPanel(actions) {
       <div data-race-big class="font-serif text-[88px] leading-none text-sand-50 drop-shadow-[0_4px_18px_rgba(0,0,0,.6)] tabular-nums"></div>
       <div data-race-sub class="glass rounded-full px-4 py-1.5 text-xs font-semibold inline-block mt-2"></div>
     </div>
-    <div data-job class="absolute right-5 top-5 glass rounded-2xl px-4 py-3 flex items-center gap-3" style="display:none">
-      <div data-arrow class="w-10 h-10 rounded-full bg-sand-100 text-ink flex items-center justify-center text-xl font-bold transition-transform">↑</div>
-      <div><div data-job-text class="font-semibold text-sm"></div><div data-job-dist class="text-xs text-mute tabular-nums"></div></div>
+    <div data-job class="absolute right-5 top-5 glass rounded-2xl px-4 py-3 flex items-center gap-3 max-w-[340px]" style="display:none">
+      <div data-arrow class="w-10 h-10 shrink-0 rounded-full bg-sand-100 text-ink flex items-center justify-center text-xl font-bold transition-transform">↑</div>
+      <div><div data-job-text class="font-semibold text-sm"></div><div data-job-sub class="text-xs text-sand-200 tabular-nums mt-0.5"></div><div data-job-dist class="text-xs text-mute tabular-nums"></div></div>
     </div>
+    <div data-shift class="absolute right-5 top-5 glass rounded-2xl p-4 w-[310px] max-w-[calc(100vw-2.5rem)] text-sm" style="display:none"></div>
     <div data-wallet class="absolute left-5 top-5 glass rounded-full px-4 py-2 text-sm font-semibold tabular-nums"></div>
-    <div class="pe absolute left-1/2 -translate-x-1/2 bottom-5 glass rounded-[22px] p-3 flex flex-wrap items-center gap-3 w-[min(1180px,calc(100vw-2.5rem))]">
+    <div data-pop-wrap class="absolute left-1/2 -translate-x-1/2 w-[min(1180px,calc(100vw-2.5rem))] flex justify-end" style="display:none">
+      <div class="pe glass rounded-[22px] p-3 w-[360px] max-w-full">
+        <div class="flex items-center justify-between px-1 pb-2">
+          <div><div class="text-[11px] uppercase tracking-[0.22em] text-sand-300">Pul ishlash</div><div class="font-serif text-[22px] leading-tight">Ish tanlang</div></div>
+          <button data-pop-close class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center">${ICONS.close}</button>
+        </div>
+        <div class="space-y-1">${JOB_LIST.map(
+          (j) => `<button data-pick="${j.kind}" class="w-full text-left rounded-2xl px-3 py-2.5 flex items-center gap-3 bg-white/[.04] border border-white/5 hover:bg-white/[.09] transition">
+            <span class="text-2xl leading-none w-8 text-center">${j.icon}</span>
+            <span class="min-w-0"><span class="block font-semibold text-[13px]">${esc(j.title)}</span><span class="block text-[11px] text-mute leading-snug">${esc(j.sub)}</span></span></button>`
+        ).join('')}</div>
+      </div>
+    </div>
+    <div data-bar class="pe absolute left-1/2 -translate-x-1/2 bottom-5 glass rounded-[22px] p-3 flex flex-wrap items-center gap-3 w-[min(1180px,calc(100vw-2.5rem))]">
       <div class="pl-2 min-w-[170px]">
         <div data-mode class="font-serif text-[28px] leading-none"></div>
         <div data-sub class="text-[11px] uppercase tracking-[0.2em] text-mute mt-1.5"></div>
@@ -311,8 +326,7 @@ export function streetPanel(actions) {
       <div data-speed class="font-serif text-[34px] leading-none tabular-nums min-w-[110px]" style="display:none"></div>
       <div data-keys class="flex-1 min-w-[240px] text-[11px] text-sand-100/75 leading-relaxed"></div>
       <div class="flex gap-1.5 flex-wrap">
-        <button data-taxi class="btn btn-ghost !py-2.5" title="Yo'lovchini manzilga olib borib pul ishlang">🚕 Taksi</button>
-        <button data-courier class="btn btn-ghost !py-2.5" title="Posilkani uyga yetkazib pul ishlang">📦 Kuryer</button>
+        <button data-jobs class="btn btn-ghost !py-2.5" title="Oshxona, yetkazish, taksi, baliq ovi va boshqa ishlar">💼 Ishlar</button>
         <button data-racebtn class="btn btn-ghost !py-2.5" title="Poyga trassasiga borish va vaqtga yugurish">🏁 Poyga</button>
         <button data-sound class="btn btn-ghost !py-2.5" title="Mashina va shahar ovozlari">🔊</button>
         <button data-game class="btn btn-ghost !py-2.5">🎮 O'yin rejimi</button>
@@ -325,16 +339,77 @@ export function streetPanel(actions) {
   el.querySelector('[data-sound]').onclick = () => actions.toggleSound();
   el.querySelector('[data-car]').onclick = () => actions.streetCar();
   el.querySelector('[data-exit]').onclick = () => actions.exitStreet();
-  el.querySelector('[data-taxi]').onclick = () => actions.streetJob('taxi');
-  el.querySelector('[data-courier]').onclick = () => actions.streetJob('courier');
   el.querySelector('[data-racebtn]').onclick = () => actions.streetRace();
+  // ishlar menyusi: faol ish bo'lsa tugma uni tugatadi, aks holda ro'yxatni ochadi
+  const pop = el.querySelector('[data-pop-wrap]');
+  const bar = el.querySelector('[data-bar]');
+  let curJob = null;
+  const showPop = (on) => {
+    pop.style.display = on ? '' : 'none';
+    if (on) pop.style.bottom = `${bar.offsetHeight + 28}px`;
+  };
+  el.querySelector('[data-jobs]').onclick = () => {
+    if (curJob) return showPop(false), actions.streetJob(curJob);
+    showPop(pop.style.display === 'none');
+  };
+  el.querySelector('[data-pop-close]').onclick = () => showPop(false);
+  el.querySelectorAll('[data-pick]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        showPop(false);
+        actions.streetJob(b.dataset.pick);
+      })
+  );
   const key = (k) => `<b class="text-sand-50 px-1.5 py-0.5 rounded bg-white/10 mx-0.5">${k}</b>`;
   const fmtT = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+  const fmtS = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const barOf = (frac) => {
+    const f = Math.max(0, Math.min(1, frac));
+    const c = f > 0.55 ? '#7fd69b' : f > 0.25 ? '#f3c45a' : '#f0706a';
+    return `<div class="h-1.5 rounded-full bg-white/10 overflow-hidden mt-1"><div class="h-full rounded-full" style="width:${(f * 100).toFixed(0)}%;background:${c}"></div></div>`;
+  };
+  // Sensey Oshxonadagi smena: buyurtmalar, o'choqlar, qo'ldagi taom
+  const shiftHTML = (sh) => {
+    const orders = sh.orders.length
+      ? sh.orders
+          .map(
+            (o) => `<div class="rounded-xl bg-white/[.05] px-2.5 py-1.5">
+              <div class="flex items-center justify-between gap-2 text-[12px]"><span><b class="text-sand-50">${o.n}-stol</b> ${o.emoji} ${esc(o.name)}</span>
+              <span class="text-[11px] ${o.stage === 'menu' ? 'text-sand-300' : 'text-mute'}">${o.stage === 'menu' ? '📝 kuting' : o.stage === 'eat' ? '😋 yeyapti' : '⏳ kutyapti'}</span></div>
+              ${o.frac == null ? '' : barOf(o.frac)}</div>`
+          )
+          .join('')
+      : `<div class="text-[12px] text-mute px-1">Hozircha mijoz yo'q — tez orada kirib keladi…</div>`;
+    const stations = sh.stations.length
+      ? `<div class="text-[10px] uppercase tracking-[0.2em] text-mute mt-3 mb-1">O'choqlar</div><div class="space-y-1">${sh.stations
+          .map(
+            (st) => `<div class="text-[12px] px-1"><div class="flex justify-between"><span>${st.emoji} ${esc(st.name)}</span><span class="${st.state === 'burnt' ? 'text-bad' : st.state === 'ready' ? 'text-ok' : 'text-mute'}">${st.state === 'cook' ? `${Math.round(st.frac * 100)}%` : st.state === 'ready' ? '✅ tayyor — oling' : '🔥 kuydi!'}</span></div>
+              ${st.state === 'cook' ? `<div class="h-1 rounded-full bg-white/10 overflow-hidden mt-1"><div class="h-full rounded-full bg-sand-200" style="width:${(st.frac * 100).toFixed(0)}%"></div></div>` : ''}</div>`
+          )
+          .join('')}</div>`
+      : '';
+    return `<div class="flex items-center justify-between">
+        <div><div class="text-[10px] uppercase tracking-[0.22em] text-sand-300">Smenada · ${fmtS(sh.time)}</div><div class="font-serif text-[22px] leading-tight">👨‍🍳 Sensey Oshxona</div></div>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5 mt-2.5 text-center">
+        <div class="rounded-xl bg-white/[.05] py-1.5"><div class="font-semibold tabular-nums">${sh.served}</div><div class="text-[10px] text-mute">xizmat</div></div>
+        <div class="rounded-xl bg-white/[.05] py-1.5"><div class="font-semibold tabular-nums ${sh.lost ? 'text-bad' : ''}">${sh.lost}</div><div class="text-[10px] text-mute">ketib qoldi</div></div>
+        <div class="rounded-xl bg-white/[.05] py-1.5"><div class="font-semibold tabular-nums text-ok">${money(sh.earned)}</div><div class="text-[10px] text-mute">ishlandi</div></div>
+      </div>
+      <div class="mt-2.5 rounded-xl px-2.5 py-2 text-[12px] ${sh.carry ? (sh.carry.burnt ? 'bg-[#f0706a]/15' : 'bg-[#7fd69b]/15') : 'bg-white/[.04] text-mute'}">${
+        sh.carry ? `🍽 Qo'lingizda: <b>${sh.carry.emoji} ${sh.carry.burnt ? 'kuygan ' : ''}${esc(sh.carry.name)}</b>` : "🍽 Qo'lingiz bo'sh"
+      }</div>
+      <div class="text-[10px] uppercase tracking-[0.2em] text-mute mt-3 mb-1">Buyurtmalar</div>
+      <div class="space-y-1">${orders}</div>
+      ${stations}
+      ${sh.dirty.length ? `<div class="mt-2.5 text-[12px] text-sand-200">🧽 Tozalash kerak: ${sh.dirty.map((n) => `${n}-stol`).join(', ')}</div>` : ''}
+      <div class="mt-3 text-[10.5px] text-mute leading-relaxed">Stol yonida ${key('E')} — buyurtma olish / taomni berish · orqadagi o'choq yonida ${key('E')} — pishirish va olish · eshikdan chiqsangiz smena tugaydi</div>`;
+  };
   return {
     el,
     render(s) {
       el.style.display = s ? '' : 'none';
-      if (!s) return;
+      if (!s) return showPop(false);
       el.querySelector('[data-mode]').textContent = s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : '🚶 Ko\'chada';
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       const sp = el.querySelector('[data-speed]');
@@ -355,8 +430,11 @@ export function streetPanel(actions) {
       el.querySelector('[data-wallet]').textContent = g.user && g.game ? `💰 ${money(g.game.balance)}` : '💰 Kirmagansiz';
       // topshiriq tugmalari (faol bo'lsa — "bekor qilish")
       const job = s.job;
-      el.querySelector('[data-taxi]').textContent = job?.kind === 'taxi' ? '✕ Taksini bekor qilish' : '🚕 Taksi';
-      el.querySelector('[data-courier]').textContent = job?.kind === 'courier' ? '✕ Kuryerni bekor qilish' : '📦 Kuryer';
+      curJob = job?.kind || null;
+      const jbtn = el.querySelector('[data-jobs]');
+      jbtn.textContent = job ? `✕ Ishni tugatish (${JOB_NAME[job.kind] || job.kind})` : '💼 Ishlar';
+      jbtn.title = job ? 'Joriy ishni tugatish' : 'Oshxona, yetkazish, taksi, baliq ovi va boshqa ishlar';
+      if (job) showPop(false);
       el.querySelector('[data-racebtn]').textContent = s.race && s.race.mode !== 'done' ? '✕ Poygani to\'xtatish' : '🏁 Poyga';
       const pr = el.querySelector('[data-prompt]');
       const showPrompt = s.prompt && (!s.driving || s.prompt !== 'E — mashinadan tushish');
@@ -382,11 +460,21 @@ export function streetPanel(actions) {
       }
       // ish
       const jb = el.querySelector('[data-job]');
-      jb.style.display = job ? '' : 'none';
-      if (job) {
+      const shBox = el.querySelector('[data-shift]');
+      shBox.style.display = s.shift ? '' : 'none';
+      if (s.shift) shBox.innerHTML = shiftHTML(s.shift);
+      jb.style.display = job && !s.shift ? '' : 'none';
+      if (job && !s.shift) {
         el.querySelector('[data-job-text]').textContent = job.text;
-        el.querySelector('[data-job-dist]').textContent = `${job.dist} m`;
-        el.querySelector('[data-arrow]').style.transform = `rotate(${job.angle}rad)`;
+        const sub = el.querySelector('[data-job-sub]');
+        sub.textContent = job.sub || '';
+        sub.style.display = job.sub ? '' : 'none';
+        const dist = el.querySelector('[data-job-dist]');
+        dist.textContent = job.hideArrow ? '' : `${job.dist} m`;
+        dist.style.display = job.hideArrow ? 'none' : '';
+        const ar = el.querySelector('[data-arrow]');
+        ar.style.display = job.hideArrow ? 'none' : '';
+        ar.style.transform = `rotate(${job.angle}rad)`;
       }
     },
   };

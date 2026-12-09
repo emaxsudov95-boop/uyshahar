@@ -13,7 +13,7 @@ import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
 import { setupInstall } from './ui/install.js';
-import { fineAmount, holdLeft } from '../../backend/game/rules.js';
+import { FISH, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
 import { fineBanner, kitchenDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
@@ -718,6 +718,56 @@ function filteredIds() {
   return list.el.querySelectorAll('[data-id]').length ? [...list.el.querySelectorAll('[data-id]')].map((x) => x.dataset.id) : [];
 }
 
+// ─────────────────────────── Ishlar uchun to'lov ───────────────────────────
+// Oshxonada har bir taom alohida to'lanadi — so'rovlar ketma-ket yuboriladi; server ishlar orasida qisqa
+// tanaffus talab qiladi (429), shunda biroz kutib qayta urinamiz.
+const JOB_ICON = { taxi: '🚕', courier: '📦', delivery: '🛵', clean: '🧹', melon: '🍉', fish: '🎣', oshxona: '👨‍🍳' };
+function jobLabel(kind, info) {
+  if (kind === 'fish') {
+    const f = FISH[info.fish];
+    return f ? `${f.emoji} ${f.name} tutdingiz!` : '🎣 Baliq tutdingiz!';
+  }
+  if (kind === 'oshxona') {
+    const d = OSH_MENU[info.dish];
+    return `${d?.emoji || '🍽'} ${info.table ? `${info.table}-stol · ` : ''}${d?.name || 'Taom'}${info.burnt ? ' (kuygan 😖)' : info.patience > 0.6 ? ' · zo\'r xizmat 😍' : ''}`;
+  }
+  if (kind === 'delivery') return info.late ? '🛵 Kechikib yetkazildi' : '🛵 Vaqtida yetkazildi!';
+  if (kind === 'clean') return info.all ? "🧹 Ko'cha top-toza!" : `🧹 ${info.count} ta axlat terildi`;
+  if (kind === 'melon') return `🍉 ${info.count} ta qovun bozorga topshirildi`;
+  return `${JOB_ICON[kind] || '💼'} Ish bajarildi`;
+}
+const payQ = [];
+let paying = false;
+async function payJobs() {
+  if (paying) return;
+  paying = true;
+  while (payQ.length) {
+    const { kind, info } = payQ[0];
+    let tries = 0;
+    for (;;) {
+      try {
+        const res = await Game.work(kind, info);
+        const g = store.get().game;
+        if (g) store.set({ game: { ...g, balance: res.balance } });
+        if (res.reward > 0) {
+          topbar.flashWallet(true);
+          toast(`${jobLabel(kind, info)} · +${money(res.reward)}${res.fed ? " · to'qlik bonusi 🍽" : ''}`);
+        }
+        break;
+      } catch (e) {
+        if (e?.response?.status === 429 && ++tries <= 6) {
+          await new Promise((r) => setTimeout(r, 1200));
+          continue;
+        }
+        toast(errMsg(e), 'error');
+        break;
+      }
+    }
+    payQ.shift();
+  }
+  paying = false;
+}
+
 // ─────────────────────────── 3D dunyo ───────────────────────────
 let minimap = null; // o'yin xaritasi (ko'chada burchakda turadi)
 world = new World(document.getElementById('scene'), pins, {
@@ -764,17 +814,15 @@ world = new World(document.getElementById('scene'), pins, {
       toast(errMsg(e), 'error');
     }
   },
-  async onJobDone(kind, distance) {
+  onJobDone(kind, info = {}) {
+    if (typeof info === 'number') info = { distance: info };
     const s = store.get();
-    if (!s.user || s.offline) return toast('Ish bajarildi! Pul olish uchun tizimga kiring', 'warn');
-    try {
-      const res = await Game.work(kind, distance);
-      store.set({ game: { ...s.game, balance: res.balance } });
-      topbar.flashWallet(true);
-      toast(`${kind === 'taxi' ? '🚕' : '📦'} Ish bajarildi · +${money(res.reward)}`);
-    } catch (e) {
-      toast(errMsg(e), 'error');
+    if (!s.user || s.offline) {
+      const est = jobReward(kind, info);
+      return toast(`${jobLabel(kind, info)}${est > 0 ? ` · ~${money(est)}` : ''} — pul olish uchun tizimga kiring`, 'warn');
     }
+    payQ.push({ kind, info });
+    payJobs();
   },
   // ─── shahar hayoti: jarimalar, avtomoyka, City Mall, uy oshxonasi ───
   async onFine(kind, info = {}) {

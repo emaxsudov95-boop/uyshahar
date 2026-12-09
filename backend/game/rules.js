@@ -105,6 +105,73 @@ export const CLOTHES = {
   sport_f: { name: 'Sport kostyum', emoji: '🏃‍♀️', price: 550, avatar: 8 },
 };
 
+// ─────────────── Ishlar: maosh qoidalari ───────────────
+// Sensey Oshxona menyusi: price — mijoz to'laydigan narx, cook — pishish vaqti (s), station — qaysi o'choqda,
+// burn — tayyor bo'lgach shuncha soniyada olinmasa kuyib qoladi
+export const OSH_MENU = {
+  choy: { name: "Ko'k choy", emoji: '🍵', price: 40, cook: 4, station: 'samovar' },
+  somsa: { name: 'Tandir somsa', emoji: '🥐', price: 70, cook: 9, station: 'tandir', burn: 14 },
+  lagmon: { name: "Lag'mon", emoji: '🍜', price: 140, cook: 10, station: 'plita' },
+  manti: { name: 'Manti', emoji: '🥟', price: 150, cook: 11, station: 'qasqon' },
+  osh: { name: 'Toshkent oshi', emoji: '🥘', price: 180, cook: 13, station: 'qozon' },
+  shashlik: { name: 'Shashlik', emoji: '🍢', price: 200, cook: 9, station: 'mangal', burn: 12 },
+};
+
+// Ko'ldagi baliqlar: w — tutilish ehtimoli (og'irligi), price — sotilish narxi
+export const FISH = {
+  karas: { name: 'Karas', emoji: '🐟', price: 50, w: 38 },
+  zogora: { name: "Zog'ora baliq", emoji: '🐟', price: 100, w: 27 },
+  laqqa: { name: 'Laqqa baliq', emoji: '🐡', price: 180, w: 15 },
+  chortan: { name: "Cho'rtan", emoji: '🐠', price: 260, w: 10 },
+  oltin: { name: 'Oltin baliq', emoji: '✨', price: 1000, w: 2 },
+  etik: { name: 'Eski etik', emoji: '🥾', price: 0, w: 8 },
+};
+
+/** Ish turlari: nomi va ikki ish orasidagi eng qisqa vaqt (ms) — serverga takroriy so'rovlardan himoya */
+export const JOBS = {
+  taxi: { name: 'Taksi', gap: 12000 },
+  courier: { name: 'Kuryer', gap: 12000 },
+  delivery: { name: 'Ovqat yetkazish', gap: 12000 },
+  clean: { name: "Ko'cha tozalash", gap: 15000 },
+  melon: { name: 'Qovun terish', gap: 15000 },
+  fish: { name: 'Baliq ovi', gap: 3000 },
+  oshxona: { name: 'Sensey Oshxona', gap: 2500 },
+};
+
+const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+const int = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
+const r10 = (v) => Math.round(v / 10) * 10;
+
+/**
+ * Bajarilgan ish uchun maosh (to'qlik bonusisiz). p — ish natijasi:
+ * taxi/courier/delivery: { distance }, delivery yana { left: 0..1 — vaqtdan qancha qoldi, late }
+ * clean: { count, all }, melon: { count }, fish: { fish }, oshxona: { dish, patience: 0..1, burnt }
+ */
+export function jobReward(job, p = {}) {
+  const dist = Math.min(700, Math.max(0, Number(p.distance) || 0));
+  if (job === 'taxi') return Math.min(2500, 250 + dist * 4);
+  if (job === 'courier') return Math.min(1800, 180 + dist * 3);
+  if (job === 'delivery') {
+    const base = Math.min(1600, 200 + dist * 3);
+    // vaqtida yetkazsa — choychaqa (qancha tez bo'lsa, shuncha ko'p), kechiksa — 40% kam
+    return r10(p.late ? base * 0.6 : base * (1 + 0.5 * clamp01(p.left)));
+  }
+  if (job === 'clean') return int(p.count, 10) * 70 + (p.all ? 200 : 0);
+  if (job === 'melon') {
+    const n = int(p.count, 12);
+    return n * 60 + (n >= 10 ? 300 : 0);
+  }
+  // kalit faqat ro'yxatdagi o'z kalitlaridan bo'lsin ("constructor" kabi meros nomlar emas)
+  if (job === 'fish') return Object.hasOwn(FISH, p.fish) ? FISH[p.fish].price : 0;
+  if (job === 'oshxona') {
+    const d = Object.hasOwn(OSH_MENU, p.dish) ? OSH_MENU[p.dish] : null;
+    if (!d) return 0;
+    if (p.burnt) return r10(d.price * 0.5); // kuygan taom — yarim narx, choychaqasiz
+    return r10(d.price * (1 + 0.6 * clamp01(p.patience)));
+  }
+  return 0;
+}
+
 export const FED_MAX_MIN = 60; // to'q yurish ko'pi bilan shuncha daqiqa to'planadi
 export const FED_BONUS = 0.15; // to'q bo'lsa — ish haqi +15%
 

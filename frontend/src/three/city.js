@@ -7,7 +7,7 @@ import { rng } from './textures.js';
 import {
   BLOCKS, BRIDGE, BUSINESS, BUSINESS_AREA, EDGE, EDGE_N, EDGE_X, FAR_SHORE, PARK, PLOT_W, RACE, ROADS_X, ROADS_Z, ROAD_W,
   SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER, bridgeX, bridgeDeck,
-  LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X, OFFROAD, PASTURES, WORLD, RESTAURANT, MALL, CARWASH, BEACH,
+  LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X, OFFROAD, PASTURES, WORLD, RESTAURANT, MALL, CARWASH, BEACH, OSHXONA,
 } from './layout.js';
 import { matVariant } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -457,7 +457,8 @@ function buildWaterfront(b, trees, r) {
   for (let x = -X + 8; x < X; x += 16) {
     if (Math.abs(x - TOWER.x) < TOWER.w / 2 + 6) continue;
     if (free(x)) trees.add('palm', x, z2 - 3, 1, SW_H);
-    if (Math.abs(x + 8 - RESTAURANT.x) > RESTAURANT.w / 2 && free(x + 8)) trees.add('palm', x + 8, z1 + 3, 0.9, SW_H); // restoran eshigi oldida emas
+    // restoran va oshxona eshigi oldida emas
+    if (Math.abs(x + 8 - RESTAURANT.x) > RESTAURANT.w / 2 && Math.abs(x + 8 - OSHXONA.x) > OSHXONA.w / 2 && free(x + 8)) trees.add('palm', x + 8, z1 + 3, 0.9, SW_H);
     bench(b, x + 4, SW_H, z2 - 1.2, Math.PI);
   }
   for (let x = -X + 4; x < X; x += 20) {

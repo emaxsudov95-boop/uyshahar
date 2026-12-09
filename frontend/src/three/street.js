@@ -99,6 +99,7 @@ export class StreetMode {
     for (const b of RESTAURANT_BOXES) boxes.push(b); // restoran devorlari, stollar, bar
     for (const b of CARWASH_BOXES) boxes.push(b); // avtomoyka tunneli devorlari
     for (const b of this.world.mall?.boxes || []) boxes.push(b); // City Mall devorlari, javonlar
+    for (const b of this.world.oshxona?.boxes || []) boxes.push(b); // Sensey Oshxona: devorlar, peshtaxta, o'choqlar, stollar
     for (const b of this.world.beach?.boxes || []) boxes.push(b); // plyaj: shezlonglar, bar, minora, pirs panjarasi
     this.boxes = boxes;
   }
@@ -210,6 +211,7 @@ export class StreetMode {
             prompt: this.prompt,
             race: this.race.state(),
             job: this.jobs.state(),
+            shift: this.world.oshxona?.state() || null,
             area: this.areaName(),
             sound: this.audio ? this.audio.enabled : true,
           }
@@ -220,6 +222,7 @@ export class StreetMode {
   areaName() {
     const { x, z } = this.pos;
     if (this.world.restaurant?.inside(x, z)) return 'SENSEY RESTAURANT';
+    if (this.world.oshxona?.inside(x, z)) return this.world.oshxona.shift ? 'SENSEY OSHXONA · smenada 👨‍🍳' : 'SENSEY OSHXONA';
     if (this.world.mall?.inside(x, z)) return this.world.mall.zoneName(x, z);
     if (Math.abs(x - CARWASH.x) < CARWASH.len / 2 + 6 && Math.abs(z - CARWASH.z) < CARWASH.w / 2 + 3) return 'SENSEY CAR WASH';
     if (this.world.beach?.inside(x, z)) return this.resting ? 'Sohil plyaji · dam olish 🌴' : this.world.beach.zoneName(x, z);
@@ -281,6 +284,9 @@ export class StreetMode {
       else this.exitCar();
       return;
     }
+    // ish: baliq ovida qarmoq tashlash/tortish; Sensey Oshxonada — buyurtma, pishirish, taom berish
+    if (this.jobs.interact()) return;
+    if (this.world.oshxona?.interact(this.pos)) return;
     if (this._nearCar) {
       const { key, car } = this._nearCar;
       if (this._canAnimate(car.kind)) return this._startEnter(key, car);
@@ -586,13 +592,15 @@ export class StreetMode {
       const rest = this.world.restaurant;
       const mall = this.world.mall;
       const beach = this.world.beach;
+      const osh = this.world.oshxona;
       const free = (x, z) =>
         !this.blocked(x, z, 0.35) &&
         !ppl.hit(x, z, this.pos.x, this.pos.z) &&
         !an?.hit(x, z, this.pos.x, this.pos.z) &&
         !rest?.hit(x, z, this.pos.x, this.pos.z) &&
         !mall?.hit(x, z, this.pos.x, this.pos.z) &&
-        !beach?.hit(x, z, this.pos.x, this.pos.z);
+        !beach?.hit(x, z, this.pos.x, this.pos.z) &&
+        !osh?.hit(x, z, this.pos.x, this.pos.z);
       if (free(this.pos.x + mx, this.pos.z)) this.pos.x += mx;
       if (free(this.pos.x, this.pos.z + mz)) this.pos.z += mz;
       if (onGround) this.bob += dt * (k.has('shift') ? 14 : 9);
@@ -620,6 +628,7 @@ export class StreetMode {
         }
     const prompt =
       this.jobs.prompt() ||
+      this.world.oshxona?.prompt(this.pos) ||
       (this._nearCar
         ? "E — mashinaga o'tirish"
         : this._nearDoor

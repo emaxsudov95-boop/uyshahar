@@ -2,6 +2,7 @@
 // birga pul yig'ish, chat, birga uy qurish).
 import { store } from '../store.js';
 import { ICONS, esc, h, money, placeLabel } from '../utils.js';
+import { JOB_LIST } from '../three/missions.js';
 
 // telefon klaviaturasida yoki nusxada kirill harflari kelsa — shakli bir xil lotin harfi
 const LOOKALIKE = { А: 'A', В: 'B', Е: 'E', К: 'K', М: 'M', Н: 'H', Р: 'P', С: 'C', Т: 'T', Х: 'X', У: 'Y', Ү: 'Y' };
@@ -71,8 +72,7 @@ export function walletPanel(actions) {
         <section>
           <div class="label mb-2">Pul ishlash</div>
           <div class="space-y-1.5">
-            ${job('taxi', '🚕', 'Taksi haydash', "Yo'lovchini manzilga olib boring · $250–2,500")}
-            ${job('courier', '📦', 'Kuryer', 'Posilkani uyga yetkazing · $180–1,800')}
+            ${JOB_LIST.map((j) => job(j.kind, j.icon, esc(j.title), esc(j.sub))).join('')}
             ${job('race', '🏁', 'Poyga trassasi', "1 aylana vaqtga · $300–6,000, rekord uchun +$3,000")}
           </div>
           <div class="text-[11px] text-mute mt-2 leading-relaxed">💡 Eng katta foyda: uy quring, 10 daqiqa egalik qiling va shaharga <b class="text-sand-100">+40%</b> qimmatiga soting. Qishloqda qurilish 40% arzon!</div>
