@@ -1531,6 +1531,12 @@ export class World {
     this.law.update(dt, st.active && !st.race.locked() ? st.driving : null, {
       onFine: (kind, info) => this.hooks.onFine?.(kind, info),
       onFlash: () => st.audio?.shutter(),
+      // radar yaqinlashdi — haydovchiga cheklovni aytamiz (ovoz + xabar; ekranda belgi street.emit → radar)
+      onWarn: (limit, dist) => {
+        st.audio?.chime();
+        this.hooks.onToast?.(`📸 Oldinda radar — ${dist} m. Tezlik cheklovi ${limit} km/soat`);
+      },
+      onBeep: () => st.audio?.radarBeep(),
     });
     this.carwash.update(dt, time);
     this.friends.update(dt);

@@ -419,6 +419,49 @@ export class CarAudio {
     }
   }
 
+  /** Navigator kabi "ding-dong": oldinda radar borligi haqida ogohlantirish */
+  chime() {
+    if (!this.active || !this.enabled) return;
+    const ac = this.ac;
+    const t = ac.currentTime;
+    for (const [at, f] of [
+      [0, 1318.5],
+      [0.2, 987.8],
+    ]) {
+      const o = ac.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(0.16, t + at + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.55);
+      o.connect(g).connect(this.master);
+      o.start(t + at);
+      o.stop(t + at + 0.6);
+    }
+  }
+
+  /** Radar-detektor "pip": tezlik cheklovdan oshganda radar yaqinida takrorlanadi */
+  radarBeep() {
+    if (!this.active || !this.enabled) return;
+    const ac = this.ac;
+    const t = ac.currentTime;
+    const o = ac.createOscillator();
+    o.type = 'square';
+    o.frequency.value = 2100;
+    const f = ac.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 3200;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 0.006);
+    g.gain.setValueAtTime(0.05, t + 0.07);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    o.connect(f).connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.12);
+  }
+
   /** Radar kamerasi: chaqnash chirog'ining "chik-chik" ovozi va kondensator chiyillashi */
   shutter() {
     if (!this.active || !this.enabled) return;

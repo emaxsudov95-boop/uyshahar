@@ -243,6 +243,7 @@ export class StreetMode {
                 }
               : null,
             life: this.world.life?.state() || null,
+            radar: c ? this.world.law?.ahead || null : null, // oldindagi radar: { dist, limit }
             modal: +document.body.dataset.modals > 0,
             prompt: this.prompt,
             race: this.race.state(),

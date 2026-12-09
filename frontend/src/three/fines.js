@@ -20,6 +20,8 @@ export const RADARS = [
 ].map((r) => ({ ...r, limit: SPEED_LIMIT }));
 
 const POLE_OFF = ROAD_W / 2 + 1.1; // ustun yo'l chetidan trotuarda
+const WARN_DIST = 250; // radar shuncha metr oldinda bo'lsa — haydovchiga aytiladi
+const BEEP_DIST = 160; // tezlik oshgan bo'lsa — shu masofadan "pip-pip" (radar-detektor kabi)
 
 /** Radar ustunining dunyo koordinatalari va yo'nalishi */
 function radarPose(r) {
@@ -137,12 +139,53 @@ export class TrafficLaw {
     this.redCool = 0;
   }
 
-  /** Har kadr: c — haydalayotgan mashina (yoki null); onFine(kind, info), onFlash() */
-  update(dt, c, { onFine, onFlash } = {}) {
+  /**
+   * Oldindagi radar: mashina radar turgan ko'cha bo'ylab unga qarab ketayotgan bo'lsa (WARN_DIST ichida).
+   * this.ahead = { dist, limit } (HUD uchun); yangi radar yaqinlashganda onWarn(limit, dist),
+   * tezlik cheklovdan oshsa — onBeep() (yaqinlashgan sari tezroq).
+   */
+  _ahead(c, kmh, dt, onWarn, onBeep) {
+    const dir = Math.abs(c.speed) > 0.5 ? Math.sign(c.speed) : 1; // orqaga yurganda — orqadagi radar
+    const fx = Math.sin(c.ry) * dir,
+      fz = Math.cos(c.ry) * dir;
+    let best = null;
+    let bd = WARN_DIST;
+    for (const r of RADARS) {
+      const lat = r.axis === 'z' ? c.z - r.road : c.x - r.road;
+      if (Math.abs(lat) > ROAD_W / 2 + 1) continue;
+      const along = r.axis === 'z' ? fx : fz; // ko'cha bo'ylab harakat (kesib o'tayotgan bo'lsa — emas)
+      if (Math.abs(along) < 0.6) continue;
+      const d = (r.at - (r.axis === 'z' ? c.x : c.z)) * Math.sign(along);
+      if (d < -6 || d >= bd) continue; // orqada qoldi (o'tayotganda 6 m gacha ko'rinib turadi)
+      bd = d;
+      best = r;
+    }
+    if (!best) {
+      this.ahead = null;
+      this._beepT = 0;
+      return;
+    }
+    this.ahead = { dist: Math.max(0, Math.round(bd)), limit: best.limit };
+    if (best.warnCool <= 0 && bd > 0) {
+      best.warnCool = 25; // shu radar haqida qayta-qayta aytmaslik
+      onWarn?.(best.limit, Math.round(bd / 10) * 10);
+    }
+    if (kmh > best.limit && bd > 0 && bd < BEEP_DIST) {
+      this._beepT = (this._beepT || 0) - dt;
+      if (this._beepT <= 0) {
+        onBeep?.();
+        this._beepT = 0.16 + 0.55 * (bd / BEEP_DIST);
+      }
+    } else this._beepT = 0;
+  }
+
+  /** Har kadr: c — haydalayotgan mashina (yoki null); onFine(kind, info), onFlash(), onWarn(limit, dist), onBeep() */
+  update(dt, c, { onFine, onFlash, onWarn, onBeep } = {}) {
     this.redCool = Math.max(0, this.redCool - dt);
     let lit = 0;
     for (const r of RADARS) {
       r.cool = Math.max(0, r.cool - dt);
+      r.warnCool = Math.max(0, (r.warnCool || 0) - dt);
       if (r.flash > 0) {
         r.flash = Math.max(0, r.flash - dt);
         // ikki marta qisqa chaqnash
@@ -158,11 +201,14 @@ export class TrafficLaw {
     this.light.intensity = lit ? 900 : 0;
     if (!c) {
       this.prev = null;
+      this.ahead = null;
       return;
     }
     const kmh = Math.abs(c.speed) * 3.6;
     const prev = this.prev;
     this.prev = { x: c.x, z: c.z };
+    if (c.z > SHORE_Z) this.ahead = null;
+    else this._ahead(c, kmh, dt, onWarn, onBeep);
     if (!prev || c.z > SHORE_Z) return;
     // ── tezlik radarlari: radar chizig'ini kesib o'tganda o'lchaydi ──
     for (const r of RADARS) {

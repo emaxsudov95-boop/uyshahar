@@ -333,6 +333,13 @@ export function streetPanel(actions) {
       <div data-race-big class="font-serif text-[88px] leading-none text-sand-50 drop-shadow-[0_4px_18px_rgba(0,0,0,.6)] tabular-nums"></div>
       <div data-race-sub class="glass rounded-full px-4 py-1.5 text-xs font-semibold inline-block mt-2"></div>
     </div>
+    <div data-radar class="radar-warn glass" style="display:none">
+      <div class="radar-sign"><span data-radar-limit>80</span></div>
+      <div class="min-w-0">
+        <div class="radar-top">📸 Radar · <b data-radar-dist class="tabular-nums"></b></div>
+        <div data-radar-msg class="radar-msg tabular-nums"></div>
+      </div>
+    </div>
     <div data-job class="absolute right-5 top-5 glass rounded-2xl px-4 py-3 flex items-center gap-3 max-w-[340px]" style="display:none">
       <div data-arrow class="w-10 h-10 shrink-0 rounded-full bg-sand-100 text-ink flex items-center justify-center text-xl font-bold transition-transform">↑</div>
       <div><div data-job-text class="font-semibold text-sm"></div><div data-job-sub class="text-xs text-sand-200 tabular-nums mt-0.5"></div><div data-job-dist class="text-xs text-mute tabular-nums"></div></div>
@@ -412,6 +419,11 @@ export function streetPanel(actions) {
         actions.streetJob(b.dataset.pick);
       })
   );
+  // ── radar ogohlantirishi ──
+  const radarEl = el.querySelector('[data-radar]');
+  const radarLimit = el.querySelector('[data-radar-limit]');
+  const radarDist = el.querySelector('[data-radar-dist]');
+  const radarMsg = el.querySelector('[data-radar-msg]');
   // ── asboblar paneli (spidometr, taxometr, benzin) ──
   const dash = el.querySelector('[data-dash]');
   const speedo = el.querySelector('[data-speedo]');
@@ -525,6 +537,16 @@ export function streetPanel(actions) {
       el.querySelector('[data-mode]').textContent = s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : '🚶 Ko\'chada';
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       el.classList.toggle('is-driving', !!s.driving);
+      // radar: oldinda bo'lsa — cheklov, masofa va hozirgi tezlik holati
+      const rd = s.driving ? s.radar : null;
+      radarEl.style.display = rd ? '' : 'none';
+      if (rd) {
+        const over = s.speed > rd.limit;
+        radarLimit.textContent = rd.limit;
+        radarDist.textContent = rd.dist > 3 ? `${rd.dist} m` : 'shu yerda';
+        radarMsg.textContent = over ? `Sekinlang! ${s.speed} → ${rd.limit} km/soat` : `${rd.limit} km/soatdan oshmang · siz ${s.speed} ✓`;
+        radarEl.classList.toggle('over', over);
+      }
       dash.style.display = s.driving && s.car ? '' : 'none';
       if (s.driving && s.car) renderDash(s.car, s.speed);
       renderLife(s.life);
