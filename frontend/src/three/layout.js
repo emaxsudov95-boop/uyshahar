@@ -44,6 +44,8 @@ export const MALL = { x: -160, z: EDGE_S + 20.75, w: 78, d: 23.5, h: 8 };
 /** SENSEY OSHXONA — milliy taomlar oshxonasi (Sensey Tower va avtomoyka orasida): o'yinchi shu yerda ishlaydi.
  *  Eshigi shimolda (ko'cha tomonda), zal — oldinda, oshxona (qozon, tandir, mangal…) — orqa devor bo'ylab */
 export const OSHXONA = { x: 54, z: EDGE_S + 19.5, w: 24, d: 17 };
+/** SENSEY OIL — yoqilg'i quyish shoxobchasi (avtomoykaning sharqida): soyabon w×d, mashinalar g'arb–sharq yo'nalishida kiradi */
+export const AZS = { x: 150, z: EDGE_S + 16, w: 22, d: 12 };
 
 const S = SPACING;
 // Asl 8 ta kvartal (1–16 uchastkalar) — tartibi o'zgarmasin

@@ -197,7 +197,9 @@ export function lightSpots(S) {
 }
 
 /** G'ildirak: yumaloq shina (lathe) + ichki qora disk; alyuminiy disk — 5 ta parrak. Birlik radius, kenglik 1 (x o'qi) */
-export function wheelGeometries() {
+export function wheelGeometries(low = false) {
+  // low — kuchsiz qurilmalar uchun (tez rejim): kamroq bo'lak, ~3 baravar kam uchburchak (yuzlab g'ildirak chiziladi)
+  const seg = low ? 14 : 28;
   const prof = [
     [0.6, -0.5],
     [0.88, -0.5],
@@ -208,21 +210,21 @@ export function wheelGeometries() {
     [0.88, 0.5],
     [0.6, 0.5],
   ].map(([r, y]) => new THREE.Vector2(r, y));
-  let tire = new THREE.LatheGeometry(prof, 28);
+  let tire = new THREE.LatheGeometry(prof, seg);
   tire.rotateZ(Math.PI / 2);
   tire = toCreasedNormals(finish(tire), CREASE);
-  const inner = new THREE.CylinderGeometry(0.6, 0.6, 0.04, 24);
+  const inner = new THREE.CylinderGeometry(0.6, 0.6, 0.04, low ? 12 : 24);
   inner.rotateZ(Math.PI / 2);
   const tireGeo = mergeGeometries([tire, finish(inner)], false);
 
   const rim = [];
-  const ring = new THREE.TorusGeometry(0.6, 0.05, 8, 28);
+  const ring = new THREE.TorusGeometry(0.6, 0.05, low ? 4 : 8, seg);
   ring.rotateY(Math.PI / 2);
   for (const x of [-0.36, 0.36]) {
     const r = ring.clone();
     r.translate(x, 0, 0);
     rim.push(finish(r));
-    const cap = new THREE.CylinderGeometry(0.14, 0.16, 0.06, 16);
+    const cap = new THREE.CylinderGeometry(0.14, 0.16, 0.06, low ? 8 : 16);
     cap.rotateZ(Math.PI / 2);
     cap.translate(x, 0, 0);
     rim.push(finish(cap));

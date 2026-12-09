@@ -29,6 +29,8 @@ const WAVES = {
 };
 
 const prof = (kind) => PROF[kind] || PROF.sedan;
+/** Dvigatelning eng yuqori aylanishi (spidometr yonidagi taxometr uchun) */
+export const redline = (kind) => prof(kind).red;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Tezlikdan uzatma va dvigatel aylanishlari (RPM) */

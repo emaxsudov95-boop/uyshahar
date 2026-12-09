@@ -193,11 +193,63 @@ export class Trees {
         trunk.computeBoundingSphere();
         this.group.add(trunk);
       }
+      // uzoqdagilarni chizmaslik uchun (tez rejim) — to'liq ro'yxat nusxasi
+      for (const im of [leaves, trunk]) {
+        if (!im) continue;
+        im.userData.all = { m: im.instanceMatrix.array.slice(), c: im.instanceColor?.array.slice(), xz: list.map((it) => [it.x, it.z]), n: list.length };
+      }
     }
+    this._cullAt = null;
     return this.group;
   }
 
-  update(dt, t) {
+  /** Tez rejim (telefon): faqat kameradan r metr ichidagi daraxtlar chiziladi; r=null — hammasi */
+  _cull(cx, cz, r) {
+    for (const im of this.group.children) {
+      const a = im.userData.all;
+      if (!a) continue;
+      if (r == null) {
+        if (im.count === a.n && !im.userData.culled) continue;
+        im.instanceMatrix.array.set(a.m);
+        if (a.c) im.instanceColor.array.set(a.c);
+        im.count = a.n;
+        im.userData.culled = false;
+      } else {
+        const r2 = r * r;
+        const M = im.instanceMatrix.array;
+        const C = im.instanceColor?.array;
+        let n = 0;
+        for (let i = 0; i < a.n; i++) {
+          const [x, z] = a.xz[i];
+          if ((x - cx) ** 2 + (z - cz) ** 2 > r2) continue;
+          if (n !== i) {
+            M.set(a.m.subarray(i * 16, i * 16 + 16), n * 16);
+            if (C) C.set(a.c.subarray(i * 3, i * 3 + 3), n * 3);
+          }
+          n++;
+        }
+        im.count = n;
+        im.userData.culled = true;
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** cull — { x, z, r } (tez rejimda ko'chada) yoki null */
+  update(dt, t, cull = null) {
     windUniform.value = t;
+    if (!cull) {
+      if (this._cullAt) {
+        this._cullAt = null;
+        this._cull(0, 0, null);
+      }
+      return;
+    }
+    // kamera 15 m dan ko'p siljiganda qayta saralanadi (har kadr emas)
+    const c = this._cullAt;
+    if (c && (c.x - cull.x) ** 2 + (c.z - cull.z) ** 2 < 225 && c.r === cull.r) return;
+    this._cullAt = { x: cull.x, z: cull.z, r: cull.r };
+    this._cull(cull.x, cull.z, cull.r);
   }
 }

@@ -102,6 +102,7 @@ export function header(actions) {
   el.querySelectorAll('[data-time]').forEach((b) => (b.onclick = () => actions.setTime(b.dataset.time)));
   const setQ = (v) => el.querySelectorAll('[data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === v));
   setQ(localStorage.getItem('uys-quality') || 'high');
+  addEventListener('uys-quality', (e) => setQ(e.detail)); // avtomatik tanlangan yoki pasaytirilgan sifat
   el.querySelectorAll('[data-q]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -453,6 +454,10 @@ export function tourPanel(actions) {
       <span class="w-8 h-8 rounded-full bg-sand-100 text-ink font-bold flex items-center justify-center">E</span>
       <span>Muzlatkichni ochish — ovqat olish va pishirish</span>
     </button>
+    <button data-sleep class="pe absolute left-1/2 -translate-x-1/2 bottom-[150px] glass rounded-full pl-2 pr-5 py-2 flex items-center gap-3 text-sm hover:bg-white/10 transition" style="display:none">
+      <span class="w-8 h-8 rounded-full bg-sand-100 text-ink font-bold flex items-center justify-center">😴</span>
+      <span>Uxlash — energiyani tiklash ⚡</span>
+    </button>
     <div data-cabin class="pe absolute right-6 top-1/2 -translate-y-1/2 w-[230px] rounded-[26px] p-4 lift-panel" style="display:none">
       <div class="flex items-center justify-between mb-3">
         <div class="text-[10px] uppercase tracking-[0.25em] text-sand-300">Elyor Tower</div>
@@ -536,6 +541,8 @@ export function tourPanel(actions) {
   lPrompt.onclick = () => actions.liftCall();
   const kPrompt = el.querySelector('[data-kprompt]');
   kPrompt.onclick = () => actions.openKitchen?.();
+  const sPrompt = el.querySelector('[data-sleep]');
+  sPrompt.onclick = () => actions.sleep?.();
   el.querySelector('[data-cabopen]').onclick = () => actions.liftCall();
   el.querySelector('[data-cabclose]').onclick = () => actions.liftCloseDoors();
   let cabFor = null;
@@ -569,6 +576,7 @@ export function tourPanel(actions) {
       if (cur?.id !== t.id) liftBox.style.display = 'none';
       lPrompt.style.display = t.liftNear && t.mode === 'room' ? '' : 'none';
       kPrompt.style.display = t.kitchenNear && !t.liftNear ? '' : 'none';
+      sPrompt.style.display = t.bedroom && t.mine && !t.kitchenNear && !t.liftNear ? '' : 'none';
       const showCab = !!t.liftInside && t.mode === 'room';
       cabin.style.display = showCab ? '' : 'none';
       if (showCab && cabFor !== t.id) buildCabin(t);
@@ -619,7 +627,7 @@ export function tourPanel(actions) {
 export function intro(actions) {
   document.body.classList.add('intro');
   const el = h(`<div class="pe absolute inset-0 z-[15] flex items-end transition-opacity duration-700" style="background:linear-gradient(90deg,rgba(8,9,12,.82) 0%,rgba(8,9,12,.45) 45%,rgba(8,9,12,0) 75%)">
-    <div class="max-w-[760px] px-8 md:px-16 pb-16 md:pb-24 fade-up">
+    <div class="intro-hero max-w-[760px] px-8 md:px-16 pb-16 md:pb-24 fade-up">
       <div class="text-[11px] tracking-[0.38em] uppercase text-[#ff6fae]">Sensey City · 3D shahar</div>
       <h1 class="font-serif text-[54px] md:text-[84px] leading-[0.92] mt-5">Kelajak uyini<br><i class="text-sand-200">3D shaharchada</i> tanlang</h1>
       <p class="mt-6 text-sand-100/80 max-w-[460px] text-[15px] leading-relaxed">Har bir uyning ichiga kiring, xonama-xona ko'ring, garaj eshigini oching. Ko'chalarda odamlar yuradi, mashinalar qatnaydi — hammasi brauzerda, real vaqtda.</p>

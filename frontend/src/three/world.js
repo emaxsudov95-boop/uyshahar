@@ -18,6 +18,9 @@ import { TrafficLaw } from './fines.js';
 import { CarWash } from './carwash.js';
 import { Mall } from './mall.js';
 import { Oshxona } from './oshxona.js';
+import { GasStation } from './gasStation.js';
+import { Life } from './life.js';
+import { IS_TOUCH } from '../device.js';
 import { Beach } from './beach.js';
 import { CLOTHES } from '../../../backend/game/rules.js';
 import { progress } from './assets.js';
@@ -64,6 +67,7 @@ export class World {
     this.engine.add({ update: (dt, t) => this._update(dt, t) });
 
     progress.listeners.add((p) => this.hooks.onProgress?.(p));
+    this.traffic.low = this.engine.quality === 'low'; // telefon/kuchsiz kompyuter: sodda g'ildirak va bo'yoq
     this.traffic.load().then(() => this._syncParked());
     this.people.load();
   }
@@ -91,6 +95,8 @@ export class World {
     this.scene.add(this.mall.group);
     // SENSEY OSHXONA: milliy taomlar oshxonasi — o'yinchi shu yerda oshpaz va ofitsiant bo'lib ishlaydi
     this.oshxona = new Oshxona(this);
+    this.gas = new GasStation(this); // SENSEY OIL — benzin quyish shoxobchasi
+    this.life = new Life(this); // hayot simulyatori: to'qlik va energiya
     this.scene.add(this.oshxona.group);
     this.beach = new Beach();
     this.scene.add(this.beach.group);
@@ -564,6 +570,9 @@ export class World {
             liftNear: !!t.liftState?.near && !t.liftState.isOpen,
             liftInside: !!t.liftState?.inside,
             kitchenNear: !!t.kitchenNear && t.mode === 'room',
+            // hayot simulyatori: o'z uyingizning yotoqxonasida — uxlash mumkin
+            bedroom: t.mode === 'room' && ['bedroom', 'master'].includes(t.interior.rooms.find((r) => r.id === t.room)?.type),
+            mine: !!this.hooks.canCook?.(t.entry.property),
           }
         : null
     );
@@ -1116,7 +1125,7 @@ export class World {
         return;
       }
       if (this.street.active) {
-        if (down) {
+        if (down && e.pointerId === down.id) {
           const dx = e.clientX - down.lx,
             dy = e.clientY - down.ly;
           down.moved += Math.abs(dx) + Math.abs(dy);
@@ -1148,13 +1157,23 @@ export class World {
       }
     });
     el.addEventListener('pointerup', (e) => {
+      if (down && e.pointerId !== down.id) return; // ikkinchi barmoq (sensorli ekran)
       if (down?.editor) {
         this.editor.pointerUp();
         if (!this.tour || this.tour.mode === 'dollhouse') this.controls.enabled = true;
       } else if (down && down.moved < 6) this._click(e);
       down = null;
     });
+    el.addEventListener('pointercancel', (e) => {
+      if (!down || e.pointerId !== down.id) return;
+      if (down.editor) {
+        this.editor.pointerUp();
+        if (!this.tour || this.tour.mode === 'dollhouse') this.controls.enabled = true;
+      }
+      down = null;
+    });
     el.addEventListener('dblclick', () => {
+      if (IS_TOUCH && !matchMedia('(pointer: fine)').matches) return; // telefonda sichqoncha qulfi (o'yin rejimi) yo'q
       if ((this.tour?.mode === 'room' && !this.editor?.active) || (this.street.active && !this.street.driving)) this.setGameMode(true);
     });
     el.addEventListener(
@@ -1469,11 +1488,21 @@ export class World {
       this.camera.clearViewOffset();
     }
 
-    this.trees.update(dt, time);
-    for (const e of this.plotEntries.values()) e.trees?.update?.(dt, time);
     const cam = this.camera.position;
+    // tez rejimda (telefon) ko'chada: uzoqdagi daraxtlar va mashinalar chizilmaydi — kadr ancha yengil
+    const far = this.engine.lowPower && this.street.active;
+    const cull = far ? (this._cullArg ||= { x: 0, z: 0, r: 330 }) : null;
+    if (cull) {
+      cull.x = cam.x;
+      cull.z = cam.z;
+    }
+    this.traffic.cullR = far ? 300 : 0;
+    this.trees.update(dt, time, cull);
+    for (const e of this.plotEntries.values()) e.trees?.update?.(dt, time);
     updateCity(time); // svetoforlar
     this.traffic.update(dt, cam);
+    this.people.lowPower = this.engine.lowPower;
+    this.engine.snapBusy = this.street.active || !!this.tour; // kartochka suratlari ko'rinmaydi — siyrakroq olinadi
     this.people.update(dt, cam, this.traffic.pedestrian); // piyoda o'yinchini odamlar aylanib o'tadi
     // hayvonlar: ko'chadagi o'yinchidan (piyoda yoki mashinada) qochadi
     const st = this.street;
@@ -1488,6 +1517,7 @@ export class World {
     // SENSEY OSHXONA: mijozlar, o'choqlar va o'yinchining smenasi
     if (!this.oshxona.spawned && this.people.ready) this.oshxona.spawn(this.people);
     this.oshxona.update(dt, this.camera, me && !me.car ? me : null, this.engine.nightFactor || 0);
+    this.gas.update(this.engine.nightFactor || 0);
     // ko'chada (kamera past) kunduzi ochiq osmon va suv bloom'da oqarib ketmasin; kechasi neon yozuvlar porlaydi
     if (!this.engine.interiorMode && this.engine.bloom) {
       const d = st.active ? 1 - (this.engine.nightFactor || 0) : 0;

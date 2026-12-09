@@ -9,6 +9,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { setAnisotropy } from './textures.js';
 import { setNightFactor, setInteriorEnv, animateMaterials } from './materials.js';
+import { IS_MOBILE, LOW_SPEC, gpuTier } from '../device.js';
 
 // GTAO pass shaffof obyektlarni (shisha) hisobga olmasin
 class CleanGTAOPass extends GTAOPass {
@@ -50,7 +51,17 @@ export class Engine {
     this.timer = new THREE.Timer();
     this.updaters = new Set();
     this.snapQueue = [];
-    this.quality = localStorage.getItem('uys-quality') || 'high';
+    // Grafika sifati: foydalanuvchi tanlamagan bo'lsa — qurilmaga qarab avtomatik (telefon va kuchsiz
+    // kompyuterda yengilroq). Kadr tezligi tushib ketsa, o'yin o'zi ekran aniqligini pasaytiradi (_perf).
+    const saved = localStorage.getItem('uys-quality');
+    const gpu = gpuTier(this.renderer.getContext());
+    this.gpu = gpu.name;
+    this.autoQuality = !saved;
+    this.quality = saved || (IS_MOBILE || gpu.tier === 0 ? 'low' : LOW_SPEC || gpu.tier === 1 ? 'medium' : 'high');
+    this.resScale = 1; // dinamik aniqlik (1 — to'liq)
+    this.minScale = IS_MOBILE ? 0.5 : 0.6;
+    this._bootT = performance.now();
+    this._fc = 0;
     this.timeOfDay = 'golden';
     this.interiorMode = false;
 
@@ -60,6 +71,7 @@ export class Engine {
     this.setTime('golden', true);
 
     window.addEventListener('resize', () => this.resize());
+    setTimeout(() => dispatchEvent(new CustomEvent('uys-quality', { detail: this.quality })), 0); // menyudagi tugma
     this.renderer.setAnimationLoop(() => this._frame());
   }
 
@@ -100,6 +112,12 @@ export class Engine {
   }
 
   _applyShadowQuality() {
+    // tez rejimda soyalar har ikkinchi kadrda yangilanadi (ko'zga sezilmaydi, videokartaga yengil)
+    this.renderer.shadowMap.autoUpdate = this.quality !== 'low';
+    this.renderer.shadowMap.needsUpdate = true;
+    this.lowPower = this.quality === 'low';
+    // tez rejimda shisha panellarning orqa fon xiralashuvi (backdrop-filter) o'chadi — telefonda har kadr qimmat
+    document.documentElement.classList.toggle('lowfx', this.lowPower);
     const size = this.quality === 'low' ? 1024 : this.quality === 'medium' ? 2048 : 4096;
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
@@ -137,15 +155,44 @@ export class Engine {
     this.bloom.enabled = q !== 'low';
     this.smaa.enabled = q !== 'low';
     const pr = q === 'low' ? Math.min(window.devicePixelRatio, 1) : Math.min(window.devicePixelRatio, q === 'high' ? 1.5 : 1.25);
-    this.renderer.setPixelRatio(pr);
+    this.basePR = pr;
+    this.renderer.setPixelRatio(pr * (this.resScale || 1));
     this.resize();
   }
 
-  setQuality(q) {
+  /** save=false — o'yin o'zi pasaytirganda (foydalanuvchi tanlovi sifatida saqlanmaydi) */
+  setQuality(q, save = true) {
     this.quality = q;
-    localStorage.setItem('uys-quality', q);
+    if (save) {
+      localStorage.setItem('uys-quality', q);
+      this.autoQuality = false;
+      this.resScale = 1;
+    }
     this._applyShadowQuality();
     this._applyPostQuality();
+    dispatchEvent(new CustomEvent('uys-quality', { detail: q }));
+  }
+
+  _setScale(s) {
+    const v = Math.round(THREE.MathUtils.clamp(s, this.minScale, 1) * 100) / 100;
+    if (v === this.resScale) return;
+    this.resScale = v;
+    this.renderer.setPixelRatio(this.basePR * v);
+    this.resize();
+  }
+
+  /** Kadr tezligini kuzatish: sekinlashsa — aniqlik (keyin kerak bo'lsa sifat) pasayadi, tezlashsa — qaytadi */
+  _perf(raw) {
+    if (raw > 0.25 || document.hidden) return; // oyna yashirin edi yoki bir martalik to'xtash
+    this._ft = this._ft ? this._ft * 0.94 + raw * 0.06 : raw;
+    this._perfT = (this._perfT || 0) + raw;
+    if (this._perfT < 1.5 || performance.now() - this._bootT < 8000) return;
+    this._perfT = 0;
+    const ft = this._ft;
+    if (ft > 1 / 27) {
+      if (this.resScale > this.minScale) this._setScale(this.resScale - 0.1);
+      else if (this.autoQuality && this.quality !== 'low') this.setQuality(this.quality === 'high' ? 'medium' : 'low', false);
+    } else if (ft < 1 / 52 && this.resScale < 1) this._setScale(this.resScale + 0.05);
   }
 
   setInteriorMode(on) {
@@ -293,14 +340,19 @@ export class Engine {
 
   _frame() {
     this.timer.update();
-    const dt = Math.min(this.timer.getDelta(), 0.05);
+    const raw = this.timer.getDelta();
+    const dt = Math.min(raw, 0.05);
     const t = this.timer.getElapsed();
+    this._perf(raw);
+    if (this.lowPower) this.renderer.shadowMap.needsUpdate = (this._fc++ & 1) === 0;
     this.sky.material.uniforms.time.value = t;
     animateMaterials(t);
     for (const fn of this.updaters) (fn.update || fn)(dt, t);
     this._updateShadowCamera();
     if (!window.innerWidth || !window.innerHeight) return;
-    if (this.snapQueue.length) this._snap(this.snapQueue.shift());
+    // uy kartochkalari uchun suratlar: odatda har kadrda bittadan; tez rejimda va ko'cha/uy ichida
+    // (ro'yxat ko'rinmaydi) siyrakroq — o'yin silliq qolsin
+    if (this.snapQueue.length && (this._sc = (this._sc || 0) + 1) % ((this.lowPower ? 5 : 1) * (this.snapBusy ? 8 : 1)) === 0) this._snap(this.snapQueue.shift());
     if (this.quality === 'low') this.renderer.render(this.scene, this.camera);
     else this.composer.render(dt);
   }

@@ -13,8 +13,9 @@ import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
 import { setupInstall } from './ui/install.js';
-import { FISH, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
-import { fineBanner, kitchenDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
+import { FISH, MEALS, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
+import { fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
+import { touchControls } from './ui/touch.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
 
@@ -179,6 +180,21 @@ const actions = {
     localStorage.setItem('uys-time', name);
   },
   setQuality: (q) => world.setQuality(q),
+  /** Hayot simulyatori: o'z uyidagi yotoqxonada uxlash — energiya tiklanadi, tong otadi */
+  async sleep() {
+    if (actions._sleeping) return;
+    actions._sleeping = true;
+    const ov = h(`<div class="sleep-ov"><div class="text-5xl">😴</div><div class="font-serif text-2xl mt-3">Zzz…</div><div class="text-xs text-mute mt-1">Uxlayapsiz</div></div>`);
+    document.body.appendChild(ov);
+    requestAnimationFrame(() => ov.classList.add('on'));
+    await new Promise((r) => setTimeout(r, 2600));
+    world.life.sleep();
+    actions.setTime('day');
+    ov.classList.remove('on');
+    setTimeout(() => ov.remove(), 600);
+    actions._sleeping = false;
+    toast("☀️ Xayrli tong! Energiya to'ldi ⚡ — nonushta qilishni unutmang 🍳");
+  },
   home() {
     if (store.get().tour) return actions.exitTour();
     actions.deselect();
@@ -703,6 +719,7 @@ function onUserChanged() {
   const id = u?._id || null;
   if (id === lastUserId) return;
   lastUserId = id;
+  world?.life.load(id);
   world?.friends.clear();
   friendsUI.clearChat();
   net.inRoom = false;
@@ -770,6 +787,7 @@ async function payJobs() {
 
 // ─────────────────────────── 3D dunyo ───────────────────────────
 let minimap = null; // o'yin xaritasi (ko'chada burchakda turadi)
+let touchUI = null; // telefon/planshet uchun sensorli boshqaruv
 world = new World(document.getElementById('scene'), pins, {
   onSelect: (p) => actions.select(p._id),
   onHover: () => {},
@@ -795,6 +813,7 @@ world = new World(document.getElementById('scene'), pins, {
   onEditor: (s) => editorUI.render(s),
   onStreet: (s) => {
     streetUI.render(s);
+    touchUI?.render(s);
     minimap?.setActive(!!s);
     for (const el of [topbar.el, list.el, list.openBtn, offlineChip, walletUI.el, friendsUI.el]) el.style.visibility = s ? 'hidden' : '';
   },
@@ -907,11 +926,56 @@ world = new World(document.getElementById('scene'), pins, {
         try {
           const res = await Game.eat(id);
           store.set({ game: { ...store.get().game, ...res } });
+          world.life.eat(Math.min(70, (res.minutes || 8) * 3)); // uyda pishirilgan taom — to'qlik
           return res;
         } catch (e) {
           return errMsg(e);
         }
       },
+    });
+  },
+  // ─── haydash simulyatori: AZS (Sensey Oil) ───
+  onFuel(car) {
+    const s = store.get();
+    const guest = !s.user || s.offline;
+    fuelDialog({ liters: car.fuel ?? 0, guest, balance: s.game?.balance }, async (liters) => {
+      if (guest) {
+        world.street.refuel(liters);
+        return true;
+      }
+      try {
+        const res = await Game.fuel(liters);
+        store.set({ game: { ...store.get().game, balance: res.balance } });
+        topbar.flashWallet(false);
+        world.street.refuel(liters);
+        return true;
+      } catch (e) {
+        return errMsg(e);
+      }
+    });
+  },
+  // ─── hayot simulyatori: Sensey Oshxonadan ovqat olib ketish ───
+  onMeal() {
+    const s = store.get();
+    const guest = !s.user || s.offline;
+    mealDialog({ guest, balance: s.game?.balance, life: world.life.state() }, async (id) => {
+      const f = MEALS[id];
+      const d = OSH_MENU[id];
+      if (guest) {
+        world.life.eat(f.food, f.energy || 0);
+        toast(`${d.emoji} ${d.name} — yoqimli ishtaha!`);
+        return true;
+      }
+      try {
+        const res = await Game.meal(id);
+        store.set({ game: { ...store.get().game, balance: res.balance, fedUntil: res.fedUntil } });
+        topbar.flashWallet(false);
+        world.life.eat(f.food, f.energy || 0);
+        toast(`${d.emoji} ${d.name} — yoqimli ishtaha! · −${money(res.price)} · to'q yurish bonusi 🍽`);
+        return true;
+      } catch (e) {
+        return errMsg(e);
+      }
     });
   },
   onLockChange: (locked) => (crosshair.style.display = locked ? '' : 'none'),
@@ -921,6 +985,9 @@ world = new World(document.getElementById('scene'), pins, {
 window.uyshahar = world; // konsoldan sinash uchun
 minimap = new Minimap(world);
 app.append(minimap.el);
+world.life.load(store.get().user?._id || null);
+touchUI = touchControls(world);
+if (touchUI.el) app.append(touchUI.el);
 
 function updateModelChip(p = progress) {
   if (p.total && p.loaded >= p.total) {
@@ -930,21 +997,38 @@ function updateModelChip(p = progress) {
   } else if (p.total) modelChip.querySelector('[data-t]').textContent = `Odamlar va mashinalar yuklanmoqda… ${p.loaded}/${p.total}`;
 }
 
+// Bir vaqtda faqat bitta suratga olish aylanmasi: bir necha joydan chaqirilsa — tugagach yana bir marta
+// (avval 3–4 aylanma parallel ketib, har kadrda qo'shimcha render bo'lardi — telefonda qotishga sabab)
+let snapping = false;
+let snapAgain = false;
 async function snapAll() {
-  // biznes minoralaridagi kvartiralar uchun har bir binodan 3 ta surat (pastki/o'rta/yuqori qavatlar) — 200+ surat olmaslik uchun
-  const shared = new Map();
-  for (const p of store.get().properties) {
-    if (p.kind === 'apartment' && p.slot) {
-      const key = `${p.slot}:${Math.min(2, Math.floor((p.towerFloor / (p.levels || 30)) * 3))}`;
-      if (!shared.has(key)) shared.set(key, await world.snapshot(p._id));
-      if (shared.get(key)) thumbs.set(p._id, shared.get(key));
-      continue;
-    }
-    const url = await world.snapshot(p._id);
-    if (url) thumbs.set(p._id, url);
+  if (snapping) {
+    snapAgain = true;
+    return;
   }
-  list.refreshThumbs();
-  detail.refreshThumb();
+  snapping = true;
+  try {
+    // biznes minoralaridagi kvartiralar uchun har bir binodan 3 ta surat (pastki/o'rta/yuqori qavatlar) — 200+ surat olmaslik uchun
+    const shared = new Map();
+    for (const p of store.get().properties) {
+      if (p.kind === 'apartment' && p.slot) {
+        const key = `${p.slot}:${Math.min(2, Math.floor((p.towerFloor / (p.levels || 30)) * 3))}`;
+        if (!shared.has(key)) shared.set(key, await world.snapshot(p._id));
+        if (shared.get(key)) thumbs.set(p._id, shared.get(key));
+        continue;
+      }
+      const url = await world.snapshot(p._id);
+      if (url) thumbs.set(p._id, url);
+    }
+    list.refreshThumbs();
+    detail.refreshThumb();
+  } finally {
+    snapping = false;
+  }
+  if (snapAgain) {
+    snapAgain = false;
+    setTimeout(snapAll, 300);
+  }
 }
 
 async function reload() {

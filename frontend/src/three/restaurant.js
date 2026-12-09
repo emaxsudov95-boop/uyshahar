@@ -1044,11 +1044,11 @@ export class Restaurant {
     return this.bartender ? 'E — barda taom buyurtma qilish (SENSEY RESTAURANT)' : null;
   }
   /** E bosilganda; true — restoran bilan bog'liq harakat bajarildi */
-  interact(pos, toast) {
+  interact(pos, toast, served) {
     if (!this._atBar(pos) || !this.bartender || this.order) return false;
     const dish = DISHES[Math.floor(this.r() * DISHES.length)];
     const z = Math.max(-5.6, Math.min(2.6, pos.z - R.z));
-    this.order = { dish, z, state: 'wait', toast };
+    this.order = { dish, z, state: 'wait', toast, served };
     toast?.(`🍽 Buyurtma: ${dish.name} — oshpazlar tayyorlayapti…`);
     return true;
   }
@@ -1069,6 +1069,7 @@ export class Restaurant {
       this.group.remove(old);
     }
     o.toast?.(`😋 ${o.dish.name} tayyor! Yoqimli ishtaha!`);
+    o.served?.(); // hayot simulyatori: qorin to'yadi
     this.order = null;
   }
 

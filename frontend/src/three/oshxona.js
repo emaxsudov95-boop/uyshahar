@@ -1168,7 +1168,13 @@ export class Oshxona {
     return Math.hypot(L.x - TRASH.x, L.z - TRASH.z) < 1.3;
   }
 
+  /** Tashqaridagi «Olib ketish» oynasi oldida turibdimi (shimoliy fasad, WIN_X) */
+  _atWindow(pos) {
+    return Math.abs(pos.x - lx(WIN_X)) < 1.7 && pos.z < lz(-HD) && pos.z > lz(-HD - 2.8);
+  }
+
   prompt(pos) {
+    if (pos && this._atWindow(pos)) return "E — 🛵 «Olib ketish»: ovqat sotib olish 🍔";
     if (!pos || !this.inside(pos.x, pos.z)) return null;
     if (!this.shift) return "E — Sensey Oshxonada ishlash (smenani boshlash) 👨‍🍳";
     const L = this._local(pos);
@@ -1198,6 +1204,12 @@ export class Oshxona {
 
   /** E bosilganda; true — oshxonada biror amal bajarildi */
   interact(pos) {
+    if (pos && this._atWindow(pos)) {
+      // hayot simulyatori: tayyor ovqat sotib olib yeyish (menyu oynasi — main.js)
+      this.world.releaseInput?.();
+      this.world.hooks.onMeal?.();
+      return true;
+    }
     if (!pos || !this.inside(pos.x, pos.z)) return false;
     if (!this.shift) {
       this.world.street?.jobs.start('oshxona');

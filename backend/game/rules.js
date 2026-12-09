@@ -45,6 +45,26 @@ export function fineAmount(kind, { speed = 0, limit = SPEED_LIMIT } = {}) {
 
 // ─────────────── Avtomoyka va avtoservis ───────────────
 /** Xizmat narxi: wash — yuvish, repair — ta'mirlash (shikastga qarab), full — ikkalasi (10% chegirma) */
+// ─────────────── Haydash simulyatori: yoqilg'i (AZS) ───────────────
+export const FUEL_TANK = 60; // bak hajmi, litr
+export const FUEL_PRICE = 3; // $ har litr (AI-95)
+/** Quyiladigan benzin narxi (butun litrlarda, bakdan ortiq emas) */
+export function fuelCost(liters) {
+  const l = Math.max(0, Math.min(FUEL_TANK, Math.round(Number(liters) || 0)));
+  return l * FUEL_PRICE;
+}
+
+// ─────────────── Hayot simulyatori: Sensey Oshxonadan ovqat ───────────────
+// food — to'qlik (%), energy — choydan kuch (%), min — to'q yurish (ish haqi +15%) daqiqalari
+export const MEALS = {
+  choy: { food: 8, energy: 18, min: 3 },
+  somsa: { food: 30, min: 8 },
+  lagmon: { food: 50, min: 14 },
+  manti: { food: 55, min: 15 },
+  osh: { food: 65, min: 20 },
+  shashlik: { food: 60, min: 16 },
+};
+
 export function serviceCost(kind, dmg = 0) {
   const d = Math.max(0, Math.min(100, Number(dmg) || 0));
   const wash = 60;

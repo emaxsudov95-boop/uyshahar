@@ -266,8 +266,13 @@ export class Traffic {
   async load() {
     // ── protsedural turlar (model yuklanmasa ham ishlaydi) ──
     // metall bo'yoq (lak qatlami bilan), tonirovka oynalar, xrom, qora plastik, raqam taxtasi
-    const paintP = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.62, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 });
-    const glassP = new THREE.MeshPhysicalMaterial({ color: 0x0b1015, metalness: 0.2, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0 });
+    // tez rejimda (telefon) lak qatlamisiz oddiy material — piksel shaderi ancha yengil
+    const paintP = this.low
+      ? new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.55, roughness: 0.28 })
+      : new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.62, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 });
+    const glassP = this.low
+      ? new THREE.MeshStandardMaterial({ color: 0x0b1015, metalness: 0.3, roughness: 0.05 })
+      : new THREE.MeshPhysicalMaterial({ color: 0x0b1015, metalness: 0.2, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0 });
     const darkP = new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.55, metalness: 0.15 });
     const chromeP = new THREE.MeshStandardMaterial({ color: 0xe6e8ea, metalness: 1, roughness: 0.14 });
     const plateP = new THREE.MeshStandardMaterial({ color: 0xf1f0ea, roughness: 0.45 });
@@ -289,7 +294,7 @@ export class Traffic {
       this.kinds[k] = K;
     }
     // g'ildiraklar (barcha protsedural turlar uchun umumiy): yumaloq shina + 5 parrakli alyuminiy disk
-    const wg = wheelGeometries();
+    const wg = wheelGeometries(!!this.low);
     this.tires = this._inst(wg.tire, new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.88 }), MAX * 4);
     this.hubs = this._inst(wg.rim, new THREE.MeshStandardMaterial({ color: 0xc4c8cd, metalness: 1, roughness: 0.26 }), MAX * 4);
 
@@ -427,6 +432,8 @@ export class Traffic {
     if (body) kind = body.kind;
     // sport mashina modeli juda batafsil (~300 ming uchburchak) — uzoqdagilari yengil kupe sifatida chiziladi
     const cam = this._cam;
+    // tez rejimda (telefon, ko'chada) uzoqdagi mashinalar chizilmaydi
+    if (this.cullR && cam && car !== this.player && (x - cam.x) ** 2 + (z - cam.z) ** 2 > this.cullR * this.cullR) return;
     if (!body && kind === 'sport' && cam && car !== this.player && (x - cam.x) ** 2 + (z - cam.z) ** 2 > SPORT_LOD * SPORT_LOD) kind = 'coupe';
     const cnt = this._cnt;
     const M = this._m || (this._m = new THREE.Matrix4());

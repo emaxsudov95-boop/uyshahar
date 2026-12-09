@@ -5,6 +5,7 @@ import { CATALOG } from '../three/catalog.js';
 import { towerOf } from '../three/layout.js';
 import { JOB_LIST, JOB_NAME } from '../three/missions.js';
 import { buildCost } from '../../../backend/game/rules.js';
+import { IS_TOUCH } from '../device.js';
 
 // ─────────────────────────── Sensey Tower: qavatlar ro'yxati ───────────────────────────
 export function towerPanel(actions) {
@@ -291,9 +292,42 @@ export function builderPanel(actions) {
   return api;
 }
 
+// ─────────────────────────── Haydash simulyatori: asboblar paneli ───────────────────────────
+// Aylana asbob (spidometr / taxometr): 270° yoy, strelka CSS transform bilan buriladi (silliq).
+const G0 = -135;
+const gPt = (a, r) => {
+  const t = (a * Math.PI) / 180;
+  return [(50 + r * Math.sin(t)).toFixed(2), (50 - r * Math.cos(t)).toFixed(2)];
+};
+const gArc = (a0, a1, r) => {
+  const [x0, y0] = gPt(a0, r);
+  const [x1, y1] = gPt(a1, r);
+  return `M${x0} ${y0}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
+};
+function gaugeSVG(max, step, red, center) {
+  let s = `<path d="${gArc(G0, -G0, 45)}" class="g-track"/>`;
+  if (red != null && red < max) s += `<path d="${gArc(G0 + (red / max) * 270, -G0, 45)}" class="g-red"/>`;
+  const n = Math.round((max / step) * 2);
+  for (let i = 0; i <= n; i++) {
+    const v = (i * step) / 2;
+    const major = i % 2 === 0;
+    const a = G0 + (v / max) * 270;
+    const [x0, y0] = gPt(a, major ? 36 : 39.5);
+    const [x1, y1] = gPt(a, 42.5);
+    s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" class="${major ? 'g-tk' : 'g-tk2'}${red != null && v >= red ? ' r' : ''}"/>`;
+    if (major) {
+      const [tx, ty] = gPt(a, 28);
+      s += `<text x="${tx}" y="${ty}" class="g-num${red != null && v >= red ? ' r' : ''}">${v}</text>`;
+    }
+  }
+  return `<svg viewBox="0 0 100 100" class="gauge">${s}${center}
+    <g data-needle class="g-needle"><line x1="50" y1="57" x2="50" y2="11"/></g><circle cx="50" cy="50" r="3.6" class="g-hub"/></svg>`;
+}
+const gDeg = (frac) => G0 + Math.max(0, Math.min(1.04, frac)) * 270;
+
 // ─────────────────────────── Ko'chada yurish / mashina ───────────────────────────
 export function streetPanel(actions) {
-  const el = h(`<div class="absolute inset-0 z-20 pointer-events-none" style="display:none">
+  const el = h(`<div class="street-ui absolute inset-0 z-20 pointer-events-none${IS_TOUCH ? ' st-touch' : ''}" style="display:none">
     <div class="absolute left-1/2 -translate-x-1/2 top-24 glass rounded-full px-5 py-2.5 text-sm font-semibold text-sand-50 transition-opacity" data-prompt style="opacity:0"></div>
     <div data-race class="absolute left-1/2 -translate-x-1/2 top-[150px] text-center" style="display:none">
       <div data-race-big class="font-serif text-[88px] leading-none text-sand-50 drop-shadow-[0_4px_18px_rgba(0,0,0,.6)] tabular-nums"></div>
@@ -304,7 +338,13 @@ export function streetPanel(actions) {
       <div><div data-job-text class="font-semibold text-sm"></div><div data-job-sub class="text-xs text-sand-200 tabular-nums mt-0.5"></div><div data-job-dist class="text-xs text-mute tabular-nums"></div></div>
     </div>
     <div data-shift class="absolute right-5 top-5 glass rounded-2xl p-4 w-[310px] max-w-[calc(100vw-2.5rem)] text-sm" style="display:none"></div>
-    <div data-wallet class="absolute left-5 top-5 glass rounded-full px-4 py-2 text-sm font-semibold tabular-nums"></div>
+    <div class="st-top absolute left-5 top-5 flex items-center gap-2">
+      <div data-wallet class="glass rounded-full px-4 py-2 text-sm font-semibold tabular-nums"></div>
+      <div data-life class="life-pill glass rounded-full px-3.5 py-2 flex items-center gap-3 text-xs font-semibold tabular-nums" style="display:none">
+        <span data-lf="food" class="life-stat" title="To'qlik — Sensey Oshxona, restoran yoki uyda ovqatlaning"><span>🍔</span><span class="life-bar"><i></i></span><b></b></span>
+        <span data-lf="energy" class="life-stat" title="Energiya — o'z uyingizdagi yotoqxonada uxlang yoki choy iching"><span>⚡</span><span class="life-bar"><i></i></span><b></b></span>
+      </div>
+    </div>
     <div data-pop-wrap class="absolute left-1/2 -translate-x-1/2 w-[min(1180px,calc(100vw-2.5rem))] flex justify-end" style="display:none">
       <div class="pe glass rounded-[22px] p-3 w-[360px] max-w-full">
         <div class="flex items-center justify-between px-1 pb-2">
@@ -319,13 +359,25 @@ export function streetPanel(actions) {
       </div>
     </div>
     <div data-bar class="pe absolute left-1/2 -translate-x-1/2 bottom-5 glass rounded-[22px] p-3 flex flex-wrap items-center gap-3 w-[min(1180px,calc(100vw-2.5rem))]">
-      <div class="pl-2 min-w-[170px]">
+      <div class="sb-info pl-2 min-w-[170px]">
         <div data-mode class="font-serif text-[28px] leading-none"></div>
         <div data-sub class="text-[11px] uppercase tracking-[0.2em] text-mute mt-1.5"></div>
       </div>
-      <div data-speed class="font-serif text-[34px] leading-none tabular-nums min-w-[110px]" style="display:none"></div>
+      <div data-dash class="dash" style="display:none">
+        <div data-speedo class="dash-g"></div>
+        <div class="dash-mid">
+          <div data-dstat class="dash-stat"></div>
+          <div class="dash-fuel" title="Benzin — SENSEY OIL shoxobchasida quying (avtomoykaning yonida)">
+            <span data-fuel-ico class="dash-fuel-ico">⛽</span>
+            <div class="dash-fbar"><span>E</span><div><i data-fuel></i></div><span>F</span></div>
+          </div>
+          <div data-liters class="dash-liters"></div>
+          <div data-cond class="dash-cond"></div>
+        </div>
+        <div data-tacho class="dash-g"></div>
+      </div>
       <div data-keys class="flex-1 min-w-[240px] text-[11px] text-sand-100/75 leading-relaxed"></div>
-      <div class="flex gap-1.5 flex-wrap">
+      <div class="sb-btns pe flex gap-1.5 flex-wrap">
         <button data-jobs class="btn btn-ghost !py-2.5" title="Oshxona, yetkazish, taksi, baliq ovi va boshqa ishlar">💼 Ishlar</button>
         <button data-racebtn class="btn btn-ghost !py-2.5" title="Poyga trassasiga borish va vaqtga yugurish">🏁 Poyga</button>
         <button data-sound class="btn btn-ghost !py-2.5" title="Mashina va shahar ovozlari">🔊</button>
@@ -360,6 +412,66 @@ export function streetPanel(actions) {
         actions.streetJob(b.dataset.pick);
       })
   );
+  // ── asboblar paneli (spidometr, taxometr, benzin) ──
+  const dash = el.querySelector('[data-dash]');
+  const speedo = el.querySelector('[data-speedo]');
+  const tacho = el.querySelector('[data-tacho]');
+  const fuelBar = el.querySelector('[data-fuel]');
+  let dashKey = '';
+  let spMax = 1;
+  let rpmMax = 1;
+  let spNeedle = null;
+  let rpmNeedle = null;
+  let spVal = null;
+  let gearEl = null;
+  const renderDash = (car, speed) => {
+    const k = `${car.top}|${car.red}`;
+    if (k !== dashKey) {
+      // mashina almashdi — asbob yuzini qayta chizamiz (maks tezlik va qizil zona har xil)
+      dashKey = k;
+      const step = car.top <= 150 ? 20 : car.top <= 260 ? 40 : 50;
+      spMax = Math.ceil(car.top / step) * step;
+      rpmMax = Math.ceil(car.red / 1000) + 1;
+      speedo.innerHTML = gaugeSVG(spMax, step, null, `<text data-val x="50" y="70" class="g-val">0</text><text x="50" y="80" class="g-unit">km/soat</text>`);
+      tacho.innerHTML = gaugeSVG(rpmMax, 1, car.red / 1000, `<text data-gear x="50" y="72" class="g-gear">N</text><text x="50" y="82" class="g-unit">×1000 rpm</text>`);
+      spNeedle = speedo.querySelector('[data-needle]');
+      rpmNeedle = tacho.querySelector('[data-needle]');
+      spVal = speedo.querySelector('[data-val]');
+      gearEl = tacho.querySelector('[data-gear]');
+    }
+    spNeedle.style.transform = `rotate(${gDeg(speed / spMax)}deg)`;
+    rpmNeedle.style.transform = `rotate(${gDeg(car.rpm / 1000 / rpmMax)}deg)`;
+    spVal.textContent = speed;
+    gearEl.textContent = car.stalled ? '—' : car.gear;
+    tacho.classList.toggle('redline', car.rpm >= car.red * 0.97);
+    const f = Math.max(0, Math.min(100, car.fuel));
+    fuelBar.style.width = `${f}%`;
+    fuelBar.style.background = f < 12 ? '#f0706a' : f < 30 ? '#f3c45a' : '#7fd69b';
+    dash.classList.toggle('low-fuel', f < 12);
+    el.querySelector('[data-liters]').textContent = `${car.liters} L`;
+    // mashina holati: shikast (ezilgan) va ifloslik — avtomoykada tuzatiladi
+    el.querySelector('[data-cond]').innerHTML = `<span class="${car.dmg > 50 ? 'text-bad' : car.dmg > 0 ? 'text-warn' : 'text-ok'}" title="Mashina holati">🔧 ${100 - car.dmg}%</span>${car.dirt > 5 ? `<span class="text-sand-300" title="Ifloslik — avtomoykada yuving">🟤 ${car.dirt}%</span>` : ''}`;
+    const st = el.querySelector('[data-dstat]');
+    st.textContent = car.fueling ? '⛽ Quyilmoqda' : car.stalled ? "⚠ Dvigatel o'chgan" : f < 12 ? '⛽ Benzin kam!' : '';
+    st.className = `dash-stat${car.stalled || f < 12 ? ' bad' : car.fueling ? ' ok' : ''}`;
+  };
+  // ── hayot simulyatori: to'qlik va energiya ──
+  const lifeEl = el.querySelector('[data-life]');
+  const lifeParts = Object.fromEntries(
+    [...lifeEl.querySelectorAll('[data-lf]')].map((x) => [x.dataset.lf, { root: x, bar: x.querySelector('i'), num: x.querySelector('b') }])
+  );
+  const renderLife = (life) => {
+    lifeEl.style.display = life ? '' : 'none';
+    if (!life) return;
+    for (const k of ['food', 'energy']) {
+      const v = Math.round(life[k]);
+      const p = lifeParts[k];
+      p.bar.style.width = `${v}%`;
+      p.bar.style.background = v < 20 ? '#f0706a' : v < 45 ? '#f3c45a' : k === 'food' ? '#f2a65a' : '#7cc8ff';
+      p.num.textContent = `${v}%`;
+      p.root.classList.toggle('low', v < 20);
+    }
+  };
   const key = (k) => `<b class="text-sand-50 px-1.5 py-0.5 rounded bg-white/10 mx-0.5">${k}</b>`;
   const fmtT = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   const fmtS = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -412,13 +524,10 @@ export function streetPanel(actions) {
       if (!s) return showPop(false);
       el.querySelector('[data-mode]').textContent = s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : '🚶 Ko\'chada';
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
-      const sp = el.querySelector('[data-speed]');
-      sp.style.display = s.driving ? '' : 'none';
-      // mashina holati: shikast (ezilgan) va ifloslik — avtomoykada tuzatiladi
-      const cond = s.car
-        ? `<div class="text-[10px] font-sans mt-1 tracking-wide flex gap-2"><span class="${s.car.dmg > 50 ? 'text-bad' : s.car.dmg > 0 ? 'text-warn' : 'text-ok'}" title="Mashina holati">🔧 ${100 - s.car.dmg}%</span>${s.car.dirt > 5 ? `<span class="text-sand-300" title="Ifloslik — avtomoykada yuving">🟤 ${s.car.dirt}%</span>` : ''}</div>`
-        : '';
-      sp.innerHTML = `${s.speed}<span class="text-xs font-sans text-mute ml-1">km/soat</span>${s.car ? `<div class="text-[10px] font-sans text-mute mt-1 tracking-wide">maks ${s.car.top} km/soat</div>` : ''}${cond}`;
+      el.classList.toggle('is-driving', !!s.driving);
+      dash.style.display = s.driving && s.car ? '' : 'none';
+      if (s.driving && s.car) renderDash(s.car, s.speed);
+      renderLife(s.life);
       el.querySelector('[data-keys]').innerHTML = s.driving
         ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} nitro · ${key('Space')} sakrash · ${key('H')} signal · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
         : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina`;

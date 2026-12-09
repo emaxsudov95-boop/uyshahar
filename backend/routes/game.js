@@ -11,7 +11,7 @@ import {
 } from '../game/economy.js';
 import { emitRoom, emitAll, onlineInRoom } from '../realtime.js';
 import { plotInfo } from '../game/city.js';
-import { CLOTHES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, JOBS, RECIPES, eatMinutes, fineAmount, jobReward, serviceCost } from '../game/rules.js';
+import { CLOTHES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, JOBS, MEALS, OSH_MENU, RECIPES, eatMinutes, fineAmount, fuelCost, jobReward, serviceCost } from '../game/rules.js';
 
 const router = Router();
 router.use(protect);
@@ -244,12 +244,12 @@ router.post('/fine', async (req, res) => {
   res.json({ kind, name: FINE_NAMES[kind], amount, charged, balance: Math.max(0, user.balance) });
 });
 
-// POST /api/game/service — avtomoyka va ta'mirlash: { kind: 'wash'|'repair'|'full', dmg }
+// POST /api/game/service — avtomoyka, ta'mirlash va AZS: { kind: 'wash'|'repair'|'full', dmg } yoki { kind: 'fuel', liters }
 router.post('/service', async (req, res) => {
   const kind = req.body?.kind;
-  if (!['wash', 'repair', 'full'].includes(kind)) return fail(res, 400, "Xizmat turi noto'g'ri");
-  const cost = serviceCost(kind, req.body?.dmg);
-  if (cost <= 0) return fail(res, 400, "Mashina butun — ta'mirlash shart emas");
+  if (!['wash', 'repair', 'full', 'fuel'].includes(kind)) return fail(res, 400, "Xizmat turi noto'g'ri");
+  const cost = kind === 'fuel' ? fuelCost(req.body?.liters) : serviceCost(kind, req.body?.dmg);
+  if (cost <= 0) return fail(res, 400, kind === 'fuel' ? "Bak to'la" : "Mashina butun — ta'mirlash shart emas");
   if (!(await charge(req.user._id, cost))) return fail(res, 400, `Pulingiz yetarli emas ($${cost.toLocaleString('en-US')} kerak)`);
   res.json({ kind, cost, balance: (await User.findById(req.user._id)).balance });
 });
@@ -317,6 +317,20 @@ router.post('/eat', async (req, res) => {
   user.fedUntil = new Date(Math.min(now + FED_MAX_MIN * 60000, from + min * 60000));
   await user.save();
   res.json({ item: id, minutes: min, ...stash(user) });
+});
+
+// POST /api/game/meal — Sensey Oshxonadan tayyor ovqat sotib olib yeyish: { item } (OSH_MENU kaliti)
+router.post('/meal', async (req, res) => {
+  const id = String(req.body?.item || '');
+  if (!Object.hasOwn(MEALS, id) || !Object.hasOwn(OSH_MENU, id)) return fail(res, 400, 'Bunday taom yo\'q');
+  const price = OSH_MENU[id].price;
+  if (!(await charge(req.user._id, price))) return fail(res, 400, `Pulingiz yetarli emas ($${price} kerak)`);
+  const user = await User.findById(req.user._id);
+  const now = Date.now();
+  const from = Math.max(now, user.fedUntil?.getTime() || 0);
+  user.fedUntil = new Date(Math.min(now + FED_MAX_MIN * 60000, from + MEALS[id].min * 60000));
+  await user.save();
+  res.json({ item: id, price, ...MEALS[id], balance: user.balance, fedUntil: user.fedUntil });
 });
 
 // POST /api/game/wear — kiyimni kiyish: { outfit } ('' — asl kiyim)

@@ -844,7 +844,8 @@ export class Mall {
     const geos = { box: new THREE.BoxGeometry(1, 1, 1), bottle: bottleGeo(), can: new THREE.CylinderGeometry(0.5, 0.5, 1, 12), ball: new THREE.SphereGeometry(0.5, 8, 6) };
     for (const k of Object.keys(P)) if (P[k].length) local.add(instanced(geos[k], pm, P[k]));
     this.group.add(local);
-    this.itemCount = Object.values(P).reduce((n, l) => n + l.length / 2, 0);
+    this.goods = local; // uzoqdan ko'rinmaydi — faqat yaqinda chiziladi (update)
+    this.itemCount =Object.values(P).reduce((n, l) => n + l.length / 2, 0);
 
     // ── avtomatik oyna eshik ──
     this.doors = [];
@@ -1091,6 +1092,8 @@ export class Mall {
     const dist = cam ? cam.distanceTo(this.center) : 0;
     this.signs.mall.emissiveIntensity = 0.7 + night * 1.6;
     this.signs.market.emissiveIntensity = this.signs.fashion.emissiveIntensity = 0.6 + night * 1.2;
+    // ~10 ming mayda mahsulot (≈1 mln uchburchak): uzoqdan baribir ko'rinmaydi — chizmaymiz (telefonda katta yutuq)
+    this.goods.visible = dist < 130;
     if (dist > 280) {
       for (const s of this.npcs) s.av.obj.visible = false;
       return;

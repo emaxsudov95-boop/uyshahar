@@ -10,7 +10,8 @@ import { COUNTRY_BOXES } from './countryside.js';
 import { RESTAURANT_BOXES } from './restaurant.js';
 import { Race, Jobs } from './missions.js';
 import { SPECS } from './carModels.js';
-import { CarAudio } from './carAudio.js';
+import { CarAudio, engineState, redline } from './carAudio.js';
+import { FUEL_TANK } from '../../../backend/game/rules.js';
 import { CarDoorAnim, makePlayerAvatar } from './carDoor.js';
 import { CarCrash } from './carCrash.js';
 
@@ -22,6 +23,22 @@ const GRAVITY = 20;
 const JUMP_V = 6.8;
 const CAR_R = 1.7;
 const COLORS = [0x8a1c1c, 0x2b3f5c, 0xf2f2f0, 0x14161a, 0x3c4a3a, 0xc9b79c];
+
+// ─── haydash simulyatori: benzin sarfi (litr) ───
+// to'la bak (60 L) shaharda ~11 km / 7–8 daqiqa haydashga yetadi; kuchli dvigatellar ko'proq yoqadi
+const BURN = { sport: 1.5, coupe: 1.3, suv: 1.25, pickup: 1.25, van: 1.2, bus: 1.6 };
+const redIdle = (c) => c.red * 0.13; // salt holatdagi aylanish (taxometrda)
+const savedFuel = () => {
+  const v = Number(localStorage.getItem('uys-fuel'));
+  return Number.isFinite(v) && localStorage.getItem('uys-fuel') !== null ? Math.max(0, Math.min(FUEL_TANK, v)) : FUEL_TANK;
+};
+const saveFuel = (v) => {
+  try {
+    localStorage.setItem('uys-fuel', String(Math.round((v ?? FUEL_TANK) * 10) / 10));
+  } catch {
+    /* xotira to'la */
+  }
+};
 
 export class StreetMode {
   constructor(world) {
@@ -100,6 +117,7 @@ export class StreetMode {
     for (const b of CARWASH_BOXES) boxes.push(b); // avtomoyka tunneli devorlari
     for (const b of this.world.mall?.boxes || []) boxes.push(b); // City Mall devorlari, javonlar
     for (const b of this.world.oshxona?.boxes || []) boxes.push(b); // Sensey Oshxona: devorlar, peshtaxta, o'choqlar, stollar
+    for (const b of this.world.gas?.boxes || []) boxes.push(b); // SENSEY OIL: kolonkalar orolchasi, narx ustuni, do'kon
     for (const b of this.world.beach?.boxes || []) boxes.push(b); // plyaj: shezlonglar, bar, minora, pirs panjarasi
     this.boxes = boxes;
   }
@@ -207,7 +225,25 @@ export class StreetMode {
             active: true,
             driving: !!c,
             speed: c ? Math.round(Math.abs(c.speed) * 3.6) : 0,
-            car: c ? { name: c.stats.name, top: c.stats.top, dmg: Math.round(c.dmg || 0), dirt: Math.round((c.dirt || 0) * 100) } : null,
+            car: c
+              ? {
+                  name: c.stats.name,
+                  kind: c.kind,
+                  top: c.stats.top,
+                  dmg: Math.round(c.dmg || 0),
+                  dirt: Math.round((c.dirt || 0) * 100),
+                  // haydash simulyatori: dvigatel aylanishi, uzatma, benzin
+                  rpm: Math.round(c.rpm || 0),
+                  red: c.red || 6500,
+                  gear: c.gearLabel || 'N',
+                  fuel: Math.round(((c.fuel ?? FUEL_TANK) / FUEL_TANK) * 100),
+                  liters: Math.round(c.fuel ?? FUEL_TANK),
+                  stalled: !!c.stalled,
+                  fueling: !!c.fueling,
+                }
+              : null,
+            life: this.world.life?.state() || null,
+            modal: +document.body.dataset.modals > 0,
             prompt: this.prompt,
             race: this.race.state(),
             job: this.jobs.state(),
@@ -271,7 +307,14 @@ export class StreetMode {
     if (this.resting) return this._standUp();
     if (this.driving) {
       const c = this.driving;
-      if (c.washing) return; // yuvilayotganda mashinadan tushilmaydi
+      if (c.washing || c.fueling) return; // yuvilayotganda yoki benzin quyilayotganda mashinadan tushilmaydi
+      // AZS: soyabon ostida to'xtagan bo'lsa — benzin quyish oynasi
+      if (this.world.gas?.inZone(c.x, c.z) && Math.abs(c.speed) < 2) {
+        c.speed = 0;
+        this.world.releaseInput?.();
+        this.world.hooks.onFuel?.(c);
+        return;
+      }
       // avtomoyka tunnelida: xizmat tanlash oynasi
       if (this.world.carwash?.inBay(c) && Math.abs(c.speed) < 2.5) {
         c.speed = 0;
@@ -304,7 +347,11 @@ export class StreetMode {
       this.world.hooks.onShop?.(shop);
       return;
     }
-    this.world.restaurant?.interact(this.pos, (m) => this.world.hooks.onToast?.(m));
+    this.world.restaurant?.interact(
+      this.pos,
+      (m) => this.world.hooks.onToast?.(m),
+      () => this.world.life?.eat(40, 5)
+    );
   }
 
   /** Shezlongga yotish: kamera yotgan odam ko'zi balandligiga tushadi, ko'lga qaraydi */
@@ -411,6 +458,8 @@ export class StreetMode {
     const prev = this.world.traffic.parked.get('player')?.[0];
     const mine = prev?.own ? prev : this.ownCar;
     if (mine) Object.assign(car, { body: mine.body, dmg: mine.dmg, dirt: mine.dirt });
+    // benzin: o'z mashinangizdagi qoldiq (brauzerda saqlanadi); bak bo'sh bo'lsa — yetkazib beruvchi 15% quyib keladi
+    car.fuel = Math.max(FUEL_TANK * 0.15, mine?.fuel ?? savedFuel());
     this.ownCar = null;
     this.world.traffic.keepBody = null;
     if (animate && this._canAnimate(kind)) {
@@ -435,11 +484,20 @@ export class StreetMode {
     this.emit();
   }
 
+  /** AZS: to'langan benzin bakka asta-sekin quyiladi (~14 L/s), shu payt mashina joyidan qo'zg'almaydi */
+  refuel(liters) {
+    const c = this.driving;
+    if (!c || !(liters > 0)) return;
+    c.speed = 0;
+    c.fueling = { left: Math.min(liters, FUEL_TANK - c.fuel) };
+    this.emit();
+  }
+
   /** Mashinani to'g'ridan-to'g'ri biror joyga qo'yish (poyga starti) */
   placeCar(x, z, ry) {
     this._abortAnim();
     if (this.driving) this.driving.exitReq = false;
-    if (!this.driving) this.enterCar({ x, z, ry, color: this.carColor });
+    if (!this.driving) this.enterCar({ x, z, ry, color: this.carColor, fuel: FUEL_TANK });
     const c = this.driving;
     Object.assign(c, { x, z, ry, speed: 0, vy: 0, y: groundY(x, z) + 0.03 });
     this.chaseYaw = 0;
@@ -467,16 +525,22 @@ export class StreetMode {
     const stats = SPECS[kind] || SPECS.sedan;
     // kind — aniq tur saqlanadi (ilgari chaqirilgan Ferrari tushgandan keyin tasodifiy mashinaga aylanib qolardi)
     this.driving = { x: car.x, z: car.z, y: groundY(car.x, car.z) + 0.03, ry: car.ry, pitch: car.pitch || 0, roll: car.roll || 0, speed: 0, color: car.color, kind, spin: 0, vy: 0, stats, soundKind: kind, throttle: 0, hit: 0 };
-    // shikast, loy va ezilgan kuzov mashina bilan birga qoladi (tushib, qayta o'tirganda ham)
-    for (const key of ['body', 'dmg', 'dirt', 'own']) if (car[key] !== undefined) this.driving[key] = car[key];
+    // shikast, loy, ezilgan kuzov va benzin mashina bilan birga qoladi (tushib, qayta o'tirganda ham)
+    for (const key of ['body', 'dmg', 'dirt', 'own', 'fuel']) if (car[key] !== undefined) this.driving[key] = car[key];
+    // ko'chadagi begona mashina: bakida tasodifiy miqdorda benzin
+    if (this.driving.fuel === undefined) this.driving.fuel = FUEL_TANK * (0.3 + Math.random() * 0.6);
+    this.driving.red = redline(kind);
+    this.driving.rpm = 0;
+    this.driving.stalled = this.driving.fuel <= 0;
     if (this.driving.body && this.driving.body.kind !== kind) this.driving.body = undefined;
     // boshqa mashinaga o'tirilsa — o'z mashinangiz holati eslab qolinadi (keyin chaqirganda o'sha keladi)
     const prev = this.world.traffic.parked.get('player')?.[0];
     if (!car.own && prev?.own) {
-      this.ownCar = { body: prev.body, dmg: prev.dmg, dirt: prev.dirt };
+      this.ownCar = { body: prev.body, dmg: prev.dmg, dirt: prev.dirt, fuel: prev.fuel };
       this.world.traffic.keepBody = prev.body;
     }
-    this.audio?.startEngine(kind); // o't oldirish
+    if (!this.driving.stalled) this.audio?.startEngine(kind); // o't oldirish (bak bo'sh bo'lsa — o't olmaydi)
+    else this.world.hooks.onToast?.("⛽ Bu mashinaning baki bo'sh — o't olmaydi");
     this.world.traffic.setPlayer(this.driving);
     this.world.traffic.pedestrian = null;
     this.chaseYaw = 0;
@@ -500,8 +564,9 @@ export class StreetMode {
     this.audio?.horn(false);
     this.world.traffic.setPlayer(null);
     this.world.traffic.setParked('player', [
-      { x: c.x, y: groundY(c.x, c.z) + 0.03, z: c.z, ry: c.ry, pitch: c.pitch || 0, roll: c.roll || 0, color: c.color, kind: c.kind, body: c.body, dmg: c.dmg, dirt: c.dirt, own: c.own },
+      { x: c.x, y: groundY(c.x, c.z) + 0.03, z: c.z, ry: c.ry, pitch: c.pitch || 0, roll: c.roll || 0, color: c.color, kind: c.kind, body: c.body, dmg: c.dmg, dirt: c.dirt, own: c.own, fuel: c.fuel },
     ]);
+    if (c.own) saveFuel(c.fuel);
     this.driving = null;
     this.prompt = null;
     this.emit();
@@ -545,6 +610,14 @@ export class StreetMode {
     this.race.update(dt);
     this.jobs.update(dt);
     this.audio?.update(dt, this);
+    // hayot simulyatori: to'qlik va energiya o'yin davomida kamayadi
+    this.world.life?.update(dt, {
+      running: !this.driving && this._running,
+      moving: !this.driving && this._moving,
+      driving: !!this.driving,
+      resting: !!this.resting,
+      working: !!this.world.oshxona?.shift || !!this.jobs.job,
+    });
     this._uiT += dt;
     if (this._uiT > 0.15) {
       this._uiT = 0;
@@ -565,9 +638,18 @@ export class StreetMode {
 
   _updateWalk(dt) {
     const k = this.world.keys;
-    const f = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
-    const s = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+    let f = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+    let s = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+    // telefon joystigi: qancha uzoq surilsa, shuncha tez yuriladi
+    let mag = 1;
+    const st = this.world.stick;
+    if (st && !f && !s && (st.x || st.y)) {
+      f = -st.y;
+      s = st.x;
+      mag = Math.min(1, Math.hypot(st.x, st.y));
+    }
     // shezlongda yotibdi: yurish tugmasi bosilsa — turadi, aks holda atrofga qarab dam oladi
+    this._moving = this._running = false;
     if (this.resting) {
       if (f || s) this._standUp();
       else return this._place();
@@ -577,7 +659,12 @@ export class StreetMode {
     if (f || s) {
       // botqoqda suv ichida sekinroq yuriladi
       const wade = 1 - 0.55 * Math.min(1, swampDepth(this.pos.x, this.pos.z) / 0.4);
-      const speed = (k.has('shift') ? 5.2 : 2.3) * wade * dt;
+      // hayot simulyatori: charchaganda yugurib bo'lmaydi, butunlay holdan toyganda sekin yuriladi
+      const life = this.world.life;
+      const run = k.has('shift') && (!life || life.canRun());
+      this._moving = true;
+      this._running = run;
+      const speed = (run ? 5.2 : 2.3) * wade * mag * (life ? life.walkFactor() : 1) * dt;
       const fx = -Math.sin(this.yaw),
         fz = -Math.cos(this.yaw);
       const rx = -fz,
@@ -603,7 +690,7 @@ export class StreetMode {
         !osh?.hit(x, z, this.pos.x, this.pos.z);
       if (free(this.pos.x + mx, this.pos.z)) this.pos.x += mx;
       if (free(this.pos.x, this.pos.z + mz)) this.pos.z += mz;
-      if (onGround) this.bob += dt * (k.has('shift') ? 14 : 9);
+      if (onGround) this.bob += dt * (this._running ? 14 : 9) * Math.max(0.5, mag);
     }
     // sakrash va tortishish kuchi (ko'prik qiyaligida yer sathi balandroq)
     const ground = groundY(this.pos.x, this.pos.z);
@@ -658,26 +745,75 @@ export class StreetMode {
     this.world.engine.focusShadows(this.pos, 45);
   }
 
+  /** Haydash simulyatori: benzin sarfi, dvigatel o'chishi, AZSda quyish, uzatma va aylanishlar (spidometr uchun) */
+  _fuel(c, dt, throttle, nitro) {
+    if (c.fueling) {
+      const add = Math.min(c.fueling.left, 14 * dt);
+      c.fuel = Math.min(FUEL_TANK, c.fuel + add);
+      c.fueling.left -= add;
+      if (c.fueling.left <= 0.01) {
+        c.fueling = null;
+        c.lowWarn = false;
+        if (c.own) saveFuel(c.fuel);
+        if (c.stalled) {
+          c.stalled = false;
+          this.audio?.startEngine(c.kind);
+        }
+        this.world.hooks.onToast?.(`⛽ Benzin quyildi — bakda ${Math.round(c.fuel)} L. Oq yo'l!`);
+        this.emit();
+      }
+    } else if (!c.stalled) {
+      const v = Math.abs(c.speed);
+      const burn = (0.0035 * v + 0.01 + (throttle > 0 ? 0.02 * throttle * (1 + v / 30) : 0)) * (BURN[c.kind] || 1) * (nitro ? 1.6 : 1);
+      c.fuel = Math.max(0, c.fuel - burn * dt);
+      if (c.fuel < FUEL_TANK * 0.12 && !c.lowWarn) {
+        c.lowWarn = true;
+        this.world.hooks.onToast?.("⛽ Benzin kam qoldi! Sohil bo'yidagi SENSEY OIL shoxobchasiga boring (avtomoykaning yonida)");
+      }
+      if (c.fuel <= 0) {
+        c.stalled = true;
+        this.audio?.stopEngine(1.2);
+        this.world.hooks.onToast?.("⛽ Benzin tugadi — dvigatel o'chdi! Tushib (E), C bilan o'z mashinangizni chaqiring yoki AZSga yetib boring");
+        this.emit();
+      }
+    }
+    // uzatma va aylanishlar: avtomat qutisi (D1…D7), orqaga — R, turganda — N
+    const es = engineState(c.kind, c.speed);
+    let target = es.rpm;
+    if (Math.abs(c.speed) < 0.3) target = throttle > 0 ? c.red * 0.45 : redIdle(c);
+    if (c.stalled || c.fueling) target = 0;
+    c.rpm = (c.rpm || 0) + (target - (c.rpm || 0)) * Math.min(1, dt * (target < c.rpm ? 6 : 9));
+    c.gearLabel = c.stalled || c.fueling ? 'P' : es.gear < 0 ? 'R' : Math.abs(c.speed) < 0.3 && throttle <= 0 ? 'N' : `D${es.gear}`;
+  }
+
   _updateCar(dt) {
     const c = this.driving;
     const k = this.world.keys;
-    const locked = this.race.locked() || c.exitReq || c.washing; // tushish so'ralganda yoki yuvilayotganda — boshqaruv yo'q
-    const throttle = locked ? 0 : (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
-    const steer = c.exitReq || c.washing ? 0 : (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
+    const locked = this.race.locked() || c.exitReq || c.washing || !!c.fueling; // tushish, yuvish yoki benzin quyish payti — boshqaruv yo'q
+    let throttle = locked ? 0 : (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+    let steer = c.exitReq || c.washing || c.fueling ? 0 : (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
+    // telefon joystigi: yuqoriga — gaz, pastga — tormoz, chap/o'ng — rul (silliq, analog)
+    const st = this.world.stick;
+    if (st) {
+      if (!throttle && !locked && st.y) throttle = -st.y;
+      if (!steer && !(c.exitReq || c.washing || c.fueling) && st.x) steer = -st.x;
+    }
+    // benzin tugagan — dvigatel o'chgan: gaz ishlamaydi (tormoz va rul ishlaydi, mashina inersiya bilan yuradi)
+    if (c.stalled) throttle = Math.min(0, throttle);
     const S = c.stats;
     // ezilgan mashina sekinroq yuradi (dvigatel/radiator shikastlangan)
     const top = (S.top / 3.6) * (1 - (c.dmg || 0) * 0.0055); // m/s
-    const nitro = k.has('shift') ? 1.45 : 1; // Shift — tezroq tezlanish
+    const nitro = k.has('shift') && !c.stalled ? 1.45 : 1; // Shift — tezroq tezlanish
     c.throttle = throttle;
     c.nitro = nitro > 1;
     if (throttle > 0) {
-      if (c.speed < 0) c.speed += 22 * dt;
+      if (c.speed < 0) c.speed += 22 * throttle * dt;
       else {
         // tezlik oshgan sari havo qarshiligi: maksimumga yaqinlashganda sekinroq tezlanadi
         const r = c.speed / top;
-        c.speed += S.acc * nitro * Math.max(0.12, 1 - r * r) * dt;
+        c.speed += S.acc * nitro * throttle * Math.max(0.12, 1 - r * r) * dt;
       }
-    } else if (throttle < 0) c.speed -= (c.speed > 0 ? 26 : 6) * dt;
+    } else if (throttle < 0) c.speed -= (c.speed > 0 ? 26 : 6) * -throttle * dt;
     else if (c.exitReq) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (9 + Math.abs(c.speed) * 0.9) * dt);
     else if (locked) c.speed *= Math.max(0, 1 - 6 * dt);
     else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (1.2 + Math.abs(c.speed) * 0.12) * dt); // gaz qo'yib yuborilsa — sekin to'xtaydi
@@ -688,6 +824,7 @@ export class StreetMode {
     if (c.y <= groundY(c.x, c.z) + 0.08) c.speed += Math.sin(c.pitch || 0) * 8.5 * dt;
     c.speed = THREE.MathUtils.clamp(c.speed, -8, top * (1 - wet * 0.72));
     if (Math.abs(c.speed) < 0.05 && !throttle) c.speed = 0;
+    this._fuel(c, dt, throttle, nitro > 1);
     // katta tezlikda rul yumshoqroq (aks holda 300 km/soatda boshqarib bo'lmaydi)
     c.ry += (steer * 1.9 * THREE.MathUtils.clamp(c.speed / 7, -1, 1) * dt) / (1 + Math.abs(c.speed) / 45);
     const fx = Math.sin(c.ry),
@@ -787,7 +924,11 @@ export class StreetMode {
     const wash = this.world.carwash;
     const prompt = c.exitReq
       ? "To'xtayapti…"
-      : c.washing
+      : c.fueling
+        ? '⛽ Benzin quyilmoqda…'
+        : this.world.gas?.inZone(c.x, c.z) && Math.abs(c.speed) < 6
+          ? 'E — ⛽ benzin quyish (SENSEY OIL)'
+          : c.washing
         ? wash.job?.wash
           ? '🧽 Yuvilmoqda… (konveyer)'
           : "🔧 Ta'mirlanmoqda…"

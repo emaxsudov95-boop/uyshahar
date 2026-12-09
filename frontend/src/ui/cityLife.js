@@ -2,7 +2,7 @@
 // uydagi muzlatkich va oshxona (taom pishirish, yeyish).
 import { h, money } from '../utils.js';
 import { modal } from './components.js';
-import { CLOTHES, FOODS, RECIPES, serviceCost } from '../../../backend/game/rules.js';
+import { CLOTHES, FOODS, FUEL_PRICE, FUEL_TANK, MEALS, OSH_MENU, RECIPES, fuelCost, serviceCost } from '../../../backend/game/rules.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -75,6 +75,83 @@ export function serviceDialog({ dirt = 0, dmg = 0, guest = false, balance = null
       busy = true;
       body.querySelector('[data-msg]').textContent = 'Kuting…';
       const ok = await onPick(o.kind).catch(() => false);
+      busy = false;
+      if (ok === true) m.close();
+      else if (typeof ok === 'string') body.querySelector('[data-msg]').textContent = ok;
+    };
+    box.appendChild(b);
+  }
+  const m = modal(body, { width: 'max-w-md' });
+  return m;
+}
+
+// ─────────────────────────── AZS (SENSEY OIL) ───────────────────────────
+/** Benzin quyish: bakni to'ldirish yoki bir necha litr. onPick(liters) — Promise (true bo'lsa yopiladi) */
+export function fuelDialog({ liters = 0, guest = false, balance = null }, onPick) {
+  const free = Math.max(0, Math.floor(FUEL_TANK - liters));
+  const pct = Math.round((liters / FUEL_TANK) * 100);
+  const opts = [
+    { l: free, title: "Bakni to'ldirish", text: `${free} L — to'la bak (${FUEL_TANK} L)` },
+    { l: Math.min(free, 20), title: '20 litr', text: "Shahar bo'ylab ~4 km" },
+    { l: Math.min(free, 10), title: '10 litr', text: 'Eng yaqin joygacha' },
+  ].filter((o, i, a) => o.l > 0 && a.findIndex((x) => x.l === o.l) === i);
+  const body = h(`<div class="p-7">
+    <div class="text-[11px] uppercase tracking-[0.22em] text-sand-300">Sensey Oil · AZS</div>
+    <h3 class="font-serif text-[30px] leading-tight pr-8">⛽ Benzin quyish</h3>
+    <div class="glass-light rounded-xl p-3 mt-4">
+      <div class="flex justify-between text-xs"><span class="text-mute">Bakda</span><span class="font-semibold tabular-nums">${Math.round(liters)} / ${FUEL_TANK} L</span></div>
+      <div class="h-2.5 rounded-full bg-white/10 overflow-hidden mt-2"><div class="h-full rounded-full" style="width:${pct}%;background:${pct < 15 ? '#f0706a' : pct < 35 ? '#f3c45a' : '#7fd69b'}"></div></div>
+      <div class="text-[11px] text-mute mt-1.5">AI-95 · ${money(FUEL_PRICE)} / litr</div>
+    </div>
+    <div data-opts class="space-y-2 mt-4"></div>
+    <div data-msg class="text-xs text-mute mt-3 min-h-4">${free <= 0 ? "Bak to'la ✓" : guest ? 'Mehmon rejimi: benzin bepul (pul bilan ishlash uchun tizimga kiring)' : balance != null ? `Hisobingiz: ${money(balance)}` : ''}</div>
+  </div>`);
+  const box = body.querySelector('[data-opts]');
+  let busy = false;
+  for (const o of opts) {
+    const b = h(`<button class="w-full glass-light rounded-2xl p-3.5 flex items-center gap-3 text-left hover:bg-white/10 transition">
+      <div class="text-2xl">⛽</div>
+      <div class="flex-1"><div class="font-semibold text-sm">${o.title}</div><div class="text-[11px] text-mute">${o.text}</div></div>
+      <div class="font-serif text-xl tabular-nums">${guest ? 'bepul' : money(fuelCost(o.l))}</div></button>`);
+    b.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      body.querySelector('[data-msg]').textContent = 'Kuting…';
+      const ok = await onPick(o.l).catch(() => false);
+      busy = false;
+      if (ok === true) m.close();
+      else if (typeof ok === 'string') body.querySelector('[data-msg]').textContent = ok;
+    };
+    box.appendChild(b);
+  }
+  const m = modal(body, { width: 'max-w-md' });
+  return m;
+}
+
+// ─────────────────────────── Sensey Oshxona: olib ketish ───────────────────────────
+/** Tayyor ovqat sotib olib yeyish (to'qlik va energiya). onPick(id) — Promise (true bo'lsa yopiladi) */
+export function mealDialog({ guest = false, balance = null, life = null }, onPick) {
+  const body = h(`<div class="p-7">
+    <div class="text-[11px] uppercase tracking-[0.22em] text-sand-300">Sensey Oshxona · Olib ketish</div>
+    <h3 class="font-serif text-[30px] leading-tight pr-8">🍽 Nima yeysiz?</h3>
+    ${life ? `<div class="text-[11px] text-mute mt-1">Hozir: 🍔 to'qlik ${life.food}% · ⚡ energiya ${life.energy}%</div>` : ''}
+    <div data-opts class="grid grid-cols-2 gap-2 mt-4"></div>
+    <div data-msg class="text-xs text-mute mt-3 min-h-4">${guest ? 'Mehmon rejimi: ovqat bepul (pul bilan ishlash uchun tizimga kiring)' : balance != null ? `Hisobingiz: ${money(balance)}` : ''}</div>
+  </div>`);
+  const box = body.querySelector('[data-opts]');
+  let busy = false;
+  for (const [id, d] of Object.entries(OSH_MENU)) {
+    const f = MEALS[id];
+    if (!f) continue;
+    const b = h(`<button class="glass-light rounded-2xl p-3 flex flex-col gap-0.5 text-left hover:bg-white/10 transition">
+      <div class="flex items-start justify-between"><span class="text-3xl">${d.emoji}</span><span class="font-serif text-lg tabular-nums">${guest ? 'bepul' : money(d.price)}</span></div>
+      <div class="font-semibold text-sm">${esc(d.name)}</div>
+      <div class="text-[11px] text-mute">🍔 +${f.food}%${f.energy ? ` · ⚡ +${f.energy}%` : ''}</div></button>`);
+    b.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      body.querySelector('[data-msg]').textContent = 'Tayyorlanmoqda…';
+      const ok = await onPick(id).catch(() => false);
       busy = false;
       if (ok === true) m.close();
       else if (typeof ok === 'string') body.querySelector('[data-msg]').textContent = ok;

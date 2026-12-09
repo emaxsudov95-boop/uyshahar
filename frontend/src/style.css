@@ -30,6 +30,7 @@ body {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   display: block;
   outline: none;
   touch-action: none;
@@ -580,6 +581,182 @@ select.field option {
 .lg-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 2px solid #fff; }
 @media (max-width: 768px) {
   .minimap { width: 140px; height: 140px; top: 60px; left: 12px; }
+}
+
+/* ─── Haydash simulyatori: asboblar paneli (spidometr, taxometr, benzin) ─── */
+.dash { display: flex; align-items: center; gap: 4px; padding: 0 2px; }
+.dash-g { width: 104px; height: 104px; flex: none; }
+.gauge { width: 100%; height: 100%; display: block; overflow: visible; }
+.g-track { fill: none; stroke: rgba(255, 255, 255, 0.12); stroke-width: 3; stroke-linecap: round; }
+.g-red { fill: none; stroke: #f0706a; stroke-width: 3; stroke-linecap: round; opacity: 0.9; }
+.g-tk { stroke: rgba(244, 241, 236, 0.85); stroke-width: 1.6; stroke-linecap: round; }
+.g-tk2 { stroke: rgba(244, 241, 236, 0.32); stroke-width: 1; }
+.g-tk.r, .g-tk2.r { stroke: #f0706a; }
+.g-num { fill: rgba(244, 241, 236, 0.72); font: 600 7.5px/1 var(--font-sans); text-anchor: middle; dominant-baseline: central; }
+.g-num.r { fill: #f0706a; }
+.g-val { fill: #f8f5ef; font: 600 19px/1 var(--font-serif); text-anchor: middle; font-variant-numeric: tabular-nums; }
+.g-gear { fill: #f8f5ef; font: 700 16px/1 var(--font-sans); text-anchor: middle; }
+.g-unit { fill: rgba(244, 241, 236, 0.5); font: 600 5.6px/1 var(--font-sans); text-anchor: middle; letter-spacing: 0.06em; }
+.g-needle { transform-box: view-box; transform-origin: 50% 50%; transform: rotate(-135deg); transition: transform 0.16s linear; }
+.g-needle line { stroke: #ff5a4e; stroke-width: 2.2; stroke-linecap: round; filter: drop-shadow(0 0 2px rgba(255, 90, 78, 0.7)); }
+.g-hub { fill: #e9e4da; stroke: #2a2e35; stroke-width: 1.4; }
+.redline .g-gear { fill: #ff6b5f; }
+.redline .g-red { stroke-width: 4.5; filter: drop-shadow(0 0 3px rgba(240, 112, 106, 0.9)); }
+.dash-mid { width: 92px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.dash-stat { font-size: 10px; font-weight: 700; min-height: 13px; letter-spacing: 0.02em; color: rgba(244, 241, 236, 0.75); white-space: nowrap; }
+.dash-stat.bad { color: #ff7a70; animation: dash-blink 0.9s steps(2, start) infinite; }
+.dash-stat.ok { color: #7fd69b; }
+.dash-fuel { display: flex; align-items: center; gap: 5px; width: 100%; }
+.dash-fuel-ico { font-size: 13px; line-height: 1; }
+.low-fuel .dash-fuel-ico { animation: dash-blink 0.9s steps(2, start) infinite; filter: drop-shadow(0 0 4px #f3c45a); }
+.dash-fbar { flex: 1; display: flex; align-items: center; gap: 3px; font: 700 8px/1 var(--font-sans); color: rgba(244, 241, 236, 0.5); }
+.dash-fbar > div { flex: 1; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.dash-fbar i { display: block; height: 100%; border-radius: 4px; transition: width 0.4s, background 0.4s; }
+.dash-liters { font-size: 10px; color: rgba(244, 241, 236, 0.6); font-variant-numeric: tabular-nums; }
+.dash-cond { font-size: 10px; display: flex; gap: 6px; justify-content: center; }
+@keyframes dash-blink { to { opacity: 0.25; } }
+
+/* ─── Hayot simulyatori: to'qlik va energiya ─── */
+.life-stat { display: inline-flex; align-items: center; gap: 5px; }
+.life-bar { width: 54px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; display: inline-block; }
+.life-bar i { display: block; height: 100%; border-radius: 3px; transition: width 0.6s, background 0.6s; }
+.life-stat b { font-weight: 600; min-width: 30px; }
+.life-stat.low { color: #ff8a80; animation: dash-blink 1.1s steps(2, start) infinite; }
+.sleep-ov {
+  position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #05060a; color: #f4f1ec; opacity: 0; transition: opacity 0.6s ease; pointer-events: auto;
+}
+.sleep-ov.on { opacity: 1; }
+
+/* ─── Kuchsiz qurilmalar: tez rejimda shisha xiralashuvi o'chiriladi (WebGL ustida har kadr qimmat) ─── */
+html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.lowfx .glass { background: linear-gradient(180deg, rgba(20, 23, 28, 0.9), rgba(12, 14, 17, 0.94)); }
+
+/* ─── Sensorli ekran (telefon/planshet): ekrandagi boshqaruv ─── */
+.touch-ui { position: absolute; inset: 0; z-index: 22; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.touch-ui button { touch-action: none; -webkit-tap-highlight-color: transparent; }
+.t-stick {
+  position: absolute; left: calc(20px + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom));
+  width: 132px; height: 132px; border-radius: 50%; touch-action: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 70%);
+  border: 2px solid rgba(255, 255, 255, 0.2); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+.t-knob {
+  position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fbf8f2, #cfc7b8); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); pointer-events: none;
+}
+.t-right { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 10px; }
+.t-col { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.t-btn {
+  width: 54px; height: 54px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: rgba(16, 18, 22, 0.6); border: 1.5px solid rgba(255, 255, 255, 0.24); color: #f4f1ec;
+  font: 700 21px/1 var(--font-sans); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); transition: transform 0.08s, background 0.12s;
+}
+.t-btn.on { background: rgba(244, 241, 236, 0.92); color: #111; transform: scale(0.93); }
+.t-act { width: 72px; height: 72px; font-size: 25px; background: rgba(91, 108, 255, 0.6); }
+.t-act.hint { background: rgba(91, 108, 255, 0.92); animation: t-pulse 1.3s infinite; }
+@keyframes t-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(120, 135, 255, 0.65); }
+  70% { box-shadow: 0 0 0 16px rgba(120, 135, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(120, 135, 255, 0); }
+}
+.t-pedals { display: flex; gap: 10px; align-items: flex-end; }
+.t-pedal {
+  width: 76px; border-radius: 18px; color: #fff; font: 800 11px/1 var(--font-sans); letter-spacing: 0.1em;
+  border: 1.5px solid rgba(255, 255, 255, 0.28); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); transition: transform 0.08s, filter 0.08s;
+}
+.t-brake { height: 100px; background: linear-gradient(180deg, rgba(240, 112, 106, 0.55), rgba(160, 50, 45, 0.7)); }
+.t-gas { height: 136px; background: linear-gradient(180deg, rgba(127, 214, 155, 0.55), rgba(40, 130, 75, 0.72)); }
+.t-pedal.on { filter: brightness(1.45); transform: scale(0.95) translateY(2px); }
+.t-rotate {
+  display: none; position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); white-space: nowrap;
+  padding: 10px 16px; border-radius: 999px; background: rgba(12, 14, 18, 0.85); color: #f4f1ec; font-size: 13px; font-weight: 600;
+  animation: t-fade 6s forwards; pointer-events: none;
+}
+@keyframes t-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@media (orientation: portrait) and (max-width: 640px) {
+  .t-rotate { display: block; }
+  .t-stick { width: 118px; height: 118px; }
+  .t-btn { width: 48px; height: 48px; font-size: 19px; }
+  .t-act { width: 62px; height: 62px; }
+  .t-pedal { width: 62px; }
+  .t-right, .t-col, .t-pedals { gap: 8px; }
+  /* tik ekranda joy tor: tugmalar pedallar ustida turadi */
+  .t-right { display: grid; grid-template-columns: auto auto; justify-items: end; align-items: end; }
+  .t-right > .t-pedals { grid-column: 1 / span 2; }
+}
+
+/* ─── Sensorli ekranda ko'cha interfeysi: ixcham joylashuv (boshqaruv tugmalariga joy) ─── */
+html.touch .street-ui [data-keys],
+html.touch .street-ui [data-game],
+html.touch .street-ui .sb-btns [data-car] { display: none !important; }
+html.touch .street-ui [data-bar] { display: contents; }
+html.touch .street-ui .st-top { left: calc(10px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); gap: 6px; }
+html.touch .street-ui [data-wallet] { padding: 5px 11px; font-size: 12px; }
+html.touch .street-ui .life-pill { padding: 5px 10px; gap: 8px; font-size: 11px; }
+html.touch .street-ui .life-bar { width: 34px; }
+html.touch .street-ui .life-stat b { min-width: 26px; }
+html.touch .street-ui .sb-btns {
+  position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top));
+  flex-wrap: nowrap; gap: 5px; padding: 4px; border-radius: 16px;
+  background: rgba(14, 16, 20, 0.72); border: 1px solid rgba(236, 227, 211, 0.1);
+}
+html.touch .street-ui .sb-btns .btn { padding: 6px 10px !important; font-size: 12px; min-height: 0; }
+html.touch .street-ui .sb-info {
+  position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  min-width: 0; padding: 6px 14px; border-radius: 14px; text-align: center; white-space: nowrap;
+  background: rgba(14, 16, 20, 0.72); border: 1px solid rgba(236, 227, 211, 0.1);
+}
+html.touch .street-ui .sb-info [data-mode] { font-size: 17px; }
+html.touch .street-ui .sb-info [data-sub] { font-size: 9px; margin-top: 3px; letter-spacing: 0.14em; }
+/* mashinada o'ngda pedallar va tugmalar keng joy oladi — panel joystikning o'ng yonida turadi */
+html.touch .street-ui .dash {
+  position: absolute; left: calc(162px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom));
+  padding: 2px 6px; gap: 2px; border-radius: 18px; background: rgba(14, 16, 20, 0.72); border: 1px solid rgba(236, 227, 211, 0.1);
+}
+html.touch .street-ui .dash-g { width: 74px; height: 74px; }
+html.touch .street-ui .dash-mid { width: 64px; gap: 3px; }
+html.touch .street-ui .dash-stat { font-size: 9px; white-space: normal; line-height: 1.15; }
+html.touch .street-ui.is-driving .sb-info { display: none; }
+html.touch .street-ui [data-prompt] { top: calc(66px + env(safe-area-inset-top)); font-size: 12px; padding: 6px 14px; max-width: calc(100vw - 24px); text-align: center; }
+html.touch .street-ui [data-job],
+html.touch .street-ui [data-shift] { right: calc(10px + env(safe-area-inset-right)); top: calc(66px + env(safe-area-inset-top)); }
+html.touch .street-ui [data-job] { max-width: 260px; padding: 8px 12px; }
+html.touch .street-ui [data-shift] {
+  width: 250px; padding: 10px; font-size: 12px; max-height: calc(100dvh - 250px); min-height: 120px; overflow-y: auto; pointer-events: auto;
+}
+html.touch .street-ui [data-pop-wrap] { top: calc(64px + env(safe-area-inset-top)); bottom: auto !important; }
+html.touch .street-ui [data-pop-wrap] > div { max-height: calc(100dvh - 70px); overflow-y: auto; }
+html.touch .street-ui [data-race] { top: calc(80px + env(safe-area-inset-top)); }
+html.touch .street-ui [data-race-big] { font-size: 56px; }
+html.touch .minimap { width: 112px; height: 112px; top: calc(48px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); }
+html.touch .minimap-chip { display: none; }
+@media (orientation: portrait) and (max-width: 640px) {
+  html.touch .street-ui .dash { bottom: calc(300px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); }
+  html.touch .street-ui .sb-info { bottom: calc(176px + env(safe-area-inset-bottom)); }
+  /* tik ekran: 1-qator — tugmalar, 2-qator — hamyon va hayot, ostida xarita */
+  html.touch .street-ui .sb-btns .btn { padding: 6px 8px !important; font-size: 11px; }
+  html.touch .street-ui .st-top { top: calc(62px + env(safe-area-inset-top)); }
+  html.touch .minimap { top: calc(102px + env(safe-area-inset-top)); width: 96px; height: 96px; }
+  html.touch .street-ui [data-prompt] { top: calc(210px + env(safe-area-inset-top)); }
+  html.touch .street-ui [data-pop-wrap] { top: calc(62px + env(safe-area-inset-top)); }
+  html.touch .street-ui [data-job], html.touch .street-ui [data-shift] { top: calc(102px + env(safe-area-inset-top)); max-width: 200px; }
+  html.touch .street-ui [data-shift] { width: 210px; max-height: calc(100dvh - 560px); }
+}
+
+/* Bosh sahifa: past ekranlarda (yotqizilgan telefon) matn sig'sin */
+@media (max-height: 560px) {
+  .intro-hero { padding-bottom: 18px; }
+  .intro-hero h1 { font-size: 34px; margin-top: 8px; }
+  .intro-hero p { display: none; }
+  .intro-hero > div.mt-9 { margin-top: 14px; }
+  .intro-hero [data-stats] { margin-top: 14px; gap: 28px; }
+  .intro-hero [data-stats] .text-\[38px\] { font-size: 26px; }
+}
+@media (max-width: 480px) {
+  .intro-hero { padding-left: 20px; padding-right: 20px; }
+  .intro-hero h1 { font-size: 40px; }
+  .intro-hero [data-stats] { gap: 22px; }
 }
 
 /* Sensey City brendi: logotipdagi pushti rang va so'z belgisi */

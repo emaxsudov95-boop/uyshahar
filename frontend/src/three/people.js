@@ -400,7 +400,7 @@ export class People {
       p.obj.rotation.y += angDiff(yaw, p.obj.rotation.y) * Math.min(1, dt * (p.speed < 0.15 ? 2.5 : 8));
 
       // ─── animatsiya: yurish ↔ turish silliq aralashadi, qadam tezligi harakatga mos ───
-      const dist = camPos ? camPos.distanceTo(p.pos) : 0;
+      const dist = (camPos ? camPos.distanceTo(p.pos) : 0) * (this.lowPower ? 1.7 : 1); // tez rejimda — yaqinroqdagilar
       p.obj.visible = dist < 190; // uzoqda odam bir necha piksel — chizmaymiz (katta shaharda tezlik uchun)
       if (!p.obj.visible) continue;
       const w = smooth01((p.speed - 0.05) / 0.45);

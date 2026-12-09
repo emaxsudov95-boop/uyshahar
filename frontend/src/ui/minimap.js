@@ -4,7 +4,7 @@
 // Taksi/kuryer ishida — Yandex navigatoridagidek yo'llar bo'ylab marshrut chizig'i, A (olish) va B (yetkazish) nuqtalari.
 import {
   BRIDGE, BUSINESS_AREA, CENTER_TOWER, ELYOR_TOWER, FAR_SHORE, PARK, RACE, RACE_ROAD_X, ROADS_X, ROADS_Z, ROAD_W,
-  SHORE_Z, TOWER, RESTAURANT, MALL, CARWASH, OSHXONA, BEACH, PIER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
+  SHORE_Z, TOWER, RESTAURANT, MALL, CARWASH, OSHXONA, AZS, BEACH, PIER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
   OFFROAD, PASTURES, SWAMPS, SWAMP_LEVEL, TRAIL_SPUR, terrainH, trailPoints,
 } from '../three/layout.js';
 import { h } from '../utils.js';
@@ -375,8 +375,13 @@ export class Minimap {
     // SENSEY OSHXONA — ko'k gumbazli bino
     g.fillStyle = '#3d7fb8';
     g.fillRect(OSHXONA.x - OSHXONA.w / 2, OSHXONA.z - OSHXONA.d / 2, OSHXONA.w, OSHXONA.d);
+    // SENSEY OIL (AZS) — qizil soyabon va orqadagi do'kon
+    g.fillStyle = '#d23a2e';
+    g.fillRect(AZS.x - AZS.w / 2, AZS.z - AZS.d / 2, AZS.w, AZS.d);
+    g.fillStyle = C.tower;
+    g.fillRect(AZS.x - 4.5, AZS.z + AZS.d / 2 + 1.2, 9, 4);
     for (const b of boxes) {
-      if (b.rest || b.mall || b.wash || b.beach || b.osh) continue;
+      if (b.rest || b.mall || b.wash || b.beach || b.osh || b.gas) continue;
       const big = b.entry?.towerSlot !== undefined || b.entry?.kind === 'building' || towers.some((t) => Math.abs(t.x - (b.x1 + b.x2) / 2) < 2 && Math.abs(t.z - (b.z1 + b.z2) / 2) < 2);
       g.fillStyle = big ? C.tower : C.house;
       g.fillRect(b.x1 + 0.6, b.z1 + 0.6, b.x2 - b.x1 - 1.2, b.z2 - b.z1 - 1.2);
@@ -632,6 +637,7 @@ export class Minimap {
           [MALL.x, MALL.z, '🛍 CITY MALL'],
           [CARWASH.x, CARWASH.z - 9, '🧽 Avtomoyka'],
           [OSHXONA.x, OSHXONA.z, '🥘 SENSEY OSHXONA'],
+          [AZS.x, AZS.z + 10, '⛽ SENSEY OIL'],
           [(BEACH.x1 + BEACH.x2) / 2, FAR_SHORE + 18, '🏖 Sohil plyaji'],
           [CENTER_TOWER.x, CENTER_TOWER.z - 14, 'Markaz Tower'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z + 14, 'Elyor Tower'],
@@ -651,6 +657,7 @@ export class Minimap {
           [MALL.x, MALL.z, '🛍 Mall'],
           [CARWASH.x, CARWASH.z, '🧽 Moyka'],
           [OSHXONA.x, OSHXONA.z, '🥘 Oshxona'],
+          [AZS.x, AZS.z + 8, '⛽ AZS'],
           [(BEACH.x1 + BEACH.x2) / 2, FAR_SHORE + 18, '🏖 Plyaj'],
           [CENTER_TOWER.x, CENTER_TOWER.z, 'Markaz'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z, 'Elyor Tower'],
