@@ -462,6 +462,42 @@ export class CarAudio {
     o.stop(t + 0.12);
   }
 
+  /** Supermarket kassasi: shtrix-kod skaneri "pip" ovozi */
+  scanBeep() {
+    if (!this.active || !this.enabled) return;
+    const ac = this.ac;
+    const t = ac.currentTime;
+    const o = ac.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = 2730;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.06, t + 0.005);
+    g.gain.setValueAtTime(0.06, t + 0.085);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.13);
+  }
+
+  /** Mahsulot aravachaga tushdi: yumshoq "tuk" (karton/plastik) */
+  thud() {
+    if (!this.active || !this.enabled) return;
+    const ac = this.ac;
+    const t = ac.currentTime;
+    const o = ac.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(240, t);
+    o.frequency.exponentialRampToValueAtTime(90, t + 0.08);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.14);
+  }
+
   /** Radar kamerasi: chaqnash chirog'ining "chik-chik" ovozi va kondensator chiyillashi */
   shutter() {
     if (!this.active || !this.enabled) return;

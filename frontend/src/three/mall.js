@@ -70,10 +70,49 @@ const AISLES = [
   { lane: -21, name: 'Konserva, souslar', cats: ['canned', 'sauces'] },
   { lane: -17, name: "Maishiy kimyo", cats: ['house'] },
 ];
+// meva-sabzavot yashiklari: [rang, radius, mahsulot (o'yinchi oladi), cho'ziqlik]
 const PRODUCE = [
-  [0xb3261e, 0.042], [0x7fae3a, 0.04], [0xe8891d, 0.045], [0xe8cf3a, 0.036], [0xd23a22, 0.038], [0xa8814f, 0.04],
-  [0xc9a46a, 0.036], [0x2f6b2a, 0.13], [0xd9c26a, 0.1], [0x4a2a5a, 0.045], [0xe0702a, 0.03], [0x3f7a2a, 0.034],
+  [0xb3261e, 0.042, 'apple'], [0x4f8a2a, 0.024, 'cucumber', 3.6], [0xe8771d, 0.022, 'carrot', 4.2], [0xf0d23a, 0.026, 'banana', 4.6],
+  [0xd23a22, 0.04, 'tomato'], [0xa8814f, 0.04, 'potato'], [0xc9a46a, 0.038, 'onion'], [0x2f6b2a, 0.13],
+  [0xd9c26a, 0.1], [0x4a2a5a, 0.03, null, 3], [0xe0702a, 0.03], [0x3f7a2a, 0.034],
 ];
+const BIN_CX = [-35, -30.6, -26.2, -21.8]; // rastalar (har birida 3 ta yashik)
+
+// ─── Sensey Market: o'yinchi aravachaga oladigan mahsulotlar ───
+// shelf — javon x, s — javonning qaysi tomoni (yo'lakka qaragan), z — bo'lim markazi (eni 1.2 m)
+const SHELF_ZONES = [
+  ['milk', -35, -1, -5.2], ['yogurt', -35, -1, -2.2], ['cheese', -35, -1, 0.8], ['egg', -35, -1, 3.8],
+  ['water', -35, 1, -4.4], ['soda', -35, 1, -0.6],
+  ['juice', -31, -1, -2.8],
+  ['pasta', -31, 1, -4.4], ['rice', -31, 1, -1], ['flour', -31, 1, 2.6],
+  ['bread', -27, -1, -3.6], ['tea', -27, -1, 1.8],
+  ['chocolate', -27, 1, -3.6], ['cookies', -27, 1, 0.4],
+  ['chips', -23, -1, -1.6],
+  ['canned', -23, 1, -2.4],
+  ['oil', -19, -1, -0.2],
+];
+const FREEZER_ZONES = [['meat', -6.4], ['chicken', -2.6], ['icecream', 2.6]]; // muzlatkichda (eni 1.5 m)
+const FZ_W = 1.5;
+const fxFront = -HW + T / 2 + 0.8 - 0.07; // muzlatkich tokchalarining old qirrasi
+/** O'yin mantiqi (market.js) uchun: mahsulot bo'limlari, aravachalar joyi, kassalar — mahalliy koordinatalarda */
+export const MARKET = {
+  FY,
+  LEVELS,
+  FLEVELS,
+  checkouts: CHECKOUTS,
+  corral: { x: -8.3, z: 6.85 },
+  freezerFront: -HW + T / 2 + 0.8, // muzlatkich shisha eshigi / sarlavhasining old yuzasi
+  area: { x1: -HW + 0.2, x2: -AW, z1: -HD, z2: HD },
+  zones: [
+    ...SHELF_ZONES.map(([id, shelf, s, z]) => ({ id, kind: 'shelf', shelf, s, z, w: 1.2, x: shelf + s * 0.43, nx: s, nz: 0 })),
+    ...FREEZER_ZONES.map(([id, z]) => ({ id, kind: 'freezer', s: 1, z, w: FZ_W, x: fxFront, nx: 1, nz: 0 })),
+    ...PRODUCE.slice(0, 12)
+      .map(([, , id], i) => id && { id, kind: 'bin', x: BIN_CX[Math.floor(i / 3)] - 1.26 + (i % 3) * 1.26, z: 9.95, w: 1.2, nx: 0, nz: -1 })
+      .filter(Boolean),
+  ],
+  toWorld: (x, z) => [lx(x), lz(z)],
+  toLocal: (x, z) => [x - M.x, z - M.z],
+};
 const CLOTH = [0x1f2a44, 0x1a1a1c, 0xeeeeea, 0xcdb79e, 0x6b6b3a, 0x6e1f2a, 0x3b5b85, 0x8a8a8a, 0xd99aa8, 0xc9a13a, 0x8fb4d8, 0xb32a2a, 0x2f5d50];
 
 // ─── xaridorlar yuradigan nuqtalar ───
@@ -430,10 +469,22 @@ const _s = new THREE.Vector3();
 const mtx = (x, y, z, sx, sy, sz, ry = 0) => new THREE.Matrix4().compose(_p.set(x, y, z), _q.setFromAxisAngle(UP, ry), _s.set(sx, sy, sz));
 
 /** Bitta javon tokchasini mahsulot bilan to'ldiradi (old tomoni yo'lakka qaragan) */
-function fillShelf(P, x, s, y, z1, z2, cat, r) {
+function fillShelf(P, x, s, y, z1, z2full, cat, r, skip = []) {
   const front = x + s * 0.43;
   let z = z1 + 0.08;
-  while (z < z2 - 0.14) {
+  while (z < z2full - 0.14) {
+    // Sensey Market bo'limi (o'yinchi oladigan mahsulot) — bu joyni market.js to'ldiradi
+    const sk = skip.find(([a, b]) => z >= a - 0.04 && z < b);
+    if (sk) {
+      z = sk[1] + 0.05;
+      continue;
+    }
+    const nxt = skip.reduce((m, [a]) => (a > z ? Math.min(m, a) : m), Infinity);
+    const z2 = Math.min(z2full, nxt + 0.02);
+    if (z2 - z < 0.2) {
+      z = nxt;
+      continue;
+    }
     const col = cat.col[Math.floor(r() * cat.col.length)];
     const n = 2 + Math.floor(r() * 4);
     if (r() < cat.p) {
@@ -481,7 +532,8 @@ function buildMarket(b, P, r, S) {
       const lane = x + s * 2;
       const a = AISLES.reduce((best, q) => (Math.abs(q.lane - lane) < Math.abs(best.lane - lane) ? q : best));
       const cat = CATS[a.cats[s > 0 ? 0 : a.cats.length - 1]];
-      for (const y of LEVELS) fillShelf(P, x, s, FY + y, z1, z2, cat, r);
+      const skip = SHELF_ZONES.filter((q) => q[1] === x && q[2] === s).map((q) => [q[3] - 0.6, q[3] + 0.6]);
+      for (const y of LEVELS) fillShelf(P, x, s, FY + y, z1, z2, cat, r, skip);
     }
     // javon uchlarida aksiya qutilari
     for (const zz of [z1 - 0.45, z2 + 0.45]) {
@@ -521,15 +573,26 @@ function buildMarket(b, P, r, S) {
   block(fx0, fx0 + fd + 0.05, fz1 - 0.05, fz2 + 0.05);
   const FCOL = [0xf2f2ee, 0x2f6fb5, 0xf08a24, 0xc4262e, 0x3c8d3a, 0xf0d040, 0x3a1a12, 0xe9e2d0];
   const front = fx0 + fd - 0.07;
+  const fskip = FREEZER_ZONES.map(([, zc]) => [zc - FZ_W / 2, zc + FZ_W / 2]);
   for (const y of FLEVELS) {
     let z = fz1 + 0.06;
     while (z < fz2 - 0.12) {
+      const sk = fskip.find(([a, b]) => z >= a - 0.04 && z < b);
+      if (sk) {
+        z = sk[1] + 0.05;
+        continue;
+      }
+      if (fskip.some(([a]) => a > z && a - z < 0.5)) {
+        z = fskip.find(([a]) => a > z && a - z < 0.5)[0];
+        continue;
+      }
       const col = FCOL[Math.floor(r() * FCOL.length)];
       const n = 3 + Math.floor(r() * 4);
       const bottle = r() < 0.55;
       const rr = bottle ? 0.034 + r() * 0.012 : 0.04 + r() * 0.012;
       const h = bottle ? 0.22 + r() * 0.1 : 0.17 + r() * 0.08;
-      for (let k = 0; k < n && z + 2 * rr < fz2 - 0.06; k++) {
+      const lim = Math.min(fz2 - 0.06, ...fskip.filter(([a]) => a > z).map(([a]) => a - 0.03));
+      for (let k = 0; k < n && z + 2 * rr < lim; k++) {
         for (let row = 0; row < 3; row++) {
           const px = front - rr * (1 + row * 2.1);
           if (bottle) P.bottle.push(mtx(px, FY + y + 0.01, z + rr, rr * 2, h, rr * 2), col);
@@ -566,17 +629,20 @@ function buildMarket(b, P, r, S) {
         b.add(new THREE.BoxGeometry(0.04, 0.18, 1.2), wood, { x: x + s * 0.58, y: yy, z: zz, rx: tilt });
       }
       // mevalar: yashik tubida qator-qator
-      const [col, fr] = PRODUCE[pi++ % PRODUCE.length];
+      // cho'ziq mevalar (bodring, sabzi, banan) yashik bo'ylab yotadi
+      const [col, fr, , el = 1] = PRODUCE[pi++ % PRODUCE.length];
       const step = fr * 2.05;
+      const ustep = step * el;
       const base = new THREE.Matrix4().makeTranslation(x, y0, z0).multiply(R);
       for (let layer = 0; layer < (fr < 0.08 ? 2 : 1); layer++)
-        for (let u = -0.55 + fr + layer * fr; u <= 0.55 - fr; u += step)
+        for (let u = -0.55 + fr * el + layer * fr; u <= 0.55 - fr * el; u += ustep)
           for (let v = -0.55 + fr + layer * fr; v <= 0.55 - fr; v += step) {
             const ly = 0.02 + fr + layer * fr * 1.5;
+            const k = fr * 2 * (0.9 + r() * 0.2);
             const local = new THREE.Matrix4().compose(
               _p.set(u + (r() - 0.5) * fr * 0.3, ly, v + (r() - 0.5) * fr * 0.3),
-              _q.identity(),
-              _s.setScalar(fr * 2 * (0.9 + r() * 0.2))
+              el > 1 ? _q.setFromAxisAngle(UP, (r() - 0.5) * 0.25) : _q.identity(),
+              _s.set(k * el, k, k)
             );
             const c = new THREE.Color(col).offsetHSL((r() - 0.5) * 0.02, 0, (r() - 0.5) * 0.08);
             P.ball.push(_mm.copy(base).multiply(local).clone(), c.getHex());
@@ -816,15 +882,15 @@ export class Mall {
     this.signs = {
       mall: signMat(2048, 344, mallBoard, 0.7),
       market: signMat(1536, 256, (g, w, h) =>
-        shopBoard(g, w, h, { title: 'SUPERMARKET', sub: "Oziq-ovqat · meva-sabzavot · ichimliklar", bg: '#1d6b45', fg: '#ffffff', accent: '#ffd36b', icon: cartIcon }), 0.6),
+        shopBoard(g, w, h, { title: 'SENSEY MARKET', sub: "Supermarket · meva-sabzavot · ichimliklar", bg: '#c62828', fg: '#ffffff', accent: '#ffd36b', icon: cartIcon }), 0.6),
       fashion: signMat(1536, 256, (g, w, h) =>
         shopBoard(g, w, h, { title: 'FASHION', sub: "Kiyim-kechak · poyabzal · aksessuarlar", bg: '#1b1519', fg: '#f3d9a4', accent: '#e8a1b8', icon: hangerIcon }), 0.6),
       aisles: AISLES.map((a) => signMat(512, 128, (g, w, h) => plainBoard(g, w, h, a.name), 0.45)),
       cold: signMat(512, 128, (g, w, h) => plainBoard(g, w, h, 'SOVUQ ICHIMLIK VA SUT', '#1d4f91'), 0.5),
       kassa: signMat(512, 128, (g, w, h) => plainBoard(g, w, h, 'KASSA', '#c62828'), 0.6),
       fit: signMat(512, 96, (g, w, h) => plainBoard(g, w, h, 'KIYINISH XONASI', '#2b2230', '#f3d9a4'), 0.45),
-      dirN: signMat(256, 512, (g, w, h) => dirBoard(g, w, h, ['FASHION', '#8a3a5a'], ['SUPERMARKET', '#1d6b45']), 0.4),
-      dirS: signMat(256, 512, (g, w, h) => dirBoard(g, w, h, ['SUPERMARKET', '#1d6b45'], ['FASHION', '#8a3a5a']), 0.4),
+      dirN: signMat(256, 512, (g, w, h) => dirBoard(g, w, h, ['FASHION', '#8a3a5a'], ['MARKET', '#c62828']), 0.4),
+      dirS: signMat(256, 512, (g, w, h) => dirBoard(g, w, h, ['MARKET', '#c62828'], ['FASHION', '#8a3a5a']), 0.4),
     };
     const P = { box: [], bottle: [], can: [], ball: [] };
     b.push(M.x, 0, M.z);
@@ -904,7 +970,7 @@ export class Mall {
     };
     // kassirlar: supermarketda yashil, kiyim do'konida qora fartukda
     const cash = [
-      ...CHECKOUTS.map((zc) => ({ x: -12.4, z: zc + 0.8, color: 0x1f7a4d })),
+      ...CHECKOUTS.map((zc) => ({ x: -12.4, z: zc + 0.8, color: 0xc62828 })),
       { x: FCOUNTER.x, z: FCOUNTER.z + 0.85, color: 0x1b1b1e },
     ];
     cash.forEach((c, k) => {
@@ -1066,11 +1132,12 @@ export class Mall {
   }
   prompt(pos) {
     const s = this.section(pos);
-    return s === 'food' ? 'E — Supermarket: oziq-ovqat xarid qilish' : s === 'clothes' ? "E — Kiyim do'koni: kiyim tanlash va kiyish" : null;
+    // supermarketda — aravacha bilan xarid (market.js o'zi ko'rsatadi)
+    return s === 'clothes' ? "E — Kiyim do'koni: kiyim tanlash va kiyish" : null;
   }
   zoneName(x, z) {
     const s = this.section({ x, z });
-    return s === 'food' ? 'CITY MALL · Supermarket' : s === 'clothes' ? "CITY MALL · Kiyim do'koni" : 'CITY MALL';
+    return s === 'food' ? 'CITY MALL · Sensey Market' : s === 'clothes' ? "CITY MALL · Kiyim do'koni" : 'CITY MALL';
   }
   inside(x, z) {
     return Math.abs(x - M.x) < HW && Math.abs(z - M.z) < HD;

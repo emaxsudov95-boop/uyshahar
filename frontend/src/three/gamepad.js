@@ -139,7 +139,8 @@ export class GamepadInput {
       if (rx || ry) st.look(-curve(rx) * 2.6 * dt, -curve(ry) * 1.7 * dt);
       if (hit(B.Y) || hit(B.B)) st.interact();
       if (hit(B.A)) w.jump();
-      if (hit(B.X) && !st.driving) st.summonCar();
+      // X: supermarketda aravacha bilan — oxirgi mahsulotni qaytarish, aks holda mashina chaqirish
+      if (hit(B.X) && !st.driving) w.market?.cart ? w.market.removeLast() : st.summonCar();
       if (hit(B.BACK) && (st.race.mode !== 'idle' || st.race.nearStart())) st.race.toggle();
       if (hit(B.START)) {
         this._releaseAll();

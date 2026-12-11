@@ -245,6 +245,7 @@ export class StreetMode {
             life: this.world.life?.state() || null,
             radar: c ? this.world.law?.ahead || null : null, // oldindagi radar: { dist, limit }
             pad: !!this.world.pad?.connected, // joystik ulangan — ekranda joystik tugmalari ko'rsatiladi
+            market: this.world.market?.state() || null, // Sensey Market: aravachadagi mahsulotlar, kassa cheki
             modal: +document.body.dataset.modals > 0,
             prompt: this.prompt,
             race: this.race.state(),
@@ -342,9 +343,11 @@ export class StreetMode {
     // Sohil plyaji: bo'sh shezlongga yotib dam olish
     const bed = this.world.beach?.nearBed(this.pos);
     if (bed) return this._lieDown(bed);
-    // City Mall: supermarket yoki kiyim do'koni ichida — xarid oynasi
+    // Sensey Market (supermarket): aravacha, javondan mahsulot olish, kassa
+    if (this.world.market?.interact()) return;
+    // City Mall: kiyim do'koni ichida — xarid oynasi
     const shop = this.world.mall?.section(this.pos);
-    if (shop) {
+    if (shop === 'clothes') {
       this.world.releaseInput?.();
       this.world.hooks.onShop?.(shop);
       return;
@@ -650,6 +653,9 @@ export class StreetMode {
       s = st.x;
       mag = Math.min(1, Math.hypot(st.x, st.y));
     }
+    // kassada: kassir skanerlayotganda o'yinchi joyida turadi
+    const mk = this.world.market;
+    if (mk?.busy) f = s = 0;
     // shezlongda yotibdi: yurish tugmasi bosilsa — turadi, aks holda atrofga qarab dam oladi
     this._moving = this._running = false;
     if (this.resting) {
@@ -666,7 +672,8 @@ export class StreetMode {
       const run = k.has('shift') && (!life || life.canRun());
       this._moving = true;
       this._running = run;
-      const speed = (run ? 5.2 : 2.3) * wade * mag * (life ? life.walkFactor() : 1) * dt;
+      const cart = mk?.cart ? (run ? 0.6 : 0.85) : 1; // aravacha bilan sekinroq
+      const speed = (run ? 5.2 : 2.3) * wade * mag * cart * (life ? life.walkFactor() : 1) * dt;
       const fx = -Math.sin(this.yaw),
         fz = -Math.cos(this.yaw);
       const rx = -fz,
@@ -689,7 +696,8 @@ export class StreetMode {
         !rest?.hit(x, z, this.pos.x, this.pos.z) &&
         !mall?.hit(x, z, this.pos.x, this.pos.z) &&
         !beach?.hit(x, z, this.pos.x, this.pos.z) &&
-        !osh?.hit(x, z, this.pos.x, this.pos.z);
+        !osh?.hit(x, z, this.pos.x, this.pos.z) &&
+        !this.world.market?.blocks(x, z); // aravacha javonga tiralmasin, to'lanmagan xarid bilan chiqilmasin
       if (free(this.pos.x + mx, this.pos.z)) this.pos.x += mx;
       if (free(this.pos.x, this.pos.z + mz)) this.pos.z += mz;
       if (onGround) this.bob += dt * (this._running ? 14 : 9) * Math.max(0.5, mag);
@@ -722,7 +730,7 @@ export class StreetMode {
         ? "E — mashinaga o'tirish"
         : this._nearDoor
           ? `E — ichkariga kirish: ${this._nearDoor.entry.property.title}`
-          : this.world.beach?.prompt(this.pos) || this.world.mall?.prompt(this.pos) || this.world.restaurant?.prompt(this.pos) || null);
+          : this.world.market?.prompt() || this.world.beach?.prompt(this.pos) || this.world.mall?.prompt(this.pos) || this.world.restaurant?.prompt(this.pos) || null);
     if (prompt !== this.prompt) {
       this.prompt = prompt;
       this.emit();

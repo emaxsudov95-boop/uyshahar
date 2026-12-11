@@ -22,6 +22,7 @@ import { GasStation } from './gasStation.js';
 import { Life } from './life.js';
 import { IS_TOUCH } from '../device.js';
 import { GamepadInput } from './gamepad.js';
+import { Market } from './market.js';
 import { Beach } from './beach.js';
 import { CLOTHES } from '../../../backend/game/rules.js';
 import { progress } from './assets.js';
@@ -95,6 +96,7 @@ export class World {
     // CITY MALL: supermarket va kiyim do'koni (ichkariga kirib xarid qilinadi)
     this.mall = new Mall();
     this.scene.add(this.mall.group);
+    this.market = new Market(this); // Sensey Market: aravacha bilan xarid, javondagi mahsulotlar va kassa
     // SENSEY OSHXONA: milliy taomlar oshxonasi — o'yinchi shu yerda oshpaz va ofitsiant bo'lib ishlaydi
     this.oshxona = new Oshxona(this);
     this.gas = new GasStation(this); // SENSEY OIL — benzin quyish shoxobchasi
@@ -1211,6 +1213,7 @@ export class World {
         if (e.code === 'KeyE') this.street.interact();
         if (e.code === 'KeyC') this.street.summonCar();
         if (e.code === 'KeyH') this.street.horn(true);
+        if (e.code === 'KeyQ') this.market.removeLast(); // aravachadagi oxirgi mahsulotni javonga qaytarish
         if (e.code === 'KeyR' && (this.street.race.mode !== 'idle' || this.street.race.nearStart())) this.street.race.toggle();
       }
       if (e.key === 'Escape') {
@@ -1517,6 +1520,7 @@ export class World {
     // CITY MALL: kassirlar va xaridorlar
     if (!this.mall.spawned && this.people.ready) this.mall.spawn(this.people);
     this.mall.update(dt, cam, me && !me.car ? me : null, this.engine.nightFactor || 0);
+    this.market.update(dt); // aravacha, uchayotgan mahsulotlar, kassa lentasi
     // SENSEY OSHXONA: mijozlar, o'choqlar va o'yinchining smenasi
     if (!this.oshxona.spawned && this.people.ready) this.oshxona.spawn(this.people);
     this.oshxona.update(dt, this.camera, me && !me.car ? me : null, this.engine.nightFactor || 0);

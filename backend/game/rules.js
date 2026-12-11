@@ -98,6 +98,14 @@ export const FOODS = {
   juice: { name: 'Sharbat', emoji: '🧃', price: 5, eat: 2 },
   chocolate: { name: 'Shokolad', emoji: '🍫', price: 4, eat: 2 },
   icecream: { name: 'Muzqaymoq', emoji: '🍦', price: 6, eat: 3 },
+  // Sensey Market javonlaridagi qo'shimcha mahsulotlar
+  water: { name: 'Mineral suv', emoji: '💧', price: 1, eat: 1 },
+  soda: { name: 'Gazli ichimlik', emoji: '🥤', price: 2, eat: 1 },
+  yogurt: { name: 'Yogurt', emoji: '🥣', price: 3, eat: 2 },
+  chips: { name: 'Chips', emoji: '🥔', price: 3, eat: 2 },
+  cookies: { name: 'Pechenye', emoji: '🍪', price: 3, eat: 2 },
+  tea: { name: "Ko'k choy", emoji: '🍵', price: 4, eat: 1 },
+  canned: { name: 'Konserva', emoji: '🥫', price: 5, eat: 4 },
 };
 
 // Uyda pishiriladigan taomlar: masalliqlar → tayyor taom (eat — to'q yurish daqiqalari)

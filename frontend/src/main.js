@@ -13,9 +13,10 @@ import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
 import { setupInstall } from './ui/install.js';
-import { FISH, MEALS, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
+import { FISH, FOODS, MEALS, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
 import { fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
 import { touchControls } from './ui/touch.js';
+import { marketHud, receiptDialog } from './ui/market.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
 
@@ -788,6 +789,7 @@ async function payJobs() {
 // ─────────────────────────── 3D dunyo ───────────────────────────
 let minimap = null; // o'yin xaritasi (ko'chada burchakda turadi)
 let touchUI = null; // telefon/planshet uchun sensorli boshqaruv
+let marketUI = null; // Sensey Market: aravacha ro'yxati va kassa cheki
 world = new World(document.getElementById('scene'), pins, {
   onSelect: (p) => actions.select(p._id),
   onHover: () => {},
@@ -814,6 +816,7 @@ world = new World(document.getElementById('scene'), pins, {
   onStreet: (s) => {
     streetUI.render(s);
     touchUI?.render(s);
+    marketUI?.render(s);
     minimap?.setActive(!!s);
     for (const el of [topbar.el, list.el, list.openBtn, offlineChip, walletUI.el, friendsUI.el]) el.style.visibility = s ? 'hidden' : '';
   },
@@ -878,6 +881,24 @@ world = new World(document.getElementById('scene'), pins, {
         store.set({ game: { ...store.get().game, balance: res.balance } });
         topbar.flashWallet(false);
         world.street.serviceDone(kind);
+        return true;
+      } catch (e) {
+        return errMsg(e);
+      }
+    });
+  },
+  // Sensey Market kassasi: chek va to'lov (xarid uydagi muzlatkichga tushadi). Natija: true — to'landi
+  onMarketPay({ items }) {
+    const s = store.get();
+    const guest = !s.user || s.offline;
+    world.releaseInput?.();
+    const list = items.map(({ id, qty }) => ({ id, qty, ...FOODS[id] }));
+    const total = list.reduce((n, it) => n + it.price * it.qty, 0);
+    return receiptDialog({ items: list, total, guest, balance: s.game?.balance ?? null }, async () => {
+      try {
+        const res = await Game.shop(items);
+        store.set({ game: { ...store.get().game, ...res } });
+        topbar.flashWallet(false);
         return true;
       } catch (e) {
         return errMsg(e);
@@ -993,6 +1014,8 @@ app.append(minimap.el);
 world.life.load(store.get().user?._id || null);
 touchUI = touchControls(world);
 if (touchUI.el) app.append(touchUI.el);
+marketUI = marketHud({ removeLast: () => world.market.removeLast() });
+app.append(marketUI.el);
 
 function updateModelChip(p = progress) {
   if (p.total && p.loaded >= p.total) {
