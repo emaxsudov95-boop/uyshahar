@@ -16,7 +16,7 @@ services:
       - key: JWT_EXPIRES
         value: 7d
       - key: CLIENT_URL
-        value: https://uyshahar-3d.onrender.com,https://emaxsudov95-boop.github.io,http://localhost:5173
+        value: https://senseycity.uz,https://www.senseycity.uz,https://uyshahar-3d.onrender.com,https://emaxsudov95-boop.github.io,http://localhost:5173
       - key: ADMIN_EMAIL
         value: admin@uyshahar.uz
       - key: ADMIN_PASSWORD

@@ -19,10 +19,17 @@ import { initRealtime } from './realtime.js';
 
 const app = express();
 
-const origins = (process.env.CLIENT_URL || 'http://localhost:5173')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
+// Saytning doimiy manzillari (o'z domeni) — Render'dagi CLIENT_URL o'zgartirilmasa ham ruxsat etiladi
+const SITE_ORIGINS = ['https://senseycity.uz', 'https://www.senseycity.uz'];
+const origins = [
+  ...new Set(
+    (process.env.CLIENT_URL || 'http://localhost:5173')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .concat(SITE_ORIGINS)
+  ),
+];
 
 app.use(cors({ origin: origins, credentials: true }));
 app.use(compression()); // 300+ mulk ro'yxati ~230 KB → gzip bilan ~30 KB (sekin internetda tez ochilsin)

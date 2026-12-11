@@ -97,6 +97,9 @@ export function socketUrl() {
   if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL.replace(/\/api\/?$/, '');
   if (typeof location === 'undefined') return '';
   const h = location.hostname;
-  if (h.endsWith('github.io') || h.endsWith('onrender.com')) return RENDER_API.replace(/\/api$/, '');
-  return ''; // lokal: Vite /socket.io proxy
+  // lokal (kompyuter yoki shu Wi-Fi'dagi telefon) — Vite /socket.io proxy
+  const local = h === 'localhost' || h === '[::1]' || h.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+  if (local) return '';
+  // internetdagi har qanday manzil (onrender.com, github.io, senseycity.uz ...) — to'g'ridan-to'g'ri API serveriga
+  return RENDER_API.replace(/\/api$/, '');
 }
