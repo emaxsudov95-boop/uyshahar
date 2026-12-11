@@ -818,6 +818,11 @@ world = new World(document.getElementById('scene'), pins, {
     for (const el of [topbar.el, list.el, list.openBtn, offlineChip, walletUI.el, friendsUI.el]) el.style.visibility = s ? 'hidden' : '';
   },
   onToast: (msg) => toast(msg, 'warn'),
+  // joystik (gamepad) ulandi / uzildi
+  onPad: (on, name) =>
+    toast(on ? `🎮 Joystik ulandi: ${name}. Start — ko'chaga chiqish/qaytish` : '🎮 Joystik uzildi', on ? 'ok' : 'warn'),
+  // Start tugmasi: shahar ko'rinishidan ko'chaga chiqish, ko'chadan qaytish
+  onPadStart: () => (world.street.active ? actions.exitStreet() : actions.enterStreet()),
   onPresence: (p) => net.presence(p),
   playerId: () => store.get().user?._id || 'guest',
   canCook: (p) => isMine(p, store.get().user), // muzlatkich faqat o'z uyida

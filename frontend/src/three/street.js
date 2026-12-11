@@ -244,6 +244,7 @@ export class StreetMode {
               : null,
             life: this.world.life?.state() || null,
             radar: c ? this.world.law?.ahead || null : null, // oldindagi radar: { dist, limit }
+            pad: !!this.world.pad?.connected, // joystik ulangan — ekranda joystik tugmalari ko'rsatiladi
             modal: +document.body.dataset.modals > 0,
             prompt: this.prompt,
             race: this.race.state(),
@@ -793,7 +794,10 @@ export class StreetMode {
     const locked = this.race.locked() || c.exitReq || c.washing || !!c.fueling; // tushish, yuvish yoki benzin quyish payti — boshqaruv yo'q
     let throttle = locked ? 0 : (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
     let steer = c.exitReq || c.washing || c.fueling ? 0 : (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
-    // telefon joystigi: yuqoriga — gaz, pastga — tormoz, chap/o'ng — rul (silliq, analog)
+    // joystik tetiklari: RT — gaz, LT — tormoz/orqaga (bosish kuchiga qarab)
+    const pd = this.world.pedals;
+    if (pd && !throttle && !locked && (pd.gas > 0.05 || pd.brake > 0.05)) throttle = pd.gas - pd.brake;
+    // telefon / joystik stigi: yuqoriga — gaz, pastga — tormoz, chap/o'ng — rul (silliq, analog)
     const st = this.world.stick;
     if (st) {
       if (!throttle && !locked && st.y) throttle = -st.y;

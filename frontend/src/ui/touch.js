@@ -126,7 +126,7 @@ export function touchControls(world) {
   return {
     el,
     render(s) {
-      const on = !!s && !s.modal;
+      const on = !!s && !s.modal && !s.pad; // joystik ulangan bo'lsa — ekrandagi tugmalar kerak emas
       if (on !== shown) {
         shown = on;
         el.style.display = on ? '' : 'none';

@@ -485,6 +485,9 @@ export function streetPanel(actions) {
     }
   };
   const key = (k) => `<b class="text-sand-50 px-1.5 py-0.5 rounded bg-white/10 mx-0.5">${k}</b>`;
+  // joystik yuz tugmalari (Xbox ranglari: A yashil, B qizil, X ko'k, Y sariq)
+  const PB = { A: '#3fb950', B: '#e5534b', X: '#3b82f6', Y: '#e3b341' };
+  const pb = (k) => `<b class="pad-btn" style="background:${PB[k]}">${k}</b>`;
   const fmtT = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
   const fmtS = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   const barOf = (frac) => {
@@ -550,7 +553,11 @@ export function streetPanel(actions) {
       dash.style.display = s.driving && s.car ? '' : 'none';
       if (s.driving && s.car) renderDash(s.car, s.speed);
       renderLife(s.life);
-      el.querySelector('[data-keys]').innerHTML = s.driving
+      el.querySelector('[data-keys]').innerHTML = s.pad
+        ? s.driving
+          ? `🎮 ${key('RT')} gaz · ${key('LT')} tormoz · ${key('Chap stik')} rul · ${key('RB')} nitro · ${pb('A')} sakrash · ${key('LB')} signal · ${pb('Y')} tushish · ${key("O'ng stik")} kamera`
+          : `🎮 ${key('Chap stik')} yurish · ${key("O'ng stik")} qarash · ${key('RB')} yugurish · ${pb('A')} sakrash · ${pb('Y')} amal (mashina/uy) · ${pb('X')} mashina chaqirish`
+        : s.driving
         ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} nitro · ${key('Space')} sakrash · ${key('H')} signal · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
         : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina`;
       el.querySelector('[data-car]').style.display = s.driving ? 'none' : '';
@@ -569,7 +576,7 @@ export function streetPanel(actions) {
       el.querySelector('[data-racebtn]').textContent = s.race && s.race.mode !== 'done' ? '✕ Poygani to\'xtatish' : '🏁 Poyga';
       const pr = el.querySelector('[data-prompt]');
       const showPrompt = s.prompt && (!s.driving || s.prompt !== 'E — mashinadan tushish');
-      pr.textContent = s.prompt || '';
+      pr.textContent = (s.pad ? s.prompt?.replace(/^E —/, '🎮 Y —') : s.prompt) || ''; // joystikda amal tugmasi — Y
       pr.style.opacity = showPrompt ? '1' : '0';
       // poyga
       const r = s.race;

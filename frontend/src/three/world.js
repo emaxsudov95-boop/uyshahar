@@ -21,6 +21,7 @@ import { Oshxona } from './oshxona.js';
 import { GasStation } from './gasStation.js';
 import { Life } from './life.js';
 import { IS_TOUCH } from '../device.js';
+import { GamepadInput } from './gamepad.js';
 import { Beach } from './beach.js';
 import { CLOTHES } from '../../../backend/game/rules.js';
 import { progress } from './assets.js';
@@ -64,6 +65,7 @@ export class World {
     this.editor = new FurnitureEditor(this);
     this.street = new StreetMode(this);
     this.friends = new Friends(this);
+    this.pad = new GamepadInput(this); // joystik (Xbox/PlayStation/USB)
     this.engine.add({ update: (dt, t) => this._update(dt, t) });
 
     progress.listeners.add((p) => this.hooks.onProgress?.(p));
@@ -1356,6 +1358,7 @@ export class World {
 
   // ─────────────────────────── Kadr yangilanishi ───────────────────────────
   _update(dt, time) {
+    this.pad.update(dt); // joystik tugmalari va stiklari (boshqaruvdan oldin)
     // animatsiyalar (tween)
     for (const tw of [...this.tweens]) {
       tw.t += dt / tw.dur;

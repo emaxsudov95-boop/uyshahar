@@ -616,6 +616,12 @@ select.field option {
 .dash-cond { font-size: 10px; display: flex; gap: 6px; justify-content: center; }
 @keyframes dash-blink { to { opacity: 0.25; } }
 
+/* Joystik yuz tugmasi (ekrandagi yordamda) */
+.pad-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin: 0 2px;
+  border-radius: 50%; color: #fff; font: 800 10px/1 var(--font-sans); vertical-align: -3px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
 /* ─── Radar ogohlantirishi: tezlik cheklovi belgisi, masofa va holat ─── */
 .radar-warn {
   position: absolute; left: 50%; top: 148px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
