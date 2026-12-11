@@ -281,7 +281,7 @@ export function kitchenDialog({ game = null, guest = false, tab = 'fridge' }, ac
         const card = h(`<div class="glass-light rounded-2xl p-3 flex flex-col gap-1">
           <div class="flex items-start justify-between"><div class="text-3xl">${it.emoji}</div><div class="text-xs font-semibold text-sand-200">×${I[id]}</div></div>
           <div class="font-semibold text-sm leading-tight">${esc(it.name)}</div>
-          <div class="text-[11px] text-mute">${RECIPES[id] ? 'tayyor taom' : FOODS[id].cook ? 'masalliq' : 'tayyor ovqat'}</div>
+          <div class="text-[11px] text-mute">${RECIPES[id] ? 'tayyor taom' : FOODS[id].home ? "uy-ro'zg'or buyumi" : FOODS[id].cook ? 'masalliq' : 'tayyor ovqat'}</div>
           ${edible ? `<button data-eat class="btn btn-ghost !py-1.5 !text-xs mt-1">😋 Yeyish</button>` : ''}
         </div>`);
         card.querySelector('[data-eat]')?.addEventListener('click', () => run(() => actions.eat(id), `${it.emoji} ${it.name} — mazali!`));

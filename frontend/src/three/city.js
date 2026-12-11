@@ -11,6 +11,7 @@ import {
 } from './layout.js';
 import { matVariant } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildParking } from './parking.js';
 
 /** Uzoqdagi osmono'par binolar va mahalla darvozalari ustunlari (ko'chada yurganda to'siq bo'ladi) */
 export const SKYLINE_BOXES = [];
@@ -47,6 +48,7 @@ export function buildCity(trees) {
   buildLamps(b);
   buildPark(b, trees, r);
   buildWaterfront(b, trees, r);
+  buildParking(b); // do'konlar va plyaj oldidagi avtoturargohlar
   buildOutskirts(trees, r);
   buildSkyline(b, r);
   buildBridge(b);

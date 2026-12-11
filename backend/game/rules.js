@@ -106,6 +106,55 @@ export const FOODS = {
   cookies: { name: 'Pechenye', emoji: '🍪', price: 3, eat: 2 },
   tea: { name: "Ko'k choy", emoji: '🍵', price: 4, eat: 1 },
   canned: { name: 'Konserva', emoji: '🥫', price: 5, eat: 4 },
+  // sut mahsulotlari
+  kefir: { name: 'Kefir', emoji: '🥛', price: 4, eat: 2 },
+  ayran: { name: 'Ayron', emoji: '🥛', price: 2, eat: 1 },
+  butter: { name: "Sariyog'", emoji: '🧈', price: 7, cook: true },
+  qaymoq: { name: 'Qaymoq', emoji: '🥣', price: 4, eat: 2 },
+  tvorog: { name: 'Tvorog', emoji: '🧀', price: 5, eat: 2 },
+  // ichimliklar
+  cola: { name: 'Kola', emoji: '🥤', price: 2, eat: 1 },
+  lemonade: { name: 'Limonad', emoji: '🍋', price: 2, eat: 1 },
+  icetea: { name: 'Muzli choy', emoji: '🧋', price: 3, eat: 1 },
+  energy: { name: 'Energetik', emoji: '⚡', price: 3, eat: 1 },
+  coffee: { name: 'Qahva', emoji: '☕', price: 8, eat: 1 },
+  // bakaleya
+  sugar: { name: 'Shakar', emoji: '🍬', price: 3, cook: true },
+  salt: { name: 'Tuz', emoji: '🧂', price: 1, cook: true },
+  grechka: { name: 'Grechka', emoji: '🌾', price: 5, cook: true },
+  oats: { name: 'Suli yormasi', emoji: '🥣', price: 4, cook: true },
+  cereal: { name: 'Makkajo\'xori bodroqlari', emoji: '🥣', price: 6, eat: 3 },
+  // shirinliklar
+  candy: { name: 'Konfet', emoji: '🍬', price: 4, eat: 1 },
+  wafer: { name: 'Vafli', emoji: '🧇', price: 3, eat: 2 },
+  nuts: { name: "Yong'oq", emoji: '🥜', price: 6, eat: 2 },
+  cake: { name: 'Tort', emoji: '🎂', price: 12, eat: 5 },
+  gum: { name: 'Saqich', emoji: '🫧', price: 1, eat: 1 },
+  // konserva va souslar
+  ketchup: { name: 'Ketchup', emoji: '🍅', price: 3, cook: true },
+  mayo: { name: 'Mayonez', emoji: '🥚', price: 3, cook: true },
+  honey: { name: 'Asal', emoji: '🍯', price: 9, eat: 2 },
+  jam: { name: 'Murabbo', emoji: '🍓', price: 5, eat: 2 },
+  tomatopaste: { name: 'Tomat pastasi', emoji: '🥫', price: 3, cook: true },
+  spices: { name: 'Ziravorlar', emoji: '🌶️', price: 2, cook: true },
+  // muzlatkich
+  sausage: { name: 'Kolbasa', emoji: '🌭', price: 10, eat: 3 },
+  fish: { name: 'Baliq', emoji: '🐟', price: 15, cook: true },
+  chuchvara: { name: 'Chuchvara', emoji: '🥟', price: 9, cook: true },
+  frozenveg: { name: 'Muzlatilgan sabzavot', emoji: '🥦', price: 5, cook: true },
+  // meva-sabzavot
+  watermelon: { name: 'Tarvuz', emoji: '🍉', price: 6, eat: 4 },
+  melon: { name: 'Qovun', emoji: '🍈', price: 5, eat: 4 },
+  eggplant: { name: 'Baqlajon', emoji: '🍆', price: 3, cook: true },
+  orange: { name: 'Apelsin', emoji: '🍊', price: 3, eat: 2 },
+  pepper: { name: "Bulg'or qalampiri", emoji: '🫑', price: 3, cook: true },
+  // maishiy kimyo (uy-ro'zg'or buyumlari)
+  detergent: { name: 'Kir yuvish kukuni', emoji: '🧺', price: 8, home: true },
+  dishsoap: { name: 'Idish yuvish vositasi', emoji: '🧴', price: 3, home: true },
+  soap: { name: 'Sovun', emoji: '🧼', price: 2, home: true },
+  shampoo: { name: 'Shampun', emoji: '🧴', price: 6, home: true },
+  toothpaste: { name: 'Tish pastasi', emoji: '🪥', price: 3, home: true },
+  tissue: { name: "Qog'oz sochiq", emoji: '🧻', price: 4, home: true },
 };
 
 // Uyda pishiriladigan taomlar: masalliqlar → tayyor taom (eat — to'q yurish daqiqalari)

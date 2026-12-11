@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Engine } from './engine.js';
 import { buildCity, buildTower, updateCity } from './city.js';
+import { parkingCars } from './parking.js';
 import { buildCountryside } from './countryside.js';
 import { buildBuilding, buildLot } from './plot.js';
 import { Builder } from './builder.js';
@@ -115,6 +116,8 @@ export class World {
     }
     this.traffic = new Traffic();
     this.scene.add(this.traffic.group);
+    // do'konlar va plyaj oldidagi turargohlarda turgan mashinalar
+    for (const { key, list } of parkingCars()) if (list.length) this.traffic.setParked(key, list);
     this.people = new People(80);
     this.scene.add(this.people.group);
 
@@ -1445,6 +1448,7 @@ export class World {
       this.tourLights.forEach((l, i) => {
         const sp = spots[i];
         if (!sp) return (l.intensity = 0);
+        l.distance = 8;
         l.position.copy(t.root.localToWorld(sp.s.pos.clone()));
         l.intensity = (t.mode === 'room' ? 2.2 : 0.8) * (0.4 + night * 1.3);
       });
@@ -1453,11 +1457,14 @@ export class World {
       this.tourAmbient.intensity = (t.mode === 'room' ? 0.75 : 0.35) * (dark ? 0.55 * (1 - night * 0.85) : 1 + night * 0.4);
     } else {
       // ko'chada: Sensey Oshxona ichiga kirsa — zal va oshxona chiroqlari (shu uchta chiroq qayta ishlatiladi)
-      const lit = this.street.active && !this.street.driving ? this.oshxona.lights(this.street.pos, this.engine.nightFactor || 0) : null;
+      // City Mall ichida — ship chiroqlari va yumshoq umumiy yorug'lik (do'kon qorong'i ko'rinmasin)
+      const nf = this.engine.nightFactor || 0;
+      const lit = this.street.active && !this.street.driving ? this.oshxona.lights(this.street.pos, nf) || this.market.lights(this.street.pos, nf) : null;
       if (lit) {
         this.tourLights.forEach((l, i) => {
           l.position.copy(lit.spots[i]);
           l.intensity = lit.power;
+          l.distance = lit.dist || 8;
         });
         this.tourAmbient.intensity = lit.ambient;
       } else if (this.tourAmbient.intensity) {
@@ -1520,7 +1527,7 @@ export class World {
     // CITY MALL: kassirlar va xaridorlar
     if (!this.mall.spawned && this.people.ready) this.mall.spawn(this.people);
     this.mall.update(dt, cam, me && !me.car ? me : null, this.engine.nightFactor || 0);
-    this.market.update(dt); // aravacha, uchayotgan mahsulotlar, kassa lentasi
+    this.market.update(dt, cam); // aravacha, uchayotgan mahsulotlar, kassa lentasi
     // SENSEY OSHXONA: mijozlar, o'choqlar va o'yinchining smenasi
     if (!this.oshxona.spawned && this.people.ready) this.oshxona.spawn(this.people);
     this.oshxona.update(dt, this.camera, me && !me.car ? me : null, this.engine.nightFactor || 0);

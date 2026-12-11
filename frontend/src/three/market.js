@@ -1,229 +1,33 @@
 // SENSEY MARKET — City Mall ichidagi supermarketda haqiqiy xarid (birinchi shaxs ko'rinishida):
-//  1) kirish yonidagi aravachalardan birini olasiz (E) — u oldingizda yuradi;
-//  2) javon, muzlatkich yoki meva rastasiga qarab E — mahsulot aravachaga tushadi (Q — oxirgisini qaytarish);
+//  1) kirish yonidagi aravachalardan birini olasiz (E) — u oldingizda yuradi, javon va devorlarga kirib ketmaydi;
+//  2) istalgan javon, muzlatkich, aksiya tokchasi yoki meva yashigiga qarab E — o'sha mahsulotdan BITTA dona
+//     aravachaga tushadi (Q — oxirgisini qaytarish). Do'kondagi har bir mahsulot olinadi;
 //  3) kassaga borib E — mahsulotlar lentaga qo'yiladi, kassir skanerlaydi ("pip"), chek yig'iladi;
 //  4) chek oynasida to'laysiz (hooks.onMarketPay → /api/game/shop) — xarid uyingizdagi muzlatkichga tushadi.
 // To'lanmagan mahsulot bilan do'kondan chiqib bo'lmaydi.
 import * as THREE from 'three';
 import { MARKET } from './mall.js';
 import { FOODS } from '../../../backend/game/rules.js';
+import { PROD, productGeo, productMesh, goodsMaterial, tagBatch, cartGeos, cartMats } from './marketGoods.js';
 
 const { FY } = MARKET;
 const UP = new THREE.Vector3(0, 1, 0);
 const MAX_ITEMS = 40;
 const CART_D = 0.98; // o'yinchidan aravacha markazigacha (m)
-const LEN = 0.86; // aravacha savatining uzunligi
+const CORRAL_N = 7; // har qatordagi aravachalar soni
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const ease = (t) => t * t * (3 - 2 * t);
-const UNIT = { apple: '1 kg', cucumber: '1 kg', carrot: '1 kg', banana: '1 kg', tomato: '1 kg', potato: '1 kg', onion: '1 kg' };
-
-// ─────────────── mahsulotlar ko'rinishi ───────────────
-// har bir mahsulot — bir necha bo'lak: g — shakl, c — rang yoki L — yorliq (nomi va belgisi chizilgan), p — joyi (pastki markaz), s — o'lchami
-const PROD = {};
-const bottle = (h, r, body, cap) => [
-  { g: 'bottle', c: body, p: [0, 0, 0], s: [2 * r, h, 2 * r] },
-  { g: 'cyl', L: true, p: [0, h * 0.2, 0], s: [2 * r * 1.04, h * 0.32, 2 * r * 1.04] },
-  { g: 'cyl', c: cap, p: [0, h * 0.95, 0], s: [r * 0.5, h * 0.07, r * 0.5] },
-];
-const box = (w, h, d) => [{ g: 'box', L: true, p: [0, 0, 0], s: [w, h, d] }];
-const def = (id, bg, w, h, d, parts, extra) => (PROD[id] = { id, bg, w, h, d, parts: parts || box(w, h, d), ...extra });
-def('milk', '#2f6fb5', 0.09, 0.24, 0.09, bottle(0.24, 0.045, 0xf4f4f0, 0x2f6fb5));
-def('water', '#1d8fd1', 0.084, 0.3, 0.084, bottle(0.3, 0.042, 0xcfe9f7, 0x1d6fd1));
-def('soda', '#c8102e', 0.086, 0.31, 0.086, bottle(0.31, 0.043, 0x3a0d0d, 0xc8102e));
-def('oil', '#2f7d32', 0.096, 0.3, 0.096, bottle(0.3, 0.048, 0xe8c04a, 0x2a6b2a));
-def('yogurt', '#e0457b', 0.08, 0.08, 0.08, [
-  { g: 'cup', L: true, p: [0, 0, 0], s: [0.08, 0.075, 0.08] },
-  { g: 'cyl', c: 0xf2f2f2, p: [0, 0.075, 0], s: [0.084, 0.006, 0.084] },
-]);
-def('icecream', '#5aa0dc', 0.13, 0.092, 0.13, [
-  { g: 'cyl', L: true, p: [0, 0, 0], s: [0.13, 0.08, 0.13] },
-  { g: 'cyl', c: 0xf7f7f7, p: [0, 0.08, 0], s: [0.135, 0.012, 0.135] },
-]);
-def('canned', '#c9302c', 0.08, 0.11, 0.08, [
-  { g: 'cyl', L: true, p: [0, 0, 0], s: [0.08, 0.1, 0.08] },
-  { g: 'cyl', c: 0xb0b4b8, p: [0, 0.1, 0], s: [0.078, 0.01, 0.078] },
-]);
-def('cheese', '#f2c14e', 0.14, 0.06, 0.1);
-def('egg', '#b8956a', 0.3, 0.07, 0.11);
-def('juice', '#f08a24', 0.07, 0.21, 0.06);
-def('pasta', '#2a4f9e', 0.13, 0.24, 0.06);
-def('rice', '#f3efe2', 0.15, 0.25, 0.08);
-def('flour', '#e7d3a1', 0.17, 0.28, 0.1);
-def('tea', '#2e7d32', 0.09, 0.15, 0.07);
-def('chocolate', '#5b2c1a', 0.17, 0.02, 0.075);
-def('cookies', '#d2421d', 0.19, 0.06, 0.1);
-def('chips', '#e8b10e', 0.17, 0.24, 0.06);
-def('bread', '#c98a3a', 0.24, 0.1, 0.12, [
-  { g: 'sph', c: 0xc98a3a, p: [0, 0, 0], s: [0.24, 0.1, 0.12] },
-  { g: 'sph', c: 0xe2b06a, p: [0, 0.035, 0], s: [0.2, 0.07, 0.08] },
-]);
-def('meat', '#9e1b1b', 0.2, 0.05, 0.15, [
-  { g: 'box', c: 0xf4f4f0, p: [0, 0, 0], s: [0.2, 0.025, 0.15] },
-  { g: 'box', c: 0x9e1b1b, p: [0, 0.02, 0], s: [0.17, 0.03, 0.12] },
-]);
-def('chicken', '#e9b98f', 0.22, 0.07, 0.15, [
-  { g: 'box', c: 0xf4f4f0, p: [0, 0, 0], s: [0.22, 0.025, 0.15] },
-  { g: 'sph', c: 0xf0c9a8, p: [0, 0.012, 0], s: [0.17, 0.07, 0.12] },
-]);
-// mevalar: aravachada — bir kilogramlik uyum
-for (const [id, col, r, el] of [
-  ['apple', 0xb3261e, 0.042, 1], ['tomato', 0xd23a22, 0.04, 1], ['potato', 0xa8814f, 0.04, 1], ['onion', 0xc9a46a, 0.038, 1],
-  ['cucumber', 0x4f8a2a, 0.024, 3.6], ['carrot', 0xe8771d, 0.022, 4.2], ['banana', 0xf0d23a, 0.026, 4.6],
-]) {
-  const s = [2 * r * el, 2 * r, 2 * r];
-  const parts = [[-0.55, 0, -0.5], [0.55, 0, -0.35], [0, 0, 0.6], [0.05, 0.85, 0]].map(([a, y, b]) => ({ g: 'sph', c: col, p: [a * r * el * 1.6, y * r * 2, b * r * 2.1], s }));
-  def(id, '#' + col.toString(16).padStart(6, '0'), 4 * r * el, 3.6 * r, 4.2 * r, parts, { produce: true });
-}
-
-const GEO = (() => {
-  const bottleGeo = new THREE.LatheGeometry(
-    [[0, 0], [0.48, 0], [0.5, 0.04], [0.5, 0.6], [0.36, 0.74], [0.2, 0.84], [0.19, 0.95], [0.21, 0.96], [0.21, 1], [0, 1]].map(([x, y]) => new THREE.Vector2(x, y)),
-    14
-  );
-  return {
-    box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
-    cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 16).translate(0, 0.5, 0),
-    cup: new THREE.CylinderGeometry(0.5, 0.4, 1, 16).translate(0, 0.5, 0),
-    sph: new THREE.SphereGeometry(0.5, 12, 8).translate(0, 0.5, 0),
-    bottle: bottleGeo,
-  };
-})();
-
-const FONT = 'Manrope, "Segoe UI", Arial, sans-serif';
-const EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-const lum = (hex) => {
-  const n = parseInt(hex.slice(1), 16);
-  return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
-};
-function canvasTex(w, h, draw) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-function fitText(g, text, max, size, weight = 800) {
-  let s = size;
-  do g.font = `${weight} ${s}px ${FONT}`;
-  while (g.measureText(text).width > max && --s > 10);
-}
-
-/** Mahsulot qadoqidagi yorliq: rangli fon, oq tasma, belgi va nomi */
-function labelTex(id) {
-  const it = FOODS[id];
-  const d = PROD[id];
-  return canvasTex(256, 128, (g, w, h) => {
-    g.fillStyle = d.bg;
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = lum(d.bg) > 0.75 ? '#c62828' : 'rgba(255,255,255,.92)';
-    g.fillRect(0, 36, w, 58);
-    g.textBaseline = 'middle';
-    g.font = `44px ${EMOJI}`;
-    g.fillText(it.emoji, 8, 66);
-    g.fillStyle = lum(d.bg) > 0.75 ? '#ffffff' : '#1b1b1e';
-    fitText(g, it.name.toUpperCase(), w - 70, 28);
-    g.fillText(it.name.toUpperCase(), 62, 67);
-    g.fillStyle = 'rgba(255,255,255,.8)';
-    g.font = `800 15px ${FONT}`;
-    g.fillText('SENSEY', 10, 18);
-  });
-}
-
-/** Narx yorlig'i: big — javon tepasidagi sariq aksiya kartochkasi, aks holda tokcha qirrasidagi kichik yorliq */
-function priceTex(id, big) {
-  const it = FOODS[id];
-  const unit = UNIT[id] || 'dona';
-  return big
-    ? canvasTex(512, 300, (g, w, h) => {
-        g.fillStyle = '#ffd84a';
-        g.fillRect(0, 0, w, h);
-        g.fillStyle = '#c62828';
-        g.fillRect(0, 0, w, 74);
-        g.fillStyle = '#ffffff';
-        g.textBaseline = 'middle';
-        fitText(g, it.name.toUpperCase(), w - 120, 42);
-        g.fillText(it.name.toUpperCase(), 24, 39);
-        g.font = `54px ${EMOJI}`;
-        g.fillText(it.emoji, w - 82, 40);
-        g.fillStyle = '#c62828';
-        g.font = `900 150px ${FONT}`;
-        g.textAlign = 'center';
-        g.fillText(`$${it.price}`, w / 2, 178);
-        g.fillStyle = '#5a4300';
-        g.font = `700 30px ${FONT}`;
-        g.fillText(unit === 'dona' ? 'narxi · 1 dona' : `narxi · ${unit}`, w / 2, 270);
-      })
-    : canvasTex(256, 128, (g, w, h) => {
-        g.fillStyle = '#ffffff';
-        g.fillRect(0, 0, w, h);
-        g.fillStyle = '#ffd84a';
-        g.fillRect(0, h - 26, w, 26);
-        g.fillStyle = '#1b1b1e';
-        g.textBaseline = 'middle';
-        fitText(g, it.name, 150, 24, 700);
-        g.fillText(it.name, 10, 26);
-        g.fillStyle = '#c62828';
-        g.font = `900 58px ${FONT}`;
-        g.fillText(`$${it.price}`, 10, 72);
-        g.font = `40px ${EMOJI}`;
-        g.fillText(it.emoji, w - 60, 62);
-        g.fillStyle = '#5a4300';
-        g.font = `700 15px ${FONT}`;
-        g.fillText(unit, 10, h - 13);
-      });
-}
-
-/** Aravacha: xrom sim savat, qizil plastik tutqich va yon panellar, rezina g'ildiraklar (+z — oldi) */
-function makeCart() {
-  const g = new THREE.Group();
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: 0.75, roughness: 0.32 });
-  const red = new THREE.MeshStandardMaterial({ color: 0xc62828, roughness: 0.55 });
-  const rubber = new THREE.MeshStandardMaterial({ color: 0x1b1b1e, roughness: 0.9 });
-  const add = (geo, mat, x, y, z, rx = 0, rz = 0) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.rotation.set(rx, 0, rz);
-    m.castShadow = true;
-    g.add(m);
-    return m;
-  };
-  const W = 0.56,
-    y0 = 0.44,
-    y1 = 0.95;
-  const rodZ = new THREE.BoxGeometry(0.014, 0.014, LEN);
-  const rodX = new THREE.BoxGeometry(W, 0.014, 0.014);
-  const wire = new THREE.BoxGeometry(0.006, y1 - y0, 0.006);
-  for (const s of [-1, 1]) {
-    for (const y of [y0, (y0 + y1) / 2, y1]) add(rodZ, chrome, (s * W) / 2, y, 0);
-    for (let i = 0; i <= 9; i++) add(wire, chrome, (s * W) / 2, (y0 + y1) / 2, -LEN / 2 + (i * LEN) / 9);
-    // qizil yon panel (brend rangi)
-    add(new THREE.BoxGeometry(0.012, 0.16, LEN * 0.7), red, (s * W) / 2 + s * 0.008, y1 - 0.12, 0.04);
-    // tutqich ustunlari va oyoqlar
-    add(new THREE.BoxGeometry(0.02, 0.2, 0.02), chrome, (s * W) / 2, y1 + 0.08, -LEN / 2 - 0.06, -0.5);
-    add(new THREE.BoxGeometry(0.024, 0.42, 0.024), chrome, (s * W) / 2 - s * 0.04, 0.24, -LEN / 2 + 0.06, 0.12);
-    add(new THREE.BoxGeometry(0.024, 0.42, 0.024), chrome, (s * W) / 2 - s * 0.04, 0.24, LEN / 2 - 0.06, -0.12);
-  }
-  for (const z of [-LEN / 2, LEN / 2]) for (const y of [y0, y1]) add(rodX, chrome, 0, y, z);
-  for (let i = 1; i < 7; i++) add(new THREE.BoxGeometry(0.006, y1 - y0, 0.006), chrome, -W / 2 + (i * W) / 7, (y0 + y1) / 2, LEN / 2);
-  for (let i = 1; i < 7; i++) add(new THREE.BoxGeometry(0.006, y1 - y0, 0.006), chrome, -W / 2 + (i * W) / 7, (y0 + y1) / 2, -LEN / 2);
-  // savat tubi (to'r)
-  for (let i = 0; i <= 8; i++) add(new THREE.BoxGeometry(W, 0.006, 0.006), chrome, 0, y0, -LEN / 2 + (i * LEN) / 8);
-  add(new THREE.BoxGeometry(W - 0.02, 0.004, LEN - 0.02), new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.6, roughness: 0.5, transparent: true, opacity: 0.35 }), 0, y0 + 0.002, 0);
-  // qizil tutqich
-  add(new THREE.CylinderGeometry(0.022, 0.022, W + 0.08, 12), red, 0, y1 + 0.16, -LEN / 2 - 0.13, 0, Math.PI / 2);
-  // pastki tokcha va g'ildiraklar
-  add(new THREE.BoxGeometry(W - 0.1, 0.012, LEN - 0.1), chrome, 0, 0.14, 0);
-  const wheel = new THREE.CylinderGeometry(0.055, 0.055, 0.035, 14);
-  for (const sx of [-0.22, 0.22]) for (const sz of [-0.33, 0.33]) add(wheel, rubber, sx, 0.055, sz, 0, Math.PI / 2);
-  return g;
-}
+const GAP = 0.012;
 
 // aravacha ichidagi joylar (3×3 katak, ustma-ust taxlanadi)
 const SLOTS = [];
 for (const z of [-0.27, 0, 0.27]) for (const x of [-0.17, 0, 0.17]) SLOTS.push([x, z]);
+
+/** Bo'limning yo'nalishlari: N — yo'lakka qaragan normal, T — javon bo'ylab (mahsulotning eni) */
+const axes = (z) => {
+  const th = Math.atan2(z.nx, z.nz); // mahsulotning +z (oldi) → (nx, nz)
+  return { th, tx: Math.cos(th), tz: -Math.sin(th) };
+};
 
 export class Market {
   constructor(world) {
@@ -238,108 +42,124 @@ export class Market {
     this.token = 0;
     this.hinted = false;
     this.warnT = 0;
-    this.mats = new Map();
-    this.labels = new Map();
     this._v = new THREE.Vector3();
+    const [ox, oz] = MARKET.toWorld(0, 0);
+    this.group = new THREE.Group(); // mahalliy koordinatalarda: javondagi mahsulotlar, narxlar, aravachalar
+    this.group.name = 'market';
+    this.group.position.set(ox, 0, oz);
+    world.scene.add(this.group);
+    const [cx, cz] = MARKET.toWorld(MARKET.center.x, MARKET.center.z);
+    this.center = new THREE.Vector3(cx, 2, cz);
     this._buildDisplays();
     this._buildTags();
+    this._buildCorral();
   }
 
-  // ─────────── ko'rinish: javondagi mahsulotlar va narx yorliqlari ───────────
-  _colMat(c) {
-    if (!this.mats.has(c)) this.mats.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.02, transparent: c === 0xcfe9f7, opacity: c === 0xcfe9f7 ? 0.7 : 1 }));
-    return this.mats.get(c);
-  }
-  _labelMat(id) {
-    if (!this.labels.has(id)) this.labels.set(id, new THREE.MeshStandardMaterial({ map: labelTex(id), roughness: 0.5 }));
-    return this.labels.get(id);
-  }
-  _partMat(id, pt) {
-    return pt.L ? this._labelMat(id) : this._colMat(pt.c);
-  }
-
-  /** Har bir bo'limni o'sha mahsulot bilan to'ldiradi (instanced: bo'lak boshiga bitta draw call) */
+  // ─────────── ko'rinish: javondagi mahsulotlar, narx yorliqlari, aravachalar ───────────
+  /** Har bir bo'limni o'sha mahsulot bilan to'ldiradi (mahsulot turi boshiga bitta instanced mesh) */
   _buildDisplays() {
-    const holder = this.world.mall?.goods;
-    if (!holder) return;
     const lists = new Map();
     const M4 = new THREE.Matrix4(),
-      PM = new THREE.Matrix4(),
       Q = new THREE.Quaternion(),
-      QI = new THREE.Quaternion(),
       V = new THREE.Vector3(),
-      PV = new THREE.Vector3(),
-      PS = new THREE.Vector3(),
       S = new THREE.Vector3(1, 1, 1);
     let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (const z of MARKET.zones) {
-      if (z.kind === 'bin') continue; // mevalar yashiklarda allaqachon bor (mall.js)
+      if (z.kind === 'bin') continue; // mevalar yashiklarda (mall.js)
       const d = PROD[z.id];
-      const fr = z.kind === 'freezer';
-      const levels = fr ? MARKET.FLEVELS.map((y) => FY + y + 0.012) : MARKET.LEVELS.map((y) => FY + y);
-      const depth = fr ? 0.66 : 0.4;
-      const rows = Math.max(1, Math.min(3, Math.floor(depth / (d.d + 0.012))));
-      const cols = Math.max(1, Math.floor((z.w - 0.06) / (d.w + 0.012)));
-      const stack = d.h < 0.09 ? Math.max(1, Math.floor(0.3 / (d.h + 0.004))) : 1;
-      Q.setFromAxisAngle(UP, z.nx > 0 ? Math.PI / 2 : -Math.PI / 2);
-      const span = cols * (d.w + 0.012);
-      for (const y of levels)
+      const { th, tx, tz } = axes(z);
+      const rows = THREE.MathUtils.clamp(Math.floor(z.depth / (d.d + GAP)), 1, d.d < 0.05 ? 5 : 2);
+      const cols = Math.max(1, Math.floor((z.w - 0.06) / (d.w + GAP)));
+      const stack = d.h < 0.09 ? Math.max(1, Math.min(d.stack ?? 4, Math.floor(0.3 / (d.h + 0.004)))) : 1;
+      const span = cols * (d.w + GAP);
+      if (!lists.has(z.id)) lists.set(z.id, []);
+      const out = lists.get(z.id);
+      for (const y of z.levels)
         for (let r = 0; r < rows; r++)
           for (let c = 0; c < cols; c++) {
-            if (r === 0 && rnd() < 0.07) continue; // biri sotib olingan — bo'sh joy
+            if (r === 0 && rnd() < 0.06) continue; // biri sotib olingan — bo'sh joy
+            const back = 0.012 + d.d / 2 + r * (d.d + GAP);
+            const lat = -span / 2 + (c + 0.5) * (d.w + GAP);
+            Q.setFromAxisAngle(UP, th + (rnd() - 0.5) * 0.06);
             for (let k = 0; k < stack; k++) {
-              V.set(z.x - z.nx * (0.012 + d.d / 2 + r * (d.d + 0.012)), y + k * (d.h + 0.004), z.z - span / 2 + (c + 0.5) * (d.w + 0.012));
-              M4.compose(V, Q, S);
-              d.parts.forEach((pt, i) => {
-                const key = `${z.id}|${i}`;
-                if (!lists.has(key)) lists.set(key, { pt, id: z.id, m: [] });
-                PM.compose(PV.set(...pt.p), QI, PS.set(...pt.s));
-                lists.get(key).m.push(M4.clone().multiply(PM));
-              });
+              V.set(z.x - z.nx * back + tx * lat, y + k * (d.h + 0.004), z.z - z.nz * back + tz * lat);
+              out.push(M4.compose(V, Q, S).clone());
             }
           }
     }
-    for (const { pt, id, m } of lists.values()) {
-      const im = new THREE.InstancedMesh(GEO[pt.g], this._partMat(id, pt), m.length);
+    const mat = goodsMaterial();
+    this.displays = [];
+    for (const [id, m] of lists) {
+      const im = new THREE.InstancedMesh(productGeo(id), mat, m.length);
       m.forEach((mm, i) => im.setMatrixAt(i, mm));
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
       im.receiveShadow = true;
-      holder.add(im);
+      im.castShadow = false;
+      this.group.add(im);
+      this.displays.push(im);
     }
   }
 
   _buildTags() {
-    const holder = this.world.mall?.goods;
-    if (!holder) return;
-    const small = new THREE.PlaneGeometry(0.26, 0.13);
-    const card = new THREE.PlaneGeometry(0.56, 0.33);
-    const binCard = new THREE.PlaneGeometry(1.05, 0.46);
-    const mat = (tex) => new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.32, roughness: 0.8 });
-    const put = (geo, m, x, y, z, ry) => {
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.position.set(x, y, z);
-      mesh.rotation.y = ry;
-      holder.add(mesh);
-    };
+    const T = tagBatch();
     for (const z of MARKET.zones) {
-      const big = mat(priceTex(z.id, true));
       if (z.kind === 'bin') {
-        put(binCard, big, z.x, FY + 1.6, 11.115, Math.PI);
+        T.add(z.id, true, z.x, FY + 1.6, 11.115, Math.PI, 0.8, 0.46);
         continue;
       }
-      const ry = z.nx > 0 ? Math.PI / 2 : -Math.PI / 2;
-      const sm = mat(priceTex(z.id, false));
+      const { th } = axes(z);
+      const fx = z.x + z.nx * 0.035,
+        fz = z.z + z.nz * 0.035;
       if (z.kind === 'freezer') {
-        put(small, sm, z.x + 0.1, FY + MARKET.FLEVELS[2] - 0.06, z.z, ry);
-        put(card, big, MARKET.freezerFront + 0.02, FY + 2.34, z.z, ry);
+        T.add(z.id, false, z.x + 0.1, z.levels[2] - 0.07, z.z, th, 0.26, 0.13);
+        T.add(z.id, true, MARKET.freezerFront + 0.02, FY + 2.34, z.z, th, 0.5, 0.3);
+      } else if (z.kind === 'end') {
+        for (const y of z.levels) T.add(z.id, false, fx, y - 0.055, fz, th, 0.26, 0.13);
+        T.add(z.id, true, z.x, FY + 1.68, z.z + z.nz * 0.02, th, 0.56, 0.34);
       } else {
-        put(small, sm, z.x + z.nx * 0.04, FY + MARKET.LEVELS[2] - 0.055, z.z, ry);
-        put(small, sm, z.x + z.nx * 0.04, FY + MARKET.LEVELS[1] - 0.055, z.z, ry);
-        put(card, big, z.shelf + z.nx * 0.2, FY + 2.27, z.z, ry);
+        for (const y of z.levels) T.add(z.id, false, fx, y - 0.055, fz, th, 0.26, 0.13);
+        T.add(z.id, true, z.shelf + z.nx * 0.2, FY + 2.27, z.z, th, 0.56, 0.34);
       }
     }
+    this.tags = T.build();
+    this.group.add(this.tags);
+  }
+
+  /** Kirish yonidagi aravachalar: ikki qator, bir-biriga kiritib qo'yilgan (olganda biri yo'qoladi) */
+  _buildCorral() {
+    const geos = cartGeos();
+    const mats = cartMats();
+    this.cartGeo = geos;
+    this.corral = MARKET.corralRows.map((x) => {
+      const parts = Object.keys(geos).map((k) => {
+        const im = new THREE.InstancedMesh(geos[k], mats[k], CORRAL_N);
+        const m = new THREE.Matrix4();
+        for (let i = 0; i < CORRAL_N; i++) im.setMatrixAt(i, m.makeTranslation(x, FY, 6.0 + i * 0.3));
+        im.instanceMatrix.needsUpdate = true;
+        im.computeBoundingSphere();
+        im.castShadow = k !== 'net';
+        this.group.add(im);
+        return im;
+      });
+      return { x, n: CORRAL_N, parts };
+    });
+  }
+  _corralSet(row, n) {
+    row.n = n;
+    for (const im of row.parts) im.count = n;
+  }
+
+  _makeCart() {
+    const g = new THREE.Group();
+    const mats = cartMats();
+    for (const k of Object.keys(this.cartGeo)) {
+      const m = new THREE.Mesh(this.cartGeo[k], mats[k]);
+      m.castShadow = k !== 'net';
+      g.add(m);
+    }
+    return g;
   }
 
   // ─────────── aravacha ───────────
@@ -361,17 +181,41 @@ export class Market {
     return this.cart ? this.cart.items.reduce((s, it) => s + FOODS[it.id].price, 0) : 0;
   }
 
+  /** Aravacha (o'yinchi px,pz da, aravacha yo'nalishi cyaw) javon/devorga tegmaydimi — savatning 6 nuqtasi tekshiriladi */
+  _cartFree(px, pz, cyaw) {
+    const fx = Math.sin(cyaw),
+      fz = Math.cos(cyaw);
+    const st = this.world.street;
+    for (const a of [-0.4, 0.02, 0.45])
+      for (const b of [-0.21, 0.21]) {
+        const d = CART_D + a;
+        if (st.blocked(px + fx * d + fz * b, pz + fz * d - fx * b, 0.09)) return false;
+      }
+    return true;
+  }
+
   takeCart() {
     if (this.cart) return;
-    const group = makeCart();
+    const row = this.corral.reduce((a, b) => (b.n > a.n ? b : a));
+    if (!row.n) return this.world.hooks.onToast?.("🛒 Hozircha bo'sh aravacha yo'q");
+    this._corralSet(row, row.n - 1);
+    const group = this._makeCart();
     this.world.scene.add(group);
     this.cart = { group, items: [], heights: SLOTS.map(() => 0) };
-    this.cartYaw = this.world.street.yaw + Math.PI;
+    // aravachani bo'sh tomonga qo'yamiz (o'yinchi o'sha tomonga buriladi)
+    const st = this.world.street;
+    let yaw = st.yaw;
+    for (const o of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1, Math.PI])
+      if (this._cartFree(this.pos.x, this.pos.z, st.yaw + o + Math.PI)) {
+        yaw = st.yaw + o;
+        break;
+      }
+    st.yaw = yaw;
+    this.cartYaw = yaw + Math.PI;
     this._placeCart(1);
     // aravachani ko'rish uchun nigoh biroz pastga
-    const st = this.world.street;
     if (st.pitch > -0.22) st.pitch = -0.3;
-    this.world.hooks.onToast?.("🛒 Aravacha olindi. Javonga qarab E — mahsulotni solish, Q — oxirgisini qaytarish. Keyin kassaga boring");
+    this.world.hooks.onToast?.("🛒 Aravacha olindi. Istalgan mahsulotga qarab E — bitta dona aravachaga, Q — oxirgisini qaytarish. Keyin kassaga boring");
     this._changed();
   }
 
@@ -383,7 +227,11 @@ export class Market {
     if (this.scan) for (const it of this.scan.items) it.mesh.removeFromParent();
     this.scan = null;
     this.scanned = [];
-    if (this.cart) this.cart.group.removeFromParent();
+    if (this.cart) {
+      this.cart.group.removeFromParent();
+      const row = this.corral.reduce((a, b) => (b.n < a.n ? b : a));
+      this._corralSet(row, Math.min(CORRAL_N, row.n + 1));
+    }
     this.cart = null;
     this.stage = 'shop';
     this.busy = false;
@@ -394,19 +242,26 @@ export class Market {
   _placeCart(k) {
     const g = this.cart.group;
     const st = this.world.street;
-    this.cartYaw += angDiff(st.yaw + Math.PI, this.cartYaw) * k;
+    const px = this.pos.x,
+      pz = this.pos.z;
+    const diff = angDiff(st.yaw + Math.PI, this.cartYaw);
+    let next = this.cartYaw + diff * k;
+    // burilganda aravacha javonga kirib ketmasin: tegadigan bo'lsa — tegmaydigan eng katta burchakkacha
+    if (!this._cartFree(px, pz, next) && this._cartFree(px, pz, this.cartYaw)) {
+      let lo = 0,
+        hi = 1;
+      for (let i = 0; i < 6; i++) {
+        const mid = (lo + hi) / 2;
+        if (this._cartFree(px, pz, this.cartYaw + diff * k * mid)) lo = mid;
+        else hi = mid;
+      }
+      next = this.cartYaw + diff * k * lo;
+    }
+    this.cartYaw = next;
     const fx = Math.sin(this.cartYaw),
       fz = Math.cos(this.cartYaw);
-    g.position.set(this.pos.x + fx * CART_D, FY, this.pos.z + fz * CART_D);
+    g.position.set(px + fx * CART_D, FY, pz + fz * CART_D);
     g.rotation.y = this.cartYaw;
-  }
-
-  /** Aravacha shu nuqtada javon yoki devorga tegadimi */
-  _cartHit(px, pz, yaw) {
-    const fx = -Math.sin(yaw),
-      fz = -Math.cos(yaw);
-    const st = this.world.street;
-    return st.blocked(px + fx * CART_D, pz + fz * CART_D, 0.24) || st.blocked(px + fx * (CART_D + LEN / 2), pz + fz * (CART_D + LEN / 2), 0.2);
   }
 
   /** street.js yurishda so'raydi: o'yinchi (x, z) ga o'ta oladimi */
@@ -421,30 +276,45 @@ export class Market {
       }
       return true;
     }
-    const yaw = this.world.street.yaw;
-    return this._cartHit(x, z, yaw) && !this._cartHit(this.pos.x, this.pos.z, yaw);
+    return !this._cartFree(x, z, this.cartYaw) && this._cartFree(this.pos.x, this.pos.z, this.cartYaw);
   }
 
   // ─────────── mahsulot tanlash ───────────
-  /** O'yinchi qarab turgan mahsulot bo'limi */
+  /** O'yinchi qarab turgan mahsulot bo'limi: nigoh chizig'i bo'lim yuzasini kesib o'tgan joy */
   _target() {
     const [px, pz] = this._local();
     const yaw = this.world.street.yaw;
     const fx = -Math.sin(yaw),
       fz = -Math.cos(yaw);
     let best = null,
-      bs = -Infinity;
+      bt = 2.3;
     for (const z of MARKET.zones) {
-      // bo'limning eng yaqin nuqtasi (javon bo'ylab)
-      const qx = z.nx ? z.x : THREE.MathUtils.clamp(px, z.x - z.w / 2, z.x + z.w / 2);
-      const qz = z.nx ? THREE.MathUtils.clamp(pz, z.z - z.w / 2, z.z + z.w / 2) : z.z;
+      const dn = fx * z.nx + fz * z.nz; // nigoh yuzaga qarab ketyaptimi
+      if (dn > -0.25) continue;
+      const t = ((z.x - px) * z.nx + (z.z - pz) * z.nz) / dn;
+      if (t < 0.05 || t > bt) continue;
+      const hx = px + fx * t,
+        hz = pz + fz * t;
+      const { tx, tz } = axes(z);
+      if (Math.abs((hx - z.x) * tx + (hz - z.z) * tz) > z.w / 2 + 0.02) continue;
+      bt = t;
+      best = z;
+    }
+    if (best) return best;
+    // nigoh chetroqda bo'lsa — eng yaqin, ko'proq qaralgan bo'lim
+    let bs = -Infinity;
+    for (const z of MARKET.zones) {
+      const { tx, tz } = axes(z);
+      const l = THREE.MathUtils.clamp((px - z.x) * tx + (pz - z.z) * tz, -z.w / 2, z.w / 2);
+      const qx = z.x + tx * l,
+        qz = z.z + tz * l;
       const dx = qx - px,
         dz = qz - pz;
       const d = Math.hypot(dx, dz);
-      if (d > 2.1 || d < 0.05) continue;
+      if (d > 1.8 || d < 0.05) continue;
       if ((px - qx) * z.nx + (pz - qz) * z.nz < 0.15) continue; // bo'limning orqa tomonida
       const cos = (dx * fx + dz * fz) / d;
-      if (cos < 0.5) continue;
+      if (cos < 0.6) continue;
       const score = cos - d * 0.12;
       if (score > bs) {
         bs = score;
@@ -463,20 +333,7 @@ export class Market {
   _nearCorral() {
     const [px, pz] = this._local();
     const c = MARKET.corral;
-    return Math.hypot(px - c.x, pz - c.z) < 2.1;
-  }
-
-  _itemMesh(id) {
-    const d = PROD[id];
-    const g = new THREE.Group();
-    for (const pt of d.parts) {
-      const m = new THREE.Mesh(GEO[pt.g], this._partMat(id, pt));
-      m.position.set(...pt.p);
-      m.scale.set(...pt.s);
-      m.castShadow = true;
-      g.add(m);
-    }
-    return g;
+    return Math.hypot(px - c.x, pz - c.z) < 2.3;
   }
 
   pick(zone) {
@@ -486,11 +343,13 @@ export class Market {
       return;
     }
     const d = PROD[zone.id];
-    const mesh = this._itemMesh(zone.id);
+    const mesh = productMesh(zone.id);
     const [wx, wz] = MARKET.toWorld(zone.x - zone.nx * 0.15, zone.z - zone.nz * 0.15);
-    const from = new THREE.Vector3(wx, zone.kind === 'bin' ? FY + 0.95 : this.pos.y + 1.1, wz);
+    // mahsulot o'yinchining ko'z balandligiga yaqin tokchadan olinadi
+    const lv = zone.levels ? zone.levels.reduce((a, b) => (Math.abs(b - 1.05) < Math.abs(a - 1.05) ? b : a)) : FY + 0.95;
+    const from = new THREE.Vector3(wx, lv + 0.02, wz);
     mesh.position.copy(from);
-    mesh.rotation.y = this.cartYaw + (Math.random() - 0.5) * 0.6;
+    mesh.rotation.y = Math.atan2(zone.nx, zone.nz);
     this.world.scene.add(mesh);
     // aravachadagi eng past katak
     const H = this.cart.heights;
@@ -573,7 +432,7 @@ export class Market {
     // navbatdagi mahsulot aravachadan lentaga
     S.next -= dt;
     if (S.next <= 0 && S.queue.length) {
-      S.next = 0.55;
+      S.next = 0.5;
       const it = S.queue.pop();
       const from = new THREE.Vector3();
       it.mesh.getWorldPosition(from);
@@ -680,7 +539,7 @@ export class Market {
     const z = this._target();
     if (z) {
       const it = FOODS[z.id];
-      return this.cart ? `E — ${it.emoji} ${it.name} · $${it.price} → aravachaga` : `${it.emoji} ${it.name} · $${it.price} — avval kirish yonidan aravacha oling`;
+      return this.cart ? `E — ${it.emoji} ${it.name} · $${it.price} → aravachaga (1 dona)` : `${it.emoji} ${it.name} · $${it.price} — avval kirish yonidan aravacha oling`;
     }
     if (this._nearCorral()) return this.cart ? (this.cart.items.length ? null : 'E — 🛒 aravachani joyiga qaytarish') : 'E — 🛒 aravacha olish';
     return this.cart ? null : '🛒 Xarid uchun kirish yonidagi aravachani oling';
@@ -730,11 +589,32 @@ export class Market {
     };
   }
 
+  /** City Mall ichida yurganda — ship chiroqlari (eng yaqin 3 tasi) va yumshoq umumiy yorug'lik; tunda kuchliroq */
+  lights(pos, night = 0) {
+    const mall = this.world.mall;
+    if (!pos || !mall?.inside(pos.x, pos.z)) return null;
+    const [lx, lz] = MARKET.toLocal(pos.x, pos.z);
+    const gx = Math.round((lx + 1.5) / 5) * 5 - 1.5,
+      gz = Math.round((lz - 0.5) / 5) * 5 + 0.5;
+    const spots = [
+      [gx, gz],
+      [gx + (lx > gx ? 5 : -5), gz],
+      [gx, gz + (lz > gz ? 5 : -5)],
+    ].map(([x, z]) => {
+      const [wx, wz] = MARKET.toWorld(x, z);
+      return new THREE.Vector3(wx, FY + 5.4, wz);
+    });
+    return { spots, power: 7 + night * 14, dist: 14, ambient: 0.5 + night * 0.55 };
+  }
+
   _changed() {
     this.world.street?.emit();
   }
 
-  update(dt) {
+  update(dt, cam) {
+    // javondagi minglab mahsulot faqat yaqinda chiziladi
+    const near = !cam || cam.distanceTo(this.center) < 75;
+    if (this.group.visible !== near) this.group.visible = near;
     const st = this.world.street;
     if (!st?.active || st.driving) {
       if (this.cart) this.drop();
@@ -743,7 +623,7 @@ export class Market {
     const inside = this.inMarket();
     if (inside && !this.hinted && !this.cart) {
       this.hinted = true;
-      this.world.hooks.onToast?.('🛒 SENSEY MARKET: kirish yonidagi aravachani oling (E), javonlardan mahsulot tanlang va kassada to\'lang');
+      this.world.hooks.onToast?.("🛒 SENSEY MARKET: kirish yonidagi aravachani oling (E), istalgan mahsulotni tanlang va kassada to'lang");
     }
     if (!this.cart) return;
     // bo'sh aravacha bilan do'kondan chiqildi — o'zi joyiga qaytadi
@@ -777,4 +657,3 @@ export class Market {
     }
   }
 }
-

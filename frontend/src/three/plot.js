@@ -5,6 +5,12 @@ import { makePlan, floorY, FLOOR_H } from './plan.js';
 import { PLOT_D, PLOT_W } from './layout.js';
 import { makePlotSign } from './city.js';
 import { rng } from './textures.js';
+import { matVariant } from './materials.js';
+
+/** Hovlidagi mashina turargohi (lokal: o'ng old burchakda, uy hech qachon bu yerga yetmaydi — eng keng uy ham x < 10.1) */
+const PAD = { x1: PLOT_W / 2 - 9.6, x2: PLOT_W / 2 - 2.2, z1: PLOT_D / 2 - 6.6, z2: PLOT_D / 2 - 0.3 };
+let padSign = null;
+const PAD_BAYS =[PAD.x1 + (PAD.x2 - PAD.x1) / 4, PAD.x1 + (3 * (PAD.x2 - PAD.x1)) / 4];
 
 /** Uyning uchastka ichidagi joylashuvi (lokal koordinatalarda, old tomoni +z) */
 export function housePlacement(plan) {
@@ -45,6 +51,9 @@ export function buildBuilding(plot, property) {
     const inside = g.cars === 1 ? [(gx1 + gx2) / 2] : [gx1 + 1.75, gx2 - 1.75];
     for (const x of inside) parked.push({ x, z: hz + (g.z1 + g.z2) / 2 + 0.2, ry: 0, garage: true });
   }
+  // hovlidagi ochiq turargoh (2 joy, uyning o'ng tomonida — buildLot chizadi)
+  const rp = rng(plot.id * 389 + 11);
+  for (const x of PAD_BAYS) if (rp() < 0.38) parked.push({ x, z: PAD.z2 - 3.3, ry: Math.PI + (rp() - 0.5) * 0.08 });
 
   const building = new THREE.Group();
   building.name = 'building';
@@ -102,7 +111,7 @@ export function buildLot(lot, trees, plot, property, plan) {
   const fd = plan.frontDoor;
 
   // old tomondagi past to'siq (yo'lak va mashina yo'li uchun bo'shliq qoldirib)
-  const gaps = [[hx + fd.x - 1.2, hx + fd.x + 1.2]];
+  const gaps = [[hx + fd.x - 1.2, hx + fd.x + 1.2], [PAD.x1 - 0.1, PAD.x2 + 0.1]];
   if (plan.garage) gaps.push([hx + plan.garage.x1 - 0.3, hx + plan.garage.x2 + 0.3]);
   gaps.sort((a, b) => a[0] - b[0]);
   let cur = -hw + 0.2;
@@ -129,6 +138,17 @@ export function buildLot(lot, trees, plot, property, plan) {
     lot.boxB('pavers', gx2 - gx1 + 0.6, 0.05, hd - front, (gx1 + gx2) / 2, 0, (front + hd) / 2);
   }
   for (let x = hx - plan.W / 2 + 0.8; x < hx + fd.x - 1.4; x += 1.6) tree('bush', x, front + 0.9, 0.6);
+
+  // mashinalar uchun ochiq turargoh: plitka, oq chiziqlar, g'ildirak to'xtatgichlar va kichik "P" belgisi
+  {
+    const { x1, x2, z1, z2 } = PAD;
+    const cz = (z1 + z2) / 2;
+    lot.boxB('pavers', x2 - x1, 0.05, z2 - z1, (x1 + x2) / 2, 0, cz);
+    for (const x of [x1 + 0.08, (x1 + x2) / 2, x2 - 0.08]) lot.box('roadLine', 0.1, 0.012, z2 - z1 - 1.0, x, 0.056, cz + 0.45);
+    for (const x of PAD_BAYS) lot.boxB('curb', 1.6, 0.1, 0.18, x, 0.05, z1 + 0.55);
+    lot.cyl('metalBlack', 0.035, 0.035, 1.6, x2 + 0.35, 0.8, z1 + 0.4, 8);
+    lot.box((padSign ||= matVariant('cabinetWhite', 0x1d5fbf, { roughness: 0.5 })), 0.42, 0.42, 0.03, x2 + 0.35, 1.62, z1 + 0.4);
+  }
 
   // orqa hovli: basseyn yoki terrasa
   const back = hz + plan.zB;
@@ -185,7 +205,8 @@ export function buildLot(lot, trees, plot, property, plan) {
   // hovlidagi daraxtlar
   tree('round', -hw + 3.5, -hd + 3.5, 1.05);
   tree('round', hw - 4, -hd + 4, 0.95);
-  tree(r() < 0.5 ? 'tall' : 'round', hw - 3.5, hd - 4, 0.85);
+  const front2 = r() < 0.5 ? 'tall' : 'round'; // (o'ng old burchakda endi turargoh — daraxt yo'q, tasodif ketma-ketligi saqlanadi)
+  void front2;
   tree('tall', -hw + 2.5, hd - 3, 0.8);
   if (!plan.garage || hx + plan.garage.x2 < hw - 9) tree('round', hw - 8, 0, 0.9);
 }

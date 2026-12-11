@@ -40,7 +40,7 @@ const FIXED = { taxi: [0xf2c230], bus: [0xd23a2a, 0x2c6fb7, 0xf2f2f0, 0x2f8a55] 
 const ROAD_MIX = ['sedan', 'suv', 'hatch', 'taxi', 'sport', 'coupe', 'van', 'pickup', 'sedan', 'bus', 'suv', 'hatch', 'coupe', 'sedan', 'taxi', 'pickup', 'sport', 'suv', 'van', 'hatch'];
 // hovlilarda turadiganlar (avtobus va taksisiz)
 const PARK_MIX = ['sedan', 'suv', 'sport', 'coupe', 'hatch', 'pickup', 'suv', 'sedan', 'van', 'coupe', 'hatch'];
-const MAX = 240;
+const MAX = 320; // (turargohlardagi mashinalar ham shu hisobda)
 const SPORT_LOD = 70; // m: shundan uzoqda sport mashina yengil modelda
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0); // alohida kuzovi bor mashinaning instancing nusxasi ko'rinmaydi
 
