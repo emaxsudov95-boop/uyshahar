@@ -17,6 +17,7 @@ import { FISH, FOODS, MEALS, OSH_MENU, fineAmount, holdLeft, jobReward } from '.
 import { fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
 import { touchControls } from './ui/touch.js';
 import { marketHud, receiptDialog } from './ui/market.js';
+import { coachPanel } from './ui/coach.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
 
@@ -201,7 +202,11 @@ const actions = {
     actions.deselect();
   },
   nav(name) {
-    if (name === 'how') return openHow();
+    if (name === 'how')
+      return openHow(() => {
+        coachUI?.restart(); // yo'riqnomani boshidan ko'rsatish va ko'chaga chiqish
+        if (!world.street.active) actions.enterStreet();
+      });
     actions.enterCity();
     topbar.setNav(name);
     if (name === 'list') list.collapse(false);
@@ -790,6 +795,7 @@ async function payJobs() {
 let minimap = null; // o'yin xaritasi (ko'chada burchakda turadi)
 let touchUI = null; // telefon/planshet uchun sensorli boshqaruv
 let marketUI = null; // Sensey Market: aravacha ro'yxati va kassa cheki
+let coachUI = null; // birinchi ko'chaga chiqishdagi 3 qadamli yo'riqnoma
 world = new World(document.getElementById('scene'), pins, {
   onSelect: (p) => actions.select(p._id),
   onHover: () => {},
@@ -817,6 +823,7 @@ world = new World(document.getElementById('scene'), pins, {
     streetUI.render(s);
     touchUI?.render(s);
     marketUI?.render(s);
+    coachUI?.render(s);
     minimap?.setActive(!!s);
     for (const el of [topbar.el, list.el, list.openBtn, offlineChip, walletUI.el, friendsUI.el]) el.style.visibility = s ? 'hidden' : '';
   },
@@ -1016,6 +1023,8 @@ touchUI = touchControls(world);
 if (touchUI.el) app.append(touchUI.el);
 marketUI = marketHud({ removeLast: () => world.market.removeLast() });
 app.append(marketUI.el);
+coachUI = coachPanel(world);
+app.append(coachUI.el);
 
 function updateModelChip(p = progress) {
   if (p.total && p.loaded >= p.total) {

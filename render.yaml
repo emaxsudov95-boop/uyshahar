@@ -27,6 +27,11 @@ services:
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
+    headers:
+      # telefonga ilova sifatida o'rnatish uchun manifest to'g'ri turda berilsin
+      - path: /manifest.webmanifest
+        name: Content-Type
+        value: application/manifest+json
     routes:
       - type: rewrite
         source: /api/*

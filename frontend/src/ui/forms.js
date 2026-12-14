@@ -348,7 +348,7 @@ async function renderListingForm(pane, m, ctx, edit = null) {
 }
 
 // ─────────────────────────── Qanday ishlaydi ───────────────────────────
-export function openHow() {
+export function openHow(onCoach) {
   const step = (n, t, d) => `<div class="flex gap-4"><div class="font-serif text-4xl text-sand-300 w-8">${n}</div><div><div class="font-semibold">${t}</div><div class="text-sm text-mute mt-1">${d}</div></div></div>`;
   const el = h(`<div class="p-8">
     <div class="text-[11px] uppercase tracking-[0.3em] text-[#ff6fae]">Sensey City</div>
@@ -360,6 +360,13 @@ export function openHow() {
       ${step(4, "Ko'rishga yoziling", "Yoqqan uyni sevimlilarga qo'shing va agent bilan uchrashuvga ariza qoldiring.")}
     </div>
     <div class="mt-7 text-xs text-mute">Kun vaqtini (kunduz, oqshom, tun) yuqoridagi tugmalar bilan o'zgartiring — tunda derazalar va ko'cha chiroqlari yonadi.</div>
+    ${onCoach ? `<button data-coach class="btn btn-primary w-full mt-6">🚶 Ko'chada o'yin yo'riqnomasini boshlash</button>` : ''}
   </div>`);
-  modal(el, { width: 'max-w-lg' });
+  const m = modal(el, { width: 'max-w-lg' });
+  const cb = el.querySelector('[data-coach]');
+  if (cb)
+    cb.onclick = () => {
+      m.close();
+      onCoach();
+    };
 }

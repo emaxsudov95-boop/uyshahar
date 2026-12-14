@@ -616,6 +616,48 @@ select.field option {
 .dash-cond { font-size: 10px; display: flex; gap: 6px; justify-content: center; }
 @keyframes dash-blink { to { opacity: 0.25; } }
 
+/* ─── Birinchi kirishdagi yo'riqnoma (3 qadam) ─── */
+.coach {
+  position: fixed; right: 20px; top: 96px; z-index: 23; width: 340px; max-width: calc(100vw - 40px);
+  border-radius: 20px; padding: 14px 16px 12px; font-size: 13px; color: #f3ede2;
+  border-top: 3px solid #ff6fae; animation: coachIn 0.35s ease-out;
+}
+@keyframes coachIn { from { opacity: 0; transform: translateY(-8px) scale(0.98); } }
+.coach-head { display: flex; align-items: center; gap: 10px; }
+.coach-icon { font-size: 28px; line-height: 1; width: 36px; text-align: center; }
+.coach-count { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #ff9fc9; font-weight: 700; }
+.coach-title { font-family: 'Cormorant Garamond', serif; font-size: 22px; line-height: 1.1; font-weight: 600; }
+.coach-skip { align-self: flex-start; font-size: 11px; color: rgba(255, 255, 255, 0.55); padding: 2px 4px; white-space: nowrap; }
+.coach-skip:hover { color: #fff; }
+.coach-body { margin-top: 10px; line-height: 1.6; color: rgba(243, 237, 226, 0.88); }
+.coach-body b { color: #fff; }
+.coach-key { display: inline-block; padding: 0 6px; margin: 0 1px; border-radius: 5px; background: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 700; font-size: 12px; }
+.coach-goal { margin-top: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.05); }
+.coach-goal-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; }
+.coach-ok { color: #7fd69b; font-weight: 800; font-size: 15px; }
+.coach-bar { margin-top: 6px; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.coach-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #ff6fae, #ffd36b); transition: width 0.25s ease-out; }
+.coach-pass .coach-bar i { background: #7fd69b; }
+.coach-pass .coach-goal { background: rgba(127, 214, 155, 0.14); }
+.coach-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; min-height: 8px; }
+.coach-dots { display: flex; gap: 5px; }
+.coach-dots i { width: 7px; height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); transition: background 0.2s, width 0.2s; }
+.coach-dots i.on { background: #ff6fae; width: 18px; }
+/* telefonda — ixcham, joystik va tugmalarga tegmaydi (ekranning tepa o'rtasida) */
+html.touch .coach {
+  /* tepadagi hamyon va tugmalar qatoridan pastda, minixarita va o'ngdagi tugmalar orasida */
+  right: auto; left: 50%; transform: translateX(-50%); top: calc(64px + env(safe-area-inset-top));
+  width: min(340px, calc(100vw - 280px)); min-width: 250px; padding: 8px 12px 8px; font-size: 12px; animation: none;
+}
+html.touch .coach-icon { font-size: 22px; width: 28px; }
+html.touch .coach-title { font-size: 18px; }
+html.touch .coach-body { margin-top: 6px; line-height: 1.45; }
+html.touch .coach-goal { margin-top: 6px; padding: 6px 8px; }
+html.touch .coach-foot { margin-top: 6px; }
+@media (orientation: portrait) and (max-width: 640px) {
+  html.touch .coach { width: calc(100vw - 20px); top: calc(196px + env(safe-area-inset-top)); } /* minixaritadan pastda */
+}
+
 /* ─── Sensey Market: aravacha ro'yxati va kassa cheki ─── */
 .mk-hud {
   position: fixed; right: 20px; top: 96px; z-index: 22; width: 262px; border-radius: 18px; padding: 12px 14px;
