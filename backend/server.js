@@ -94,4 +94,8 @@ async function connectWithRetry() {
     setTimeout(connectWithRetry, 15000);
   }
 }
+// Ushlanmagan xatolar jarayonni to'xtatmasin, logda ko'rinsin
+process.on('unhandledRejection', (e) => console.error('Ushlanmagan xato:', e));
+mongoose.connection.on('error', (e) => console.error('MongoDB xatosi:', e.message));
+
 connectWithRetry();

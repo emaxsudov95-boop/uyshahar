@@ -48,17 +48,22 @@ export function initRealtime(httpServer, origins) {
     };
 
     socket.on('room:join', async () => {
-      const u = socket.data.user;
-      if (!u) return;
-      const fresh = await User.findById(u._id).select('name room');
-      const room = fresh?.room && (await Room.findById(fresh.room));
-      if (!room) return;
-      leave();
-      socket.data.room = room.code;
-      socket.join('room:' + room.code);
-      if (!online.has(room.code)) online.set(room.code, new Map());
-      online.get(room.code).set(String(u._id), u.name);
-      io.to('room:' + room.code).emit('room:online', onlineInRoom(room.code));
+      // Baza bir lahza uzilsa ham xato serverni yiqitmasin
+      try {
+        const u = socket.data.user;
+        if (!u) return;
+        const fresh = await User.findById(u._id).select('name room');
+        const room = fresh?.room && (await Room.findById(fresh.room));
+        if (!room) return;
+        leave();
+        socket.data.room = room.code;
+        socket.join('room:' + room.code);
+        if (!online.has(room.code)) online.set(room.code, new Map());
+        online.get(room.code).set(String(u._id), u.name);
+        io.to('room:' + room.code).emit('room:online', onlineInRoom(room.code));
+      } catch (e) {
+        console.error('room:join xatosi:', e.message);
+      }
     });
 
     socket.on('room:leave', leave);
