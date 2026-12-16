@@ -13,12 +13,20 @@ import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
 import { setupInstall } from './ui/install.js';
+import { hasWebGL, showNoWebGL } from './ui/noWebgl.js';
+import { firstVisitGuide } from './ui/firstGuide.js';
 import { FISH, FOODS, MEALS, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
 import { fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
 import { touchControls } from './ui/touch.js';
 import { marketHud, receiptDialog } from './ui/market.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
+
+// 3D grafika ishlamasa — qotib qolgan yuklanish o'rniga tushunarli ekran ko'rsatib, shu yerda to'xtaymiz
+if (!hasWebGL()) {
+  showNoWebGL();
+  throw new Error('WebGL2 mavjud emas');
+}
 
 setupInstall(); // kompyuter/telefonga ilova sifatida o'rnatish (PWA)
 
@@ -216,6 +224,7 @@ const actions = {
       introUI?.hide();
       list.el.style.display = '';
       world.controls.autoRotate = false;
+      firstVisitGuide({ onMore: openHow });
     }
     if (showList) list.collapse(false);
   },
