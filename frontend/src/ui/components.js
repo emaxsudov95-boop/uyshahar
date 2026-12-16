@@ -84,6 +84,7 @@ export function loader() {
     <div class="w-56 h-[2px] bg-white/10 rounded-full mt-6 overflow-hidden"><div class="loader-bar h-full w-[8%]"></div></div>
   </div>`);
   document.body.appendChild(el);
+  document.getElementById('boot-splash')?.remove(); // index.html dagi dastlabki ekran o'rnini shu egallaydi
   return {
     set(p) {
       el.querySelector('.loader-bar').style.width = `${Math.round(8 + p * 92)}%`;

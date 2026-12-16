@@ -10,6 +10,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { setAnisotropy } from './textures.js';
 import { setNightFactor, setInteriorEnv, animateMaterials } from './materials.js';
 import { IS_MOBILE, LOW_SPEC, gpuTier } from '../device.js';
+import { showNoWebGL } from '../ui/noWebgl.js';
 
 // GTAO pass shaffof obyektlarni (shisha) hisobga olmasin
 class CleanGTAOPass extends GTAOPass {
@@ -35,7 +36,12 @@ export const TIMES = {
 export class Engine {
   constructor(canvas) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    try {
+      this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    } catch (e) {
+      showNoWebGL(); // 3D ishga tushmadi — qotib qolgan yuklanish o'rniga tushunarli ekran
+      throw e;
+    }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
