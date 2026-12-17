@@ -3,6 +3,7 @@ import { store, filtered } from '../store.js';
 import { ICONS, STATUS, STYLE_NAMES, esc, fmtPrice, h, isMine, money, placeLabel, towerName } from '../utils.js';
 import { citySalePrice, holdLeft } from '../../../backend/game/rules.js';
 import { installApp, onInstallChange } from './install.js';
+import { IS_TOUCH } from '../device.js';
 
 const GRADIENTS = {
   modern: 'linear-gradient(135deg,#d9cdb8,#8a7a63)',
@@ -69,7 +70,7 @@ export function header(actions) {
             </div>
           </div>
           <div class="menu-sep"></div>
-          <button class="menu-item" data-install><span class="menu-ic">📲</span><span><b>Kompyuterga o'rnatish</b><small>Ish stolida Sensey City belgisi</small></span></button>
+          <button class="menu-item" data-install><span class="menu-ic">📲</span><span><b>${IS_TOUCH ? "Telefonga o'rnatish" : "Kompyuterga o'rnatish"}</b><small>${IS_TOUCH ? 'Bosh ekranda Sensey City belgisi' : 'Ish stolida Sensey City belgisi'}</small></span></button>
           <button class="menu-item" data-nav="how"><span class="menu-ic">❓</span><span><b>Qanday ishlaydi?</b><small>Qisqa qo'llanma</small></span></button>
         </div>
       </div>
@@ -471,8 +472,8 @@ export function tourPanel(actions) {
       </div>
       <div class="text-[10px] text-mute mt-2 leading-snug">Yashil nuqta — sotuvda. Tugmani bosing — lift yuradi.</div>
     </div>
-    <div class="pe absolute left-1/2 -translate-x-1/2 bottom-5 w-[min(1240px,calc(100vw-2.5rem))] glass rounded-[22px] p-3 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2">
-      <div class="pl-3 min-w-[190px] flex-1 xl:flex-none">
+    <div class="tour-bar pe absolute left-1/2 -translate-x-1/2 bottom-5 w-[min(1240px,calc(100vw-2.5rem))] glass rounded-[22px] p-3 flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2">
+      <div class="tour-info pl-3 min-w-[190px] flex-1 xl:flex-none">
         <div data-room class="font-serif text-[30px] leading-none"></div>
         <div data-sub class="text-[11px] uppercase tracking-[0.2em] text-mute mt-1.5"></div>
       </div>
@@ -481,7 +482,7 @@ export function tourPanel(actions) {
         <div data-rooms class="flex-1 min-w-0 flex gap-1.5 overflow-x-auto scroll-thin py-1"></div>
         <button data-next class="w-9 h-9 shrink-0 rounded-full btn-ghost flex items-center justify-center">${ICONS.arrowR}</button>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0 flex-wrap">
+      <div class="tour-btns flex items-center gap-1.5 shrink-0 flex-wrap">
         <div data-floors class="flex gap-1"></div>
         <button data-light class="btn btn-ghost !py-2.5" title="Svet tugmasi (L)">💡 <span>Svet</span></button>
         <div class="relative">
@@ -639,7 +640,7 @@ export function intro(actions) {
     </div>
   </div>`);
   el.querySelector('[data-go]').onclick = () => actions.enterCity();
-  el.querySelector('[data-list]').onclick = () => actions.enterCity(true);
+  el.querySelector('[data-list]').onclick = () => actions.nav('list');
   return {
     el,
     stats(s) {

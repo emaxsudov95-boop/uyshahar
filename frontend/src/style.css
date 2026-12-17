@@ -658,6 +658,12 @@ html.touch .coach-foot { margin-top: 6px; }
   html.touch .coach { width: calc(100vw - 20px); top: calc(196px + env(safe-area-inset-top)); } /* minixaritadan pastda */
 }
 
+/* yo'riqnoma ochiq payt o'yin yozuvi (E — ...) uning ostida qolmasin */
+html.touch.coach-on .street-ui [data-prompt] { top: auto; bottom: calc(96px + env(safe-area-inset-bottom)); }
+@media (orientation: portrait) and (max-width: 640px) {
+  html.touch.coach-on .street-ui [data-prompt] { top: auto; bottom: calc(250px + env(safe-area-inset-bottom)); }
+}
+
 /* ─── Sensey Market: aravacha ro'yxati va kassa cheki ─── */
 .mk-hud {
   position: fixed; right: 20px; top: 96px; z-index: 22; width: 262px; border-radius: 18px; padding: 12px 14px;
@@ -891,3 +897,57 @@ html.touch .minimap-chip { display: none; }
 /* Sensey City brendi: logotipdagi pushti rang va so'z belgisi */
 .brand-word { font-family: 'Exo 2', Manrope, sans-serif; font-weight: 700; font-size: 21px; letter-spacing: 0.14em; color: #f4f1ec; }
 .brand-word span { color: #ff3d9a; }
+
+/* ─── Telefon: sarlavha, menyu, yon panellar va uy ichi paneli ekranga sig'adi ─── */
+@media (max-width: 640px) {
+  header { padding: calc(10px + env(safe-area-inset-top)) 10px 10px !important; gap: 8px !important; }
+  header [data-home] > div { display: none; } /* tor ekranda — faqat logotip */
+  .topbar { position: relative; gap: 0; padding: 4px; }
+  .topbar .topbar-btn { padding: 0 0.7rem; font-size: 0.8rem; gap: 0.4rem; }
+  [data-menu-wrap] { position: static !important; } /* menyu butun panel kengligida ochiladi */
+  .menu-drop { left: auto; right: 0; width: calc(100vw - 20px); max-height: calc(100dvh - 84px); transform-origin: top right; }
+  aside.glass { left: 10px !important; right: 10px !important; width: auto !important; max-width: none !important; top: calc(72px + env(safe-area-inset-top)) !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important; }
+}
+@media (max-width: 360px) {
+  .topbar-div { display: none; }
+  .topbar .topbar-btn { padding: 0 0.5rem; font-size: 0.75rem; }
+}
+/* yotqizilgan telefon: balandlik kam — panellar deyarli butun balandlikda va to'liq aylantiriladi */
+@media (max-height: 560px) {
+  header { padding-top: 8px !important; padding-bottom: 8px !important; }
+  aside.glass { top: 64px !important; bottom: 8px !important; overflow-y: auto !important; }
+  aside.glass > * { flex-shrink: 0; }
+  aside.glass > .overflow-y-auto { overflow: visible; flex: none; }
+  .menu-drop { max-height: calc(100dvh - 76px); }
+}
+@media (max-width: 640px), (max-height: 560px) {
+  .offline-chip { top: auto !important; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 5 !important; white-space: nowrap; font-size: 11px; max-width: calc(100vw - 20px); }
+}
+
+/* ─── Telefonda uy ichi (3D tur) paneli: hamma tugmalar ko'rinadi ─── */
+html.touch .tour-btns [data-game] { display: none !important; } /* sichqoncha rejimi — faqat kompyuterda */
+@media (max-width: 640px), (max-height: 560px) {
+  .tour-bar { width: calc(100vw - 20px) !important; bottom: calc(10px + env(safe-area-inset-bottom)) !important; padding: 8px 10px !important; gap: 6px 10px !important; }
+  .tour-btns { flex: 1 1 100%; min-width: 0; gap: 5px !important; }
+  .tour-btns .btn { padding: 7px 10px !important; font-size: 12px; min-height: 0; }
+  .tour-btns [data-light] span { display: none; }
+  .tour-info { padding-left: 4px !important; min-width: 0 !important; }
+  .tour-info [data-room] { font-size: 22px; }
+  .tour-info [data-sub] { margin-top: 3px; font-size: 9px; letter-spacing: 0.12em; }
+  [data-lprompt], [data-kprompt], [data-sleep] { bottom: 215px !important; white-space: nowrap; font-size: 12px !important; }
+}
+@media (max-height: 560px) {
+  .tour-info { flex: 0 1 auto !important; max-width: 170px; }
+  .tour-info [data-sub] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tour-btns { flex: 1 1 0; justify-content: flex-end; }
+  [data-lprompt], [data-kprompt], [data-sleep] { bottom: 125px !important; }
+}
+
+/* ─── Telefonda bildirishnoma: joystik va tugmalar ustiga tushmaydi, matni keng va ixcham ─── */
+html.touch .toast-wrap { width: max-content; max-width: min(360px, calc(100vw - 24px)); bottom: calc(96px + env(safe-area-inset-bottom)); pointer-events: none; }
+html.touch .toast-wrap .toast { pointer-events: none; border-radius: 16px; font-size: 12.5px; line-height: 1.35; padding: 8px 14px 8px 11px; }
+html.touch .toast-wrap .toast > span:first-child { flex-shrink: 0; }
+@media (orientation: portrait) and (max-width: 640px) {
+  html.touch .toast-wrap { bottom: calc(340px + env(safe-area-inset-bottom)); }
+  html.touch.coach-on .t-rotate { top: auto; bottom: calc(190px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+}

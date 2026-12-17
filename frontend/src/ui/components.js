@@ -4,7 +4,7 @@ import { h, ICONS } from '../utils.js';
 let toastWrap;
 export function toast(message, type = 'ok') {
   if (!toastWrap) {
-    toastWrap = h('<div class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>');
+    toastWrap = h('<div class="toast-wrap fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>');
     document.body.appendChild(toastWrap);
   }
   const color = type === 'error' ? 'bg-bad' : type === 'warn' ? 'bg-warn' : 'bg-ok';

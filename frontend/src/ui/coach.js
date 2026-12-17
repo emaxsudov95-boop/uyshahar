@@ -92,6 +92,12 @@ export function coachPanel(world) {
   let passing = false; // qadam bajarildi — "✓" ko'rsatilib, keyingisiga o'tilmoqda
   let timer = 0;
 
+  // telefonda o'yin yozuvi (E — ...) yo'riqnoma ostida qolmasin: style.css uni pastroqqa suradi
+  const show = (on) => {
+    el.style.display = on ? '' : 'none';
+    document.documentElement.classList.toggle('coach-on', on);
+  };
+
   const mode = (s) => (s?.pad ? 'pad' : IS_TOUCH ? 'touch' : 'kb');
 
   const finish = () => {
@@ -99,7 +105,7 @@ export function coachPanel(world) {
     markSeen();
     clearInterval(timer);
     timer = 0;
-    el.style.display = 'none';
+    show(false);
   };
 
   const draw = () => {
@@ -169,7 +175,7 @@ export function coachPanel(world) {
         walkFrom = null;
       } else if (!timer) timer = setInterval(tick, 200);
       last = s || null;
-      el.style.display = hide ? 'none' : '';
+      show(!hide);
       if (!hide && !passing) draw();
     },
     /** Yo'riqnomani boshidan qayta ko'rsatish ("Qanday ishlaydi?" oynasidan) */
@@ -180,7 +186,7 @@ export function coachPanel(world) {
       passing = false;
       active = true;
       if (last) {
-        el.style.display = '';
+        show(true);
         draw();
       }
     },

@@ -21,6 +21,9 @@ import { coachPanel } from './ui/coach.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
 
+/** Kichik ekran (telefon): tik yoki yotqizilgan holatda */
+const SMALL = () => innerWidth <= 640 || innerHeight <= 560;
+
 setupInstall(); // kompyuter/telefonga ilova sifatida o'rnatish (PWA)
 
 // Server ishlamaganda ko'rsatiladigan demo ma'lumotlar (backend'dagi boshlang'ich ma'lumotlar bilan bir xil)
@@ -222,7 +225,7 @@ const actions = {
       list.el.style.display = '';
       world.controls.autoRotate = false;
     }
-    if (showList) list.collapse(false);
+    if (showList) list.collapse(SMALL()); // telefonda ro'yxat shaharni to'sib qo'ymasin — tugma bilan ochiladi
   },
 
   // ── Minoralar (Sensey Tower, Markaz Tower, biznes markaz): qavatlar ro'yxati ──
@@ -687,7 +690,7 @@ setInterval(() => {
   if (p && isMine(p, store.get().user) && holdLeft(p) > 0 && !detail.el.contains(document.activeElement)) detail.refresh();
 }, 20000);
 
-const offlineChip = h(`<div class="pe absolute left-1/2 -translate-x-1/2 top-[84px] z-20 glass rounded-full px-4 py-2 text-xs text-warn hidden items-center gap-2">
+const offlineChip = h(`<div class="offline-chip pe absolute left-1/2 -translate-x-1/2 top-[84px] z-20 glass rounded-full px-4 py-2 text-xs text-warn hidden items-center gap-2">
   <span class="w-1.5 h-1.5 rounded-full bg-warn"></span>Server bilan aloqa yo'q — demo ma'lumotlar ko'rsatilmoqda</div>`);
 const modelChip = h(`<div class="absolute right-5 bottom-5 z-10 glass rounded-full px-4 py-2 text-[11px] text-sand-100/80 flex items-center gap-2 transition-opacity duration-700">
   <span class="w-3 h-3 rounded-full border-2 border-sand-300 border-t-transparent animate-spin"></span><span data-t>Odamlar va mashinalar yuklanmoqda…</span></div>`);
