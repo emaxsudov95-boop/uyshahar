@@ -106,6 +106,7 @@ export class People {
     this.list = [];
     this.routes = routes();
     this.types = [];
+    this.avatars = []; // yaratilgan barcha odam modellari (piyodalar, do'stlar, ishchilar, o'yinchi) — soyalar uchun
   }
 
   async load() {
@@ -180,7 +181,17 @@ export class People {
       idle.play();
       idle.setEffectiveWeight(0);
     }
-    return { obj, mixer, walk, idle, clipSpeed: T.clipSpeed, type: T };
+    // oyoq suyaklari — oyoq ostidagi kontakt soya uchun (contactShadows.js)
+    const av = { obj, mixer, walk, idle, clipSpeed: T.clipSpeed, type: T, footL: obj.getObjectByName('Bip01_L_Foot'), footR: obj.getObjectByName('Bip01_R_Foot') };
+    this.avatars.push(av);
+    return av;
+  }
+
+  /** Endi kerak bo'lmagan odam modeli (ko'rinishi almashgan do'st yoki o'yinchi) */
+  dropAvatar(av) {
+    const i = this.avatars.indexOf(av);
+    if (i >= 0) this.avatars.splice(i, 1);
+    av?.obj.parent?.remove(av.obj);
   }
 
   _spawn(count) {

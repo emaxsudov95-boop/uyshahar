@@ -329,6 +329,7 @@ const gDeg = (frac) => G0 + Math.max(0, Math.min(1.04, frac)) * 270;
 export function streetPanel(actions) {
   const el = h(`<div class="street-ui absolute inset-0 z-20 pointer-events-none${IS_TOUCH ? ' st-touch' : ''}" style="display:none">
     <div class="absolute left-1/2 -translate-x-1/2 top-24 glass rounded-full px-5 py-2.5 text-sm font-semibold text-sand-50 transition-opacity" data-prompt style="opacity:0"></div>
+    <div data-cc class="cc" aria-live="polite"><span data-cc-name class="cc-name"></span><span data-cc-text></span></div>
     <div data-race class="absolute left-1/2 -translate-x-1/2 top-[150px] text-center" style="display:none">
       <div data-race-big class="font-serif text-[88px] leading-none text-sand-50 drop-shadow-[0_4px_18px_rgba(0,0,0,.6)] tabular-nums"></div>
       <div data-race-sub class="glass rounded-full px-4 py-1.5 text-xs font-semibold inline-block mt-2"></div>
@@ -532,11 +533,22 @@ export function streetPanel(actions) {
       ${sh.dirty.length ? `<div class="mt-2.5 text-[12px] text-sand-200">🧽 Tozalash kerak: ${sh.dirty.map((n) => `${n}-stol`).join(', ')}</div>` : ''}
       <div class="mt-3 text-[10.5px] text-mute leading-relaxed">Stol yonida ${key('E')} — buyurtma olish / taomni berish · orqadagi o'choq yonida ${key('E')} — pishirish va olish · eshikdan chiqsangiz smena tugaydi</div>`;
   };
+  const cc = el.querySelector('[data-cc]');
+  // subtitr pastki paneldan yuqorida tursin: panel balandligi yozuv va asboblarga qarab o'zgaradi
+  new ResizeObserver(() => el.style.setProperty('--bar-h', `${bar.offsetHeight}px`)).observe(bar);
   return {
     el,
+    /** Subtitr: { name, text, phone, scared } yoki null — yopish */
+    subtitle(s) {
+      cc.classList.toggle('on', !!s);
+      if (!s) return;
+      cc.classList.toggle('scared', !!s.scared);
+      cc.querySelector('[data-cc-name]').textContent = `${s.phone ? '📱 ' : ''}${s.name}:`;
+      cc.querySelector('[data-cc-text]').textContent = s.text;
+    },
     render(s) {
       el.style.display = s ? '' : 'none';
-      if (!s) return showPop(false);
+      if (!s) return showPop(false), cc.classList.remove('on');
       el.querySelector('[data-mode]').textContent = s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : '🚶 Ko\'chada';
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       el.classList.toggle('is-driving', !!s.driving);

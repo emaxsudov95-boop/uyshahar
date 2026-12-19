@@ -1,6 +1,7 @@
 // Protsedura (kod bilan chiziladigan) va masofaviy teksturalar.
 // Barcha UV'lar metrda hisoblanadi: tex('brick', 2) => 1 ta tekstura plitkasi 2 metrni qoplaydi.
 import * as THREE from 'three';
+import { IS_MOBILE } from '../device.js';
 
 // three.js rasmiy namunalaridagi teksturalar (jsDelivr CDN — threejs.org'dan tezroq)
 const TJS = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/';
@@ -17,11 +18,59 @@ export function rng(seed = 1) {
   };
 }
 
-function makeCanvas(size, draw) {
+// relief — 2-canvas: balandlik (oq — baland, qora — past), undan normal xarita yasaladi (texN)
+function makeCanvas(size, draw, relief = false) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  let h = null;
+  if (relief) {
+    const hc = document.createElement('canvas');
+    hc.width = hc.height = size;
+    h = hc.getContext('2d', { willReadFrequently: true });
+    h.fillStyle = '#808080';
+    h.fillRect(0, 0, size, size);
+    c.relief = hc;
+  }
+  draw(g, size, h);
+  return c;
+}
+
+/** Tekstura chetidan oshgan shakl narigi chetida davom etsin (choksiz takrorlanish) */
+function wrap(s, x, y, rad, fn) {
+  for (const ox of x < rad ? [0, s] : x > s - rad ? [0, -s] : [0]) for (const oy of y < rad ? [0, s] : y > s - rad ? [0, -s] : [0]) fn(x + ox, y + oy);
+}
+
+/** Balandlik xaritasidan normal xarita (Sobel) */
+function normalFrom(hc, strength) {
+  const s = hc.width;
+  const src = hc.getContext('2d').getImageData(0, 0, s, s).data;
+  const H = new Float32Array(s * s);
+  for (let i = 0; i < H.length; i++) H[i] = src[i * 4] / 255;
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
   const g = c.getContext('2d');
-  draw(g, size);
+  const out = g.createImageData(s, s);
+  const d = out.data;
+  const k = strength * (s / 1024);
+  for (let y = 0; y < s; y++) {
+    const u = ((y + s - 1) % s) * s,
+      m = y * s,
+      b = ((y + 1) % s) * s;
+    for (let x = 0; x < s; x++) {
+      const l = (x + s - 1) % s,
+        r = (x + 1) % s;
+      const nx = (H[u + l] + 2 * H[m + l] + H[b + l] - H[u + r] - 2 * H[m + r] - H[b + r]) * k;
+      const ny = (H[b + l] + 2 * H[b + x] + H[b + r] - H[u + l] - 2 * H[u + x] - H[u + r]) * k;
+      const q = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+      const i = (m + x) * 4;
+      d[i] = (nx * q * 0.5 + 0.5) * 255;
+      d[i + 1] = (ny * q * 0.5 + 0.5) * 255;
+      d[i + 2] = (q * 0.5 + 0.5) * 255;
+      d[i + 3] = 255;
+    }
+  }
+  g.putImageData(out, 0, 0);
   return c;
 }
 
@@ -69,18 +118,42 @@ const hsl = (h, s, l) => `hsl(${h},${s}%,${l}%)`;
 
 // ───────────────────────── Generatorlar ─────────────────────────
 const GEN = {
-  asphalt: (g, s) => {
+  asphalt: (g, s, h) => {
+    // 1 tekstura = 4 m: mayda shag'al toshchalari (2–8 mm) qora bitum ichida
     const r = rng(11);
-    g.fillStyle = '#3d3e40';
+    const px = s / 1024;
+    g.fillStyle = '#47474a';
     g.fillRect(0, 0, s, s);
-    blotches(g, s, 30, '20,20,22', 0.35, r);
-    blotches(g, s, 20, '90,90,88', 0.12, r);
-    for (let i = 0; i < 9000; i++) {
-      const v = 60 + r() * 90;
-      g.fillStyle = `rgba(${v},${v},${v - 4},${0.25 + r() * 0.4})`;
-      g.fillRect(r() * s, r() * s, 1 + r() * 2, 1 + r() * 2);
+    blotches(g, s, 26, '28,28,30', 0.3, r);
+    blotches(g, s, 18, '110,108,104', 0.12, r);
+    h.fillStyle = '#5a5a5a';
+    h.fillRect(0, 0, s, s);
+    for (let i = 0; i < 24000; i++) {
+      const x = r() * s,
+        y = r() * s,
+        rad = (0.6 + r() * r() * 1.9) * px;
+      const v = 66 + r() * 62;
+      const warm = (r() - 0.5) * 8;
+      g.fillStyle = `rgba(${v + warm},${v},${v - warm},${0.35 + r() * 0.4})`;
+      g.beginPath();
+      g.ellipse(x, y, rad, rad * (0.6 + r() * 0.4), r() * 3.14, 0, 6.283);
+      g.fill();
+      const q = 120 + r() * 120;
+      h.fillStyle = `rgba(${q},${q},${q},0.8)`;
+      h.beginPath();
+      h.ellipse(x, y, rad, rad * 0.8, 0, 0, 6.283);
+      h.fill();
     }
-    grain(g, s, 22, r);
+    for (let i = 0; i < 2600; i++) {
+      const x = r() * s,
+        y = r() * s,
+        rad = (0.8 + r() * 1.6) * px;
+      g.fillStyle = 'rgba(22,22,24,0.45)';
+      g.fillRect(x, y, rad, rad);
+      h.fillStyle = 'rgba(0,0,0,0.7)';
+      h.fillRect(x, y, rad, rad);
+    }
+    grain(g, s, 12, r);
   },
   concrete: (g, s) => {
     const r = rng(21);
@@ -90,26 +163,69 @@ const GEN = {
     blotches(g, s, 30, '230,228,222', 0.2, r);
     grain(g, s, 16, r);
   },
-  pavers: (g, s) => {
-    // 4x4 plita, 1 tekstura = 4 m
+  pavers: (g, s, h) => {
+    // 8x8 beton plita (50 sm), 1 tekstura = 4 m: ingichka chok, chetlari yeyilgan, har plita biroz qiya yotadi
     const r = rng(31);
-    g.fillStyle = '#8f8b83';
+    const px = s / 1024;
+    g.fillStyle = '#5f5b54';
     g.fillRect(0, 0, s, s);
+    h.fillStyle = '#202020';
+    h.fillRect(0, 0, s, s);
     const n = 8,
       cs = s / n;
     for (let y = 0; y < n; y++)
       for (let x = 0; x < n; x++) {
-        const l = 62 + r() * 12;
-        g.fillStyle = hsl(36, 6, l);
-        g.fillRect(x * cs + 2, y * cs + 2, cs - 4, cs - 4);
+        const l = 60 + r() * 8 - (r() < 0.12 ? 6 : 0);
+        const j = 1.4 * px;
+        const X = x * cs + j,
+          Y = y * cs + j,
+          W = cs - 2 * j;
+        g.fillStyle = hsl(34 + r() * 8, 4 + r() * 4, l);
+        g.fillRect(X, Y, W, W);
+        // qiyalik — har bir plita yorug'likni sal boshqacha qaytaradi
+        const a = r() * 6.283,
+          t = 14 + r() * 14;
+        const c = 205;
+        const gr = h.createLinearGradient(X + W / 2 - Math.cos(a) * W * 0.7, Y + W / 2 - Math.sin(a) * W * 0.7, X + W / 2 + Math.cos(a) * W * 0.7, Y + W / 2 + Math.sin(a) * W * 0.7);
+        gr.addColorStop(0, `rgb(${c - t},${c - t},${c - t})`);
+        gr.addColorStop(1, `rgb(${c + t},${c + t},${c + t})`);
+        h.fillStyle = gr;
+        h.fillRect(X, Y, W, W);
+        h.strokeStyle = 'rgba(110,110,110,0.75)'; // yumaloqlangan cheti
+        h.lineWidth = 2.2 * px;
+        h.strokeRect(X + px, Y + px, W - 2 * px, W - 2 * px);
+        g.strokeStyle = 'rgba(70,66,58,0.28)';
+        g.lineWidth = 3 * px;
+        g.strokeRect(X + px, Y + px, W - 2 * px, W - 2 * px);
       }
-    blotches(g, s, 30, '60,58,52', 0.15, r);
-    grain(g, s, 14, r);
+    // beton yuzasi: mayda qumtoshlar va g'ovaklar
+    for (let i = 0; i < 15000; i++) {
+      const x = r() * s,
+        y = r() * s,
+        v = r();
+      g.fillStyle = v < 0.55 ? `rgba(70,66,60,${0.1 + r() * 0.2})` : `rgba(232,228,220,${0.1 + r() * 0.2})`;
+      const w = (0.7 + r() * 1.5) * px;
+      g.fillRect(x, y, w, w);
+    }
+    blotches(g, s, 34, '70,66,58', 0.16, r);
+    blotches(g, s, 14, '235,230,220', 0.12, r);
+    // saqich va yog' dog'lari
+    for (let i = 0; i < 16; i++) {
+      const rad = (2 + r() * 4) * px;
+      g.fillStyle = `rgba(52,50,48,${0.2 + r() * 0.25})`;
+      g.beginPath();
+      g.ellipse(r() * s, r() * s, rad, rad * 0.8, r() * 3, 0, 6.283);
+      g.fill();
+    }
+    grain(g, s, 9, r);
   },
-  stoneSlabs: (g, s) => {
+  stoneSlabs: (g, s, h) => {
     const r = rng(41);
-    g.fillStyle = '#6f6b64';
+    const px = s / 512;
+    g.fillStyle = '#5d5953';
     g.fillRect(0, 0, s, s);
+    h.fillStyle = '#303030';
+    h.fillRect(0, 0, s, s);
     const rows = 6,
       rh = s / rows;
     for (let y = 0; y < rows; y++) {
@@ -117,8 +233,11 @@ const GEN = {
       while (x < s) {
         const w = s * (0.18 + r() * 0.22);
         const l = 70 + r() * 12;
-        g.fillStyle = hsl(32 + r() * 8, 10, l);
-        g.fillRect(x + 2, y * rh + 2, w - 4, rh - 4);
+        g.fillStyle = hsl(32 + r() * 8, 10, l - 4);
+        g.fillRect(x + px, y * rh + px, w - 2 * px, rh - 2 * px);
+        const q = 180 + r() * 50;
+        h.fillStyle = `rgb(${q},${q},${q})`;
+        h.fillRect(x + px, y * rh + px, w - 2 * px, rh - 2 * px);
         x += w;
       }
     }
@@ -292,18 +411,105 @@ const GEN = {
       g.stroke();
     }
   },
-  hedge: (g, s) => {
+  hedge: (g, s, h) => {
+    // qirqilgan buta: ichkaridagi qorong'i barglardan tashqaridagi yorug'lariga qatlam-qatlam
     const r = rng(111);
-    g.fillStyle = '#1f3517';
+    const px = s / 1024;
+    g.fillStyle = '#1d2712';
     g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 5000; i++) {
-      g.fillStyle = hsl(95 + r() * 25, 35 + r() * 20, 14 + r() * 22);
+    h.fillStyle = '#000';
+    h.fillRect(0, 0, s, s);
+    const N = 7500;
+    for (let i = 0; i < N; i++) {
+      const k = i / N; // 0 — ichkarida, 1 — yuzada
       const x = r() * s,
-        y = r() * s;
-      g.beginPath();
-      g.ellipse(x, y, 2 + r() * 4, 1 + r() * 2.5, r() * Math.PI, 0, Math.PI * 2);
-      g.fill();
+        y = r() * s,
+        a = r() * 6.283,
+        L = (6 + r() * 6) * px,
+        W = L * (1.0 + r() * 0.35);
+      const l = 14 + k * 24 + r() * 9;
+      const c1 = hsl(72 + r() * 20, 28 + r() * 14, l),
+        c2 = hsl(72 + r() * 20, 26 + r() * 12, l * 0.82);
+      const q = 30 + k * 190 + r() * 30;
+      wrap(s, x, y, L, (X, Y) => {
+        g.save();
+        g.translate(X, Y);
+        g.rotate(a);
+        // barg ikki yarmi — o'rtasidagi tomiri bo'yicha yorug'/soya
+        g.fillStyle = c1;
+        g.beginPath();
+        g.moveTo(-L, 0);
+        g.quadraticCurveTo(0, -W, L, 0);
+        g.fill();
+        g.fillStyle = c2;
+        g.beginPath();
+        g.moveTo(-L, 0);
+        g.quadraticCurveTo(0, W, L, 0);
+        g.fill();
+        g.restore();
+        h.save();
+        h.translate(X, Y);
+        h.rotate(a);
+        const gr = h.createLinearGradient(0, -W / 2, 0, W / 2);
+        gr.addColorStop(0, `rgb(${q},${q},${q})`);
+        gr.addColorStop(1, `rgb(${q * 0.72},${q * 0.72},${q * 0.72})`);
+        h.fillStyle = gr;
+        h.beginPath();
+        h.moveTo(-L, 0);
+        h.quadraticCurveTo(0, -W, L, 0);
+        h.quadraticCurveTo(0, W, -L, 0);
+        h.fill();
+        h.restore();
+      });
     }
+  },
+  // Maysa relyefi (rangi — foto teksturadan, bu yerda faqat tolalar balandligi)
+  turf: (g, s, h) => {
+    const r = rng(113);
+    g.fillRect(0, 0, s, s);
+    h.fillStyle = '#404040';
+    h.fillRect(0, 0, s, s);
+    h.lineWidth = Math.max(1, s / 512);
+    for (let i = 0; i < 26000; i++) {
+      const x = r() * s,
+        y = r() * s,
+        q = 60 + r() * 195;
+      h.strokeStyle = `rgba(${q},${q},${q},0.6)`;
+      h.beginPath();
+      h.moveTo(x, y);
+      h.lineTo(x + (r() - 0.5) * s * 0.012, y + (r() - 0.5) * s * 0.03);
+      h.stroke();
+    }
+  },
+  // Daraxt po'stlog'i (och rangda — material rangi bilan ko'paytiriladi): vertikal yoriqlar
+  bark: (g, s, h) => {
+    const r = rng(117);
+    g.fillStyle = '#b9b1a6';
+    g.fillRect(0, 0, s, s);
+    blotches(g, s, 26, '120,110,96', 0.4, r, 0.04, 0.16);
+    blotches(g, s, 14, '214,212,200', 0.35, r, 0.03, 0.12);
+    h.fillStyle = '#b0b0b0';
+    h.fillRect(0, 0, s, s);
+    for (let i = 0; i < 90; i++) {
+      const x = r() * s,
+        y = r() * s,
+        len = s * (0.12 + r() * 0.35),
+        w = s * (0.006 + r() * 0.016);
+      const bend = (r() - 0.5) * s * 0.06;
+      wrap(s, x, y, len, (X, Y) => {
+        for (const [c, col, lw] of [[g, `rgba(52,42,33,${0.35 + r() * 0.3})`, w], [h, 'rgba(10,10,10,0.75)', w], [h, 'rgba(240,240,240,0.35)', w * 0.5]]) {
+          c.strokeStyle = col;
+          c.lineWidth = lw;
+          c.lineCap = 'round';
+          c.beginPath();
+          const off = lw === w * 0.5 ? w : 0;
+          c.moveTo(X + off, Y);
+          c.bezierCurveTo(X + bend + off, Y + len * 0.35, X - bend + off, Y + len * 0.65, X + off, Y + len);
+          c.stroke();
+        }
+      });
+    }
+    grain(g, s, 22, r);
   },
   marble: (g, s) => {
     const r = rng(121);
@@ -476,29 +682,61 @@ const GEN = {
   },
   leaves: (g, s) => {
     // Daraxt barglari (alfa kanal bilan)
+    // novdalar markazdan tarqaladi, barglar ular bo'ylab; ichkaridagilari qorong'iroq
     const r = rng(191);
     g.clearRect(0, 0, s, s);
-    for (let i = 0; i < 320; i++) {
-      const x = s * 0.5 + (r() - 0.5) * s * 0.85,
-        y = s * 0.5 + (r() - 0.5) * s * 0.85;
-      if (Math.hypot(x - s / 2, y - s / 2) > s * 0.45) continue;
-      g.fillStyle = hsl(85 + r() * 35, 35 + r() * 25, 18 + r() * 26);
+    const leaf = (x, y, a, L, k) => {
+      const W = L * (0.5 + r() * 0.15);
+      const l = 17 + k * 21 + r() * 8;
+      const hue = 72 + r() * 26,
+        sat = 30 + r() * 18;
       g.save();
       g.translate(x, y);
-      g.rotate(r() * Math.PI * 2);
-      g.beginPath();
-      g.ellipse(0, 0, s * 0.035, s * 0.016, 0, 0, Math.PI * 2);
-      g.fill();
+      g.rotate(a);
+      for (const sg of [-1, 1]) {
+        g.fillStyle = hsl(hue, sat, sg < 0 ? l : l * 0.8);
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.quadraticCurveTo(L * 0.45, sg * W, L, 0);
+        g.fill();
+      }
       g.restore();
-    }
+    };
+    const twigs = 22;
+    for (let pass = 0; pass < 2; pass++)
+      for (let t = 0; t < twigs; t++) {
+        let a = (t / twigs) * 6.283 + (r() - 0.5) * 0.5;
+        let x = s / 2 + (r() - 0.5) * s * 0.12,
+          y = s / 2 + (r() - 0.5) * s * 0.12;
+        const len = s * (0.26 + r() * 0.16),
+          n = 13;
+        for (let i = 0; i < n; i++) {
+          const nx = x + Math.cos(a) * (len / n),
+            ny = y + Math.sin(a) * (len / n);
+          if (!pass) {
+            g.strokeStyle = 'rgb(58,46,34)';
+            g.lineWidth = s * 0.0045 * (1 - i / n) + 0.6;
+            g.beginPath();
+            g.moveTo(x, y);
+            g.lineTo(nx, ny);
+            g.stroke();
+          }
+          x = nx;
+          y = ny;
+          a += (r() - 0.5) * 0.35;
+          const k = (i / n) * 0.7 + pass * 0.3;
+          for (const sg of [-1, 1]) if (r() < 0.86) leaf(x, y, a + sg * (0.6 + r() * 0.7), s * (0.034 + r() * 0.022), k);
+        }
+        leaf(x, y, a, s * 0.05, 1);
+      }
   },
 };
 
 const DEFS = {
-  asphalt: { size: 512 },
+  asphalt: { size: 1024, relief: 1.1 },
   concrete: { size: 512 },
-  pavers: { size: 512 },
-  stoneSlabs: { size: 512 },
+  pavers: { size: 1024, relief: 1.1 },
+  stoneSlabs: { size: 512, relief: 1.6 },
   plaster: { size: 512 },
   stucco: { size: 512 },
   woodVertical: { size: 512 },
@@ -510,7 +748,9 @@ const DEFS = {
   brick: { size: 512, remote: TJS + 'brick_diffuse.jpg' },
   brickBump: { size: 256, srgb: false, gen: 'concrete', remote: TJS + 'brick_bump.jpg' },
   grass: { size: 1024, remote: TJS + 'terrain/grasslight-big.jpg' },
-  hedge: { size: 512 },
+  hedge: { size: 1024, relief: 1.1 },
+  turf: { size: 512, relief: 1.5 },
+  bark: { size: 512, relief: 3.2 },
   marble: { size: 1024 },
   tiles: { size: 512 },
   tilesDark: { size: 512 },
@@ -521,7 +761,7 @@ const DEFS = {
   facadeLit: { size: 512 },
   curtainWall: { size: 256 },
   curtainWallLit: { size: 256 },
-  leaves: { size: 256 },
+  leaves: { size: 512 },
   waterNormals: { size: 64, srgb: false, gen: 'flatNormal', remote: TJS + 'waternormals.jpg' },
 };
 
@@ -535,7 +775,8 @@ function baseCanvas(name) {
   if (!canvases.has(name)) {
     const def = DEFS[name];
     const gen = GEN[def.gen || name];
-    canvases.set(name, makeCanvas(def.size, gen));
+    // telefonda relyefli (1024) teksturalar yarim o'lchamda — xotira va yuklanish vaqti uchun
+    canvases.set(name, makeCanvas(IS_MOBILE && def.size > 512 && def.relief ? def.size / 2 : def.size, gen, !!def.relief));
   }
   return canvases.get(name);
 }
@@ -588,6 +829,25 @@ export function tex(name, meters = 1, metersY = meters) {
   attachRemote(name, t);
   textures.set(key, t);
   return t;
+}
+
+/** Shu teksturaning normal xaritasi (relyefi): toshchalar, choklar, barglar yorug'likda bo'rtib ko'rinadi */
+export function texN(name, meters = 1, metersY = meters) {
+  const key = `${name}#n|${meters}|${metersY}`;
+  if (textures.has(key)) return textures.get(key);
+  const t = new THREE.CanvasTexture(normalCanvas(name));
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = anisotropy;
+  t.repeat.set(1 / meters, 1 / metersY);
+  textures.set(key, t);
+  return t;
+}
+
+function normalCanvas(name) {
+  const key = name + '#n';
+  if (!canvases.has(key)) canvases.set(key, normalFrom(baseCanvas(name).relief, DEFS[name].relief * 4));
+  return canvases.get(key);
 }
 
 // Devorlarga osiladigan abstrakt rasm

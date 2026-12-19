@@ -831,6 +831,7 @@ world = new World(document.getElementById('scene'), pins, {
     for (const el of [topbar.el, list.el, list.openBtn, offlineChip, walletUI.el, friendsUI.el]) el.style.visibility = s ? 'hidden' : '';
   },
   onToast: (msg) => toast(msg, 'warn'),
+  onSubtitle: (s) => streetUI.subtitle(s), // odamlarning gapi
   // joystik (gamepad) ulandi / uzildi
   onPad: (on, name) =>
     toast(on ? `🎮 Joystik ulandi: ${name}. Start — ko'chaga chiqish/qaytish` : '🎮 Joystik uzildi', on ? 'ok' : 'warn'),

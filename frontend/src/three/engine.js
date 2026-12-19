@@ -26,10 +26,42 @@ class CleanGTAOPass extends GTAOPass {
   }
 }
 
+const _rt = new THREE.Vector3();
+const _up = new THREE.Vector3();
+
+// Yakuniy rang: ACES + kinodagidek yengil "grading" — quyoshda iliqroq, soyada ko'k tus kamroq, ranglar biroz to'yinganroq.
+// Telefonda ham (post-processing'siz) ishlashi uchun tone mapping ichida bajariladi.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    vec3 c = ACESFilmicToneMapping( color );
+    float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+    c = mix( vec3( l ), c, 1.08 );
+    c *= mix( vec3( 1.05, 1.0, 0.91 ), vec3( 1.015, 1.0, 0.975 ), smoothstep( 0.0, 0.55, l ) );
+    return clamp( c, 0.0, 1.0 );
+  }`
+);
+
+// Osmon yorug'ligi ikki xil ishlaydi: soyadagi yumshoq yoritish (past bo'lsin — soya quyuq chiqadi) va mashina, oyna,
+// suvdagi aks (kuchli bo'lsin — yaltirasin). three.js'da ikkalasi bitta son, shuning uchun 2 dan katta qiymatda
+// butun qismi — yoritish ulushi (1/64), kasr qismi — aks kuchi.
+THREE.ShaderChunk.envmap_physical_pars_fragment = THREE.ShaderChunk.envmap_physical_pars_fragment
+  .replace('vec3 getIBLIrradiance(', `float envSpec() { return envMapIntensity < 2.0 ? envMapIntensity : fract( envMapIntensity ); }
+	float envDiff() { return envMapIntensity < 2.0 ? envMapIntensity : fract( envMapIntensity ) * ( floor( envMapIntensity ) - 2.0 ) / 64.0; }
+	vec3 getIBLIrradiance(`)
+  .replace('return PI * envMapColor.rgb * envMapIntensity;', 'return PI * envMapColor.rgb * envDiff();')
+  .replaceAll('return envMapColor.rgb * envMapIntensity;', 'return envMapColor.rgb * envSpec();');
+const packEnv = (spec, diff) => {
+  const s = Math.min(0.98, Math.max(0.02, spec));
+  return 2 + Math.round(Math.min(1, diff / s) * 64) + s;
+};
+
+// env — aks, envD — soyadagi yoritish; …In — bino ichidagi qiymatlar (uy turi, do'kon, oshxona): ko'chada quyosh kuchli va soya quyuq, ichkarida esa
+// ko'z moslashgandek yumshoq yorug'lik
 export const TIMES = {
-  day: { elevation: 52, azimuth: 150, turbidity: 3.5, rayleigh: 1.2, mie: 0.004, g: 0.8, exposure: 0.62, sun: 0xfff3e2, sunI: 3.2, hemi: 0.45, night: 0, env: 0.55, fog: 0xb9cad8, clouds: 0.35 },
-  golden: { elevation: 9, azimuth: 235, turbidity: 6, rayleigh: 2.2, mie: 0.006, g: 0.86, exposure: 0.5, sun: 0xffc48a, sunI: 3.0, hemi: 0.35, night: 0.25, env: 0.65, fog: 0xc4b4a6, clouds: 0.4 },
-  night: { elevation: -3.5, azimuth: 250, turbidity: 2, rayleigh: 3, mie: 0.004, g: 0.8, exposure: 1.45, sun: 0x9fb4ff, sunI: 0.45, hemi: 0.26, night: 1, env: 0.9, fog: 0x1b2433, clouds: 0.25 },
+  day: { elevation: 43, azimuth: 150, turbidity: 3.2, rayleigh: 1.1, mie: 0.004, g: 0.8, exposure: 0.66, sun: 0xffeed6, sunI: 4.8, hemi: 0.5, night: 0, env: 0.62, envD: 0.3, fog: 0xb9cad8, clouds: 0.38, sunIn: 3.2, hemiIn: 0.45, envIn: 0.55, expIn: 0.62 },
+  golden: { elevation: 9, azimuth: 235, turbidity: 6, rayleigh: 2.2, mie: 0.006, g: 0.86, exposure: 0.6, sun: 0xffbd7e, sunI: 4.2, hemi: 0.85, night: 0.25, env: 0.8, envD: 0.62, fog: 0xc4b4a6, clouds: 0.4, sunIn: 3.0, hemiIn: 0.35, envIn: 0.65, expIn: 0.5 },
+  night: { elevation: -3.5, azimuth: 250, turbidity: 2, rayleigh: 3, mie: 0.004, g: 0.8, exposure: 1.45, sun: 0x9fb4ff, sunI: 0.5, hemi: 0.3, night: 1, env: 0.8, envD: 0.8, fog: 0x1b2433, clouds: 0.25, sunIn: 0.45, hemiIn: 0.26, envIn: 0.9, expIn: 1.45 },
 };
 
 export class Engine {
@@ -38,7 +70,7 @@ export class Engine {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.toneMappingExposure = 0.6;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -98,13 +130,11 @@ export class Engine {
   _setupLights() {
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.radius = 1.6;
     this.sun.shadow.camera.near = 1;
-    this.sun.shadow.camera.far = 900;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
-    this.hemi = new THREE.HemisphereLight(0xcfe0ff, 0x6b5a45, 0.4);
+    this.hemi = new THREE.HemisphereLight(0xdde6f0, 0x75654f, 0.4);
     this.scene.add(this.hemi);
     this.shadowFocus = new THREE.Vector3();
     this.shadowExtent = 120;
@@ -142,6 +172,11 @@ export class Engine {
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     this.composer.addPass(this.gtao);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.32, 0.55, 1.6);
+    // juda yorqin nuqtalar (quyoshning suvdagi aksi) butun ekranni oqartirib yubormasin
+    this.bloom.materialHighPassFilter.fragmentShader = this.bloom.materialHighPassFilter.fragmentShader.replace(
+      'float v = luminance( texel.xyz );',
+      'float v = luminance( texel.xyz );\n\t\t\ttexel.rgb *= min( 1.0, 7.0 / max( v, 1e-4 ) );'
+    );
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.smaa = new SMAAPass();
@@ -203,10 +238,27 @@ export class Engine {
     this._applyPostQuality();
     this.bloom.threshold = on ? 2.6 : 1.6;
     this.bloom.strength = on ? 0.16 : 0.32;
-    if (this._curTime) {
-      this.scene.environmentIntensity = this._curTime.env * (on ? 1.0 : 1);
-      this.renderer.toneMappingExposure = this._curTime.exposure * (on ? 0.78 : 1);
-    }
+    if (this._curTime) this._applyLight();
+  }
+
+  /** Yorug'lik kuchi: ko'cha va bino ichi (uy turi yoki `indoor` 0…1 — do'kon/oshxonaga kirib-chiqishda silliq) orasida */
+  _applyLight() {
+    const t = this._curTime;
+    const k = this.interiorMode ? 1 : this.indoor || 0;
+    const mix = (a, b) => a + (b - a) * k;
+    this.sun.intensity = mix(t.sunI, t.sunIn);
+    this.hemi.intensity = mix(t.hemi, t.hemiIn);
+    this.scene.environmentIntensity = packEnv(mix(t.env, t.envIn), mix(t.envD, t.envIn));
+    this.renderer.toneMappingExposure = mix(t.exposure, t.expIn) * (this.interiorMode ? 0.78 : 1);
+  }
+
+  /** Ko'chadagi o'yinchi bino ichiga kirdi/chiqdi — ko'z moslashgandek asta o'zgaradi */
+  setIndoor(on, dt) {
+    const v = this.indoor || 0,
+      to = on ? 1 : 0;
+    if (v === to) return;
+    this.indoor = Math.abs(to - v) < 0.01 ? to : v + (to - v) * Math.min(1, dt * 2.2);
+    if (this._curTime) this._applyLight();
   }
 
   setTime(name, immediate = false) {
@@ -247,25 +299,22 @@ export class Engine {
       u.sunPosition.value.copy(this.sunDir);
       u.cloudCoverage.value = t.clouds;
     }
-    this.renderer.toneMappingExposure = t.exposure * (this.interiorMode ? 0.78 : 1);
     // Kechasi oy yorug'ligi: yo'nalishni yuqoriga ko'taramiz
     const lightDir = this.sunDir.clone();
     if (lightDir.y < 0.25) lightDir.y = 0.25 + (0.25 - lightDir.y) * 1.5;
     this.lightDir = lightDir.normalize();
     this.sun.color.setHex(t.sun);
-    this.sun.intensity = t.sunI;
-    this.hemi.intensity = t.hemi;
+    this._applyLight();
     this.scene.fog.color.setHex(t.fog);
     this.envGround.material.color.setHex(t.night > 0.6 ? 0x111318 : 0x5b5a4e);
     setNightFactor(t.night);
     this.nightFactor = t.night;
-    this.envIntensity = t.env;
-    setInteriorEnv(t.env * (this.interiorMode ? 1.1 : 1));
+    this.envIntensity = t.envIn;
+    setInteriorEnv(t.envIn * (this.interiorMode ? 1.1 : 1));
     // atrof-muhit xaritasini yangilash (PMREM)
     if (this._envRT) this._envRT.dispose();
     this._envRT = this.pmrem.fromScene(this.envScene, 0.02);
     this.scene.environment = this._envRT.texture;
-    this.scene.environmentIntensity = t.env;
     for (const fn of this.updaters) fn.onTime?.(t);
   }
 
@@ -280,12 +329,21 @@ export class Engine {
     const cam = this.sun.shadow.camera;
     const f = this.shadowFocus;
     // texel bo'yicha "snap" — soyalar titramasligi uchun
+    // (yorug'lik kamerasining o'ng/tepa o'qlari bo'yicha — yer o'qlari bo'yicha yaxlitlansa, soya cheti qimirlab turadi)
     const texel = (e * 2) / this.sun.shadow.mapSize.x;
-    const fx = Math.round(f.x / texel) * texel,
-      fz = Math.round(f.z / texel) * texel;
-    this.sun.target.position.set(fx, f.y, fz);
-    this.sun.position.set(fx, f.y, fz).addScaledVector(this.lightDir, 400);
-    if (cam.right !== e) {
+    const rt = _rt.set(0, 1, 0).cross(this.lightDir).normalize();
+    const up = _up.crossVectors(this.lightDir, rt);
+    const a = f.dot(rt),
+      b = f.dot(up);
+    const t = this.sun.target.position.copy(f);
+    t.addScaledVector(rt, Math.round(a / texel) * texel - a).addScaledVector(up, Math.round(b / texel) * texel - b);
+    this.sun.position.copy(t).addScaledVector(this.lightDir, 400);
+    if (cam.right !== e || this._shTexel !== texel) {
+      this._shTexel = texel;
+      // siljish (bias) metrda hisoblanadi: ilgari u 36 sm edi — soya oyoqdan uzilib, narsalar havoda turgandek ko'rinardi
+      cam.far = 440 + e * 1.3;
+      this.sun.shadow.bias = -(0.012 + texel * 0.6) / cam.far;
+      this.sun.shadow.normalBias = 0.012 + texel * 0.7;
       cam.left = -e;
       cam.right = e;
       cam.top = e;

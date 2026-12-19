@@ -2,6 +2,7 @@
 // kechasi — yaltiroq qo'ng'izlar), fermalar (devor, ombor, pichan) va hayvonlar: sigir, ot, qo'y, echki, tovuq, o'rdak.
 // Hayvonlar yaylovda o'tlaydi, sayr qiladi, odam yoki mashina yaqinlashsa — qochadi.
 import * as THREE from 'three';
+import { groundLit } from './groundLight.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Builder } from './builder.js';
@@ -113,7 +114,7 @@ function buildTerrain() {
     col[i * 3 + 2] = c.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.MeshStandardMaterial({ map: tex('grass', 9), vertexColors: true, roughness: 1 });
+  const m = groundLit(new THREE.MeshStandardMaterial({ map: tex('grass', 9), vertexColors: true, roughness: 1 }));
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'terrain';
   mesh.receiveShadow = true;
@@ -156,7 +157,7 @@ function trailMaterial() {
   t.wrapS = THREE.ClampToEdgeWrapping;
   t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.97, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  return groundLit(new THREE.MeshStandardMaterial({ map: t, roughness: 0.97, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
 }
 
 /** Egri chiziq bo'ylab tasma (yer sathiga moslab): pts — [[x,z]...], closed — yopiq halqa */

@@ -18,6 +18,10 @@ export const SKYLINE_BOXES = [];
 
 const SW_H = 0.15; // trotuar balandligi
 
+/** Ko'cha chiroqlari (kechasi yerga nur tushiradi — nightLights.js): y — lampa, h — yerdan balandligi, r — nur radiusi, p — kuchi */
+export const LAMPS = [];
+export const addLamp = (x, z, y, h, r, p) => LAMPS.push({ x, z, y, h, r, p });
+
 export function buildCity(trees) {
   const b = new Builder();
   const r = rng(2026);
@@ -353,6 +357,7 @@ function lamp(b, x, z, ry) {
   b.box('lampPole', 0.36, 0.12, 0.7, 0, 6.85, 1.5);
   b.box('lampHead', 0.3, 0.03, 0.6, 0, 6.78, 1.5);
   b.pop();
+  addLamp(x + Math.sin(ry) * 1.5, z + Math.cos(ry) * 1.5, y0 + 6.78, 6.9, 15, 140);
 }
 
 function buildLamps(b) {
@@ -431,6 +436,7 @@ function buildPark(b, trees, r) {
   ]) {
     b.cyl('lampPole', 0.06, 0.08, 3.6, x + dx + 2.2, 1.8, z + dz + 2.2, 8);
     b.sphere('lampHead', 0.25, x + dx + 2.2, 3.7, z + dz + 2.2, { seg: 12, segY: 8 });
+    addLamp(x + dx + 2.2, z + dz + 2.2, 3.7, 3.6, 8, 24);
   }
 }
 
@@ -467,6 +473,7 @@ function buildWaterfront(b, trees, r) {
   for (let x = -X + 4; x < X; x += 20) {
     b.cyl('lampPole', 0.07, 0.1, 4.2, x, SW_H + 2.1, z2 - 0.5, 10);
     b.sphere('lampHead', 0.28, x, SW_H + 4.35, z2 - 0.5, { seg: 12, segY: 8 });
+    addLamp(x, z2 - 0.5, SW_H + 4.35, 4.35, 10, 32);
   }
 }
 
@@ -575,6 +582,7 @@ function buildBridge(b) {
       const e = B.w / 2 - 0.3;
       b.cyl('lampPole', 0.08, 0.1, 6, p.x + ox * e, p.y + 3, p.z + oz * e, 8);
       b.box('lampHead', 0.8, 0.05, 0.3, p.x + ox * (e - 0.6), p.y + 6, p.z + oz * (e - 0.6), ry + Math.PI / 2);
+      addLamp(p.x + ox * (e - 0.6), p.z + oz * (e - 0.6), p.y + 6, 5.8, 11, 70);
     }
   }
   // tayanch ustunlar (suvdan yo'lgacha)
@@ -749,6 +757,7 @@ function buildRaceTrack(b, trees, r) {
       trees.add('round', E.x + s * 23, z, 0.8, 0.12);
       b.cyl('lampPole', 0.07, 0.1, 4.2, E.x + s * 19, 2.2, z - 4, 10);
       b.sphere('lampHead', 0.28, E.x + s * 19, 4.45, z - 4, { seg: 12, segY: 8 });
+      addLamp(E.x + s * 19, z - 4, 4.45, 4.3, 10, 32);
     }
     bench(b, E.x + s * 10, 0.12, E.z + E.d / 2 + 14, s * Math.PI / 2);
   }

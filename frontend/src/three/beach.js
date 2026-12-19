@@ -9,6 +9,7 @@ import { BEACH, FAR_SHORE, PIER, WADE, shoreY } from './layout.js';
 import { makePlayerAvatar, poseAvatar } from './carDoor.js';
 import { attachTo, findBone } from './restaurant.js';
 import { rng } from './textures.js';
+import { addLamp } from './city.js';
 
 /** O'yinchi uchun to'siqlar (dunyo koordinatalarida) */
 export const BEACH_BOXES = [];
@@ -344,6 +345,7 @@ function lamp(b, u, v) {
   b.cyl('lampPole', 0.06, 0.08, 4.2, u, SAND_Y + 2.1, v, 8);
   b.box('lampPole', 0.08, 0.08, 0.7, u, 4.2, v - 0.3);
   b.box('lampHead', 0.42, 0.1, 0.32, u, 4.12, v - 0.62);
+  addLamp(OX + u, OZ + v - 0.62, 4.12, 4.05, 9, 30);
   block(u - 0.15, u + 0.15, v - 0.15, v + 0.15);
 }
 

@@ -1,6 +1,7 @@
 // PBR materiallar kutubxonasi. Kalit bo'yicha bir marta yaratiladi va qayta ishlatiladi.
 import * as THREE from 'three';
-import { tex } from './textures.js';
+import { tex, texN } from './textures.js';
+import { addGroundLight, groundLit } from './groundLight.js';
 
 const lib = new Map();
 const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -13,6 +14,56 @@ const interiorMats = [];
 function night(m, max) {
   m.userData.nightMax = max;
   nightMats.push(m);
+  return m;
+}
+
+const vec2 = (v) => new THREE.Vector2(v, v);
+
+/**
+ * Katta yuzalar (yo'l, trotuar, maysa) takrorlanuvchi naqsh bo'lib ko'rinmasligi uchun dunyo koordinatasi bo'yicha
+ * shovqin: och-to'q dog'lar; yo'lda — yoriqlar va yamoqlar; maysada — ikki xil o'lchamdagi tekstura aralashmasi.
+ */
+const MACRO = {
+  road: { amp: 0.17, code: `
+    float cn = mNoise(mP * 0.55 + 7.0) + 0.28 * mNoise(mP * 2.6) + 0.1 * mNoise(mP * 9.0);
+    float cw = fwidth(cn) + 1e-5;
+    float crack = (1.0 - smoothstep(0.0, max(0.007, cw * 1.3), abs(cn - 0.69))) * min(1.0, 0.01 / cw);
+    crack *= smoothstep(0.52, 0.66, mNoise(mP * 0.07 + 3.0)) * smoothstep(0.42, 0.6, mNoise(mP * 0.8 + 21.0));
+    diffuseColor.rgb *= 1.0 - 0.42 * crack;
+    float patch1 = smoothstep(0.63, 0.65, mNoise(floor(mP * 0.4) * 0.7 + 1.0)) * smoothstep(0.66, 0.7, mNoise(mP * 0.05 + 9.0));
+    diffuseColor.rgb *= 1.0 - 0.22 * patch1;` },
+  walk: { amp: 0.13, code: '' },
+  lawn: { amp: 0.24, code: `
+    vec3 g2 = texture2D(map, vMapUv * 0.37 + 0.31).rgb * mTint;
+    diffuseColor.rgb = mix(diffuseColor.rgb, g2, 0.55 * smoothstep(0.3, 0.7, mNoise(mP * 0.19 + 5.0)));
+    float dry = smoothstep(0.55, 0.85, mNoise(mP * 0.05 + 2.0) * 0.7 + mNoise(mP * 0.6) * 0.3);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.12, 0.72), dry * 0.6);` },
+};
+
+function macro(m, kind) {
+  const D = MACRO[kind];
+  m.userData.macro = kind;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 mP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nmP = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 mP;
+        float mHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        float mNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mHash(i), mHash(i + vec2(1.0, 0.0)), f.x), mix(mHash(i + vec2(0.0, 1.0)), mHash(i + vec2(1.0)), f.x), f.y);
+        }`)
+      .replace('#include <map_fragment>', `vec3 mTint = diffuseColor.rgb;
+        #include <map_fragment>
+        ${D.code}
+        float mv = mNoise(mP * 0.09) * 0.55 + mNoise(mP * 0.37 + 11.0) * 0.3 + mNoise(mP * 1.7) * 0.15;
+        diffuseColor.rgb *= 1.0 + ${D.amp.toFixed(2)} * 2.0 * (mv - 0.5);`);
+    addGroundLight(sh); // kechasi: ko'cha chiroqlari va faralar nuri
+  };
+  m.customProgramCacheKey = () => 'macro-' + kind;
   return m;
 }
 
@@ -68,10 +119,10 @@ const DEFS = {
   glassRail: () =>
     std({ color: 0xcfe0e8, roughness: 0.02, metalness: 0.3, transparent: true, opacity: 0.25, depthWrite: false, userData: { noCast: true } }),
   // ───── Hovli va ko'cha ─────
-  lawn: () => std({ map: tex('grass', 7), roughness: 1, color: 0xd8e6c4 }),
-  lawnDark: () => std({ map: tex('grass', 9), roughness: 1, color: 0xb7c9a2 }),
-  hedge: () => std({ map: tex('hedge', 1.4), roughness: 1 }),
-  pavers: () => std({ map: tex('pavers', 4), roughness: 0.9 }),
+  lawn: () => macro(std({ map: tex('grass', 5), normalMap: texN('turf', 1.3), normalScale: vec2(0.5), roughness: 1, color: 0xf2ecc8 }), 'lawn'),
+  lawnDark: () => macro(std({ map: tex('grass', 6.5), normalMap: texN('turf', 1.7), normalScale: vec2(0.5), roughness: 1, color: 0xdcd8b0 }), 'lawn'),
+  hedge: () => groundLit(std({ map: tex('hedge', 1.4), normalMap: texN('hedge', 1.4), normalScale: vec2(0.9), roughness: 1, color: 0xf6f4dc }), 0.55),
+  pavers: () => macro(std({ map: tex('pavers', 4), normalMap: texN('pavers', 4), roughness: 0.86 }), 'walk'),
   deckWood: () => std({ color: 0xb08460, map: tex('floorPlanks', 2.4), roughness: 0.75 }),
   poolWater: () =>
     phys({
@@ -86,11 +137,11 @@ const DEFS = {
       userData: { noCast: true, scroll: 0.03 },
     }),
   poolTile: () => std({ color: 0xbfe6f0, map: tex('tiles', 1.2), roughness: 0.3 }),
-  asphalt: () => std({ map: tex('asphalt', 7), roughness: 0.93 }),
-  sidewalk: () => std({ map: tex('pavers', 4), roughness: 0.92, color: 0xe4e0d8 }),
-  curb: () => std({ color: 0xbab6ae, map: tex('concrete', 2), roughness: 0.9 }),
-  roadLine: () => std({ color: 0xefede6, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-  stoneSlabs: () => std({ map: tex('stoneSlabs', 6), roughness: 0.85 }),
+  asphalt: () => macro(std({ map: tex('asphalt', 4), normalMap: texN('asphalt', 4), roughness: 0.88 }), 'road'),
+  sidewalk: () => macro(std({ map: tex('pavers', 4), normalMap: texN('pavers', 4), roughness: 0.86, color: 0xe4e0d8 }), 'walk'),
+  curb: () => groundLit(std({ color: 0xbab6ae, map: tex('concrete', 2), roughness: 0.9 })),
+  roadLine: () => groundLit(std({ color: 0xefede6, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.8),
+  stoneSlabs: () => groundLit(std({ map: tex('stoneSlabs', 6), normalMap: texN('stoneSlabs', 6), roughness: 0.8 })),
   lampPole: () => std({ color: 0x25272a, roughness: 0.45, metalness: 0.7 }),
   lampHead: () => night(std({ color: 0xf6efe2, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.3 }), 6),
   carLight: () => night(std({ color: 0xfff6e6, emissive: 0xfff1d6, emissiveIntensity: 0, roughness: 0.2 }), 8),
@@ -105,10 +156,10 @@ const DEFS = {
       envMapIntensity: 1.3,
       userData: { noCast: true, scroll: 0.008 },
     }),
-  sand: () => std({ color: 0xd7c7a6, map: tex('concrete', 5), roughness: 1 }),
-  trunk: () => std({ color: 0x4f4034, roughness: 1 }),
+  sand: () => groundLit(std({ color: 0xd7c7a6, map: tex('concrete', 5), roughness: 1 })),
+  trunk: () => std({ color: 0x7d6c5b, map: tex('bark', 0.55, 0.8), normalMap: texN('bark', 0.55, 0.8), roughness: 0.95 }),
   leaves: () =>
-    std({ map: tex('leaves', 1), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85, color: 0xd9e6c4 }),
+    std({ map: tex('leaves', 1), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.72, color: 0xf2f0cc }),
   skyline: () =>
     night(
       std({
@@ -232,6 +283,8 @@ export function matVariant(key, color, extra = {}) {
     Object.assign(m, extra);
     m.name = key;
     m.userData = { ...base.userData };
+    if (base.userData.macro) macro(m, base.userData.macro);
+    else if (base.userData.ground) groundLit(m, base.userData.ground);
     if (interiorMats.includes(base)) interiorMats.push(m);
     if (nightMats.includes(base)) nightMats.push(m); // tunda derazalari yonsin (minoralar)
     variants.set(k, m);

@@ -30,7 +30,7 @@ export function header(actions) {
   const el = h(`<header class="absolute top-0 inset-x-0 flex items-center justify-between gap-4 px-5 py-4 z-20">
     <button data-home class="pe flex items-center gap-3 group">
       <img src="${import.meta.env.BASE_URL}icons/icon-128.png" alt="Sensey City" class="w-11 h-11 rounded-xl ring-1 ring-white/10 transition-transform group-hover:scale-105" />
-      <div class="text-left leading-none">
+      <div class="brand-text text-left leading-none">
         <div class="brand-word">SENSEY <span>CITY</span></div>
         <div class="text-[9px] tracking-[0.34em] text-mute uppercase mt-1.5">3D shahar · uy · o'yin</div>
       </div>

@@ -664,6 +664,26 @@ html.touch.coach-on .street-ui [data-prompt] { top: auto; bottom: calc(96px + en
   html.touch.coach-on .street-ui [data-prompt] { top: auto; bottom: calc(250px + env(safe-area-inset-bottom)); }
 }
 
+/* ─── Subtitr: ko'chadagi odamlarning gapi (kinodagidek, pastki markazda) ─── */
+.cc {
+  position: absolute; left: 50%; bottom: calc(var(--bar-h, 114px) + 36px); transform: translate(-50%, 6px); max-width: min(720px, calc(100vw - 32px)); width: max-content;
+  padding: 8px 16px; border-radius: 10px; background: rgba(0, 0, 0, 0.62); color: #fff; text-align: center; text-wrap: balance;
+  font-size: 19px; line-height: 1.4; font-weight: 500; opacity: 0; transition: opacity 0.18s, transform 0.18s; pointer-events: none;
+}
+.cc.on { opacity: 1; transform: translate(-50%, 0); }
+.cc-name { color: #f3cf7a; font-weight: 700; margin-right: 7px; }
+.cc.scared .cc-name { color: #ff9d8c; }
+html.touch .cc { font-size: 15px; padding: 6px 12px; bottom: calc(78px + env(safe-area-inset-bottom)); max-width: calc(100vw - 400px); }
+/* mashinada pastda pedallar va asboblar — subtitr tepada, tugmalar ostida */
+html.touch .is-driving .cc { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }
+/* yo'riqnoma ochiq payt "E — ..." yozuvi pastga tushadi: subtitr uning ustida turadi */
+html.touch.coach-on .street-ui .cc { bottom: calc(140px + env(safe-area-inset-bottom)); }
+@media (orientation: portrait) and (max-width: 640px) {
+  html.touch .cc { max-width: calc(100vw - 24px); bottom: calc(236px + env(safe-area-inset-bottom)); }
+  html.touch .is-driving .cc { top: auto; bottom: calc(392px + env(safe-area-inset-bottom)); }
+  html.touch.coach-on .street-ui .cc { bottom: calc(392px + env(safe-area-inset-bottom)); }
+}
+
 /* ─── Sensey Market: aravacha ro'yxati va kassa cheki ─── */
 .mk-hud {
   position: fixed; right: 20px; top: 96px; z-index: 22; width: 262px; border-radius: 18px; padding: 12px 14px;
@@ -895,6 +915,8 @@ html.touch .minimap-chip { display: none; }
 }
 
 /* Sensey City brendi: logotipdagi pushti rang va so'z belgisi */
+/* logotip och osmonda ham o'qilsin */
+.brand-text { text-shadow: 0 1px 2px rgba(8, 10, 14, 0.75), 0 0 14px rgba(8, 10, 14, 0.6); }
 .brand-word { font-family: 'Exo 2', Manrope, sans-serif; font-weight: 700; font-size: 21px; letter-spacing: 0.14em; color: #f4f1ec; }
 .brand-word span { color: #ff3d9a; }
 

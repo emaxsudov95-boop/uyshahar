@@ -1090,6 +1090,15 @@ export class Restaurant {
     return Math.abs(x - R.x) < HW && z > R.z - HD && z < R.z + HD + R.terrace;
   }
 
+  /** Ichkaridagi yorug'lik: o'yinchiga eng yaqin uchta stol ustidagi osma chiroq haqiqiy yonadi */
+  lights(pos, night = 0) {
+    if (!pos || !this.inside(pos.x, pos.z)) return null;
+    this._spots ||= TABLES.map((t) => new THREE.Vector3(lx(t.x), 2.35, lz(t.z)));
+    const d = (s) => (s.x - pos.x) ** 2 + (s.z - pos.z) ** 2;
+    const spots = [...this._spots].sort((a, b) => d(a) - d(b)).slice(0, 3);
+    return { spots, power: 1.2 + night * 7, dist: 11, ambient: 0.1 + night * 0.75 };
+  }
+
   update(dt, cam, player, night = 0) {
     this.time += dt;
     const dist = cam ? cam.distanceTo(this.center) : 0;

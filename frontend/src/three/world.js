@@ -31,6 +31,9 @@ import { Walker } from './walker.js';
 import { FurnitureEditor } from './editor.js';
 import { StreetMode } from './street.js';
 import { Friends } from './friends.js';
+import { ContactShadows } from './contactShadows.js';
+import { NightLights } from './nightLights.js';
+import { Speech } from './speech.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -42,6 +45,8 @@ export function shortPrice(p) {
   const s = v >= 1e6 ? `$${(v / 1e6).toFixed(v % 1e6 ? 2 : 0)}M` : v >= 1000 && p.dealType === 'sale' ? `$${Math.round(v / 1000)}K` : `$${v.toLocaleString('en-US')}`;
   return p.dealType === 'rent' ? `${s}/oy` : s;
 }
+
+const ROOM_LIGHT = 0xffe0c0; // xona chirog'i rangi (ko'cha chirog'i — nightLights.js)
 
 export class World {
   constructor(canvas, pinLayer, hooks = {}) {
@@ -67,6 +72,7 @@ export class World {
     this.editor = new FurnitureEditor(this);
     this.street = new StreetMode(this);
     this.friends = new Friends(this);
+    this.speech = new Speech(this); // odamlarning gapi, lab va bosh harakati, subtitr
     this.pad = new GamepadInput(this); // joystik (Xbox/PlayStation/USB)
     this.engine.add({ update: (dt, t) => this._update(dt, t) });
 
@@ -120,6 +126,9 @@ export class World {
     for (const { key, list } of parkingCars()) if (list.length) this.traffic.setParked(key, list);
     this.people = new People(80);
     this.scene.add(this.people.group);
+    this.contact = new ContactShadows(); // odamlar oyog'i ostidagi yumshoq soya
+    this.scene.add(this.contact.mesh);
+    this.nightLights = new NightLights(); // ko'cha chiroqlari va faralarning yerga tushgan nuri
 
     // tanlangan uy atrofidagi yorug' ramka
     const ringMat = new THREE.MeshBasicMaterial({ color: 0xf1dfbf, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false });
@@ -169,12 +178,12 @@ export class World {
   _setupTourLights() {
     this.tourLights = [];
     for (let i = 0; i < 3; i++) {
-      const l = new THREE.PointLight(0xffd2a1, 0, 8, 2);
+      const l = new THREE.PointLight(ROOM_LIGHT, 0, 8, 2);
       this.scene.add(l);
       this.tourLights.push(l);
     }
     // xona ichidagi yumshoq "qaytgan" yorug'lik (global illumination o'rnini bosadi)
-    this.tourAmbient = new THREE.AmbientLight(0xffe6cc, 0);
+    this.tourAmbient = new THREE.AmbientLight(0xfff0e2, 0);
     this.scene.add(this.tourAmbient);
   }
 
@@ -1435,7 +1444,16 @@ export class World {
     if (!t && !this.street.active) {
       const d = this.camera.position.distanceTo(this.controls.target);
       this.engine.focusShadows(this.controls.target, THREE.MathUtils.clamp(d * 0.9, 40, 170));
+      // balanddan qaraganda chuqurlik aniqligi yetsin (yo'l va maysa bir-biriga aralashib miltillamasin)
+      const near = THREE.MathUtils.clamp(this.camera.position.y * 0.035, 0.5, 6);
+      if (Math.abs(near - this.camera.near) > 0.08 * near) {
+        this.camera.near = near;
+        this.camera.updateProjectionMatrix();
+      }
     }
+
+    // tuman: yerda turganda ufq mayin yo'qolib boradi; tepadan qaraganda shahar tiniq ko'rinsin
+    this.scene.fog.density = 0.00085 - 0.00047 * THREE.MathUtils.smoothstep(this.camera.position.y, 25, 160);
 
     // interyer chiroqlari — kameraga eng yaqin xonalar
     if (t) {
@@ -1449,6 +1467,7 @@ export class World {
         const sp = spots[i];
         if (!sp) return (l.intensity = 0);
         l.distance = 8;
+        l.color.setHex(ROOM_LIGHT);
         l.position.copy(t.root.localToWorld(sp.s.pos.clone()));
         l.intensity = (t.mode === 'room' ? 2.2 : 0.8) * (0.4 + night * 1.3);
       });
@@ -1459,17 +1478,22 @@ export class World {
       // ko'chada: Sensey Oshxona ichiga kirsa — zal va oshxona chiroqlari (shu uchta chiroq qayta ishlatiladi)
       // City Mall ichida — ship chiroqlari va yumshoq umumiy yorug'lik (do'kon qorong'i ko'rinmasin)
       const nf = this.engine.nightFactor || 0;
-      const lit = this.street.active && !this.street.driving ? this.oshxona.lights(this.street.pos, nf) || this.market.lights(this.street.pos, nf) : null;
+      const sp = this.street.active && !this.street.driving ? this.street.pos : null;
+      this.engine.setIndoor(!!sp && !!(this.oshxona.inside(sp.x, sp.z) || this.mall.inside(sp.x, sp.z) || this.restaurant.inside(sp.x, sp.z)), dt);
+      const lit = this.street.active && !this.street.driving ? this.oshxona.lights(this.street.pos, nf) || this.market.lights(this.street.pos, nf) || this.restaurant.lights(this.street.pos, nf) : null;
       if (lit) {
         this.tourLights.forEach((l, i) => {
+          l.color.setHex(ROOM_LIGHT);
           l.position.copy(lit.spots[i]);
           l.intensity = lit.power;
           l.distance = lit.dist || 8;
         });
         this.tourAmbient.intensity = lit.ambient;
-      } else if (this.tourAmbient.intensity) {
+      } else {
         this.tourAmbient.intensity = 0;
-        for (const l of this.tourLights) l.intensity = 0;
+        // kechasi ko'chada — eng yaqin ko'cha chiroqlari odamlar, mashinalar va devorlarni yoritadi
+        if (this.street.active && nf > 0.15) this.nightLights.apply(this.tourLights, this.street.driving || this.street.pos, nf);
+        else for (const l of this.tourLights) l.intensity = 0;
       }
     }
 
@@ -1534,7 +1558,7 @@ export class World {
     this.gas.update(this.engine.nightFactor || 0);
     // ko'chada (kamera past) kunduzi ochiq osmon va suv bloom'da oqarib ketmasin; kechasi neon yozuvlar porlaydi
     if (!this.engine.interiorMode && this.engine.bloom) {
-      const d = st.active ? 1 - (this.engine.nightFactor || 0) : 0;
+      const d = 1 - (this.engine.nightFactor || 0) ** 2; // oqshomda quyoshga qarasa ham tuman bosmasin
       this.engine.bloom.threshold = 1.6 + 2.4 * d;
       this.engine.bloom.strength = 0.32 - 0.27 * d;
     }
@@ -1554,6 +1578,9 @@ export class World {
     });
     this.carwash.update(dt, time);
     this.friends.update(dt);
+    this.speech.update(dt);
+    this.contact.update(this.people.avatars, cam);
+    this.nightLights.update(this.engine.nightFactor || 0, cam, this.traffic, this.engine.lowPower);
     this._updatePins();
   }
 

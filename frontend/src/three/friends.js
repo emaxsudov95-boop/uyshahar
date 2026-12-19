@@ -46,6 +46,7 @@ export class Friends {
     const f = this.map.get(id);
     if (!f) return;
     this.group.remove(f.obj);
+    if (f.av) this.world.people.dropAvatar(f.av);
     f.tag.remove();
     this.map.delete(id);
   }
@@ -87,7 +88,7 @@ export class Friends {
   _reskin(f, id, look) {
     const av = this.world.people.makeAvatar(look >= 0 ? look : hashId(id));
     if (!av) return;
-    if (f.av) f.obj.remove(f.av.obj);
+    if (f.av) this.world.people.dropAvatar(f.av);
     f.obj.add(av.obj);
     f.av = av;
     f.look = look;

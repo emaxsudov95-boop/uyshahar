@@ -9,8 +9,29 @@ const windUniform = { value: 0 };
 
 function leafMaterial() {
   const m = mat('leaves').clone();
+  m.vertexColors = true; // toj ichidagi barglar qorong'iroq (crown)
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = windUniform;
+    shader.fragmentShader = shader.fragmentShader
+      // barg chetidagi qora hoshiya ketadi, uzoqda barglar yo'qolib qolmaydi (kichraygan mip'da shaffoflik kuchaytiriladi)
+      .replace('#include <map_fragment>', `
+        vec4 lf = texture2D(map, vMapUv);
+        lf.rgb /= max(lf.a, 0.08);
+        vec2 ldx = dFdx(vMapUv) * 512.0, ldy = dFdy(vMapUv) * 512.0;
+        lf.a *= 1.0 + 0.3 * max(0.0, 0.5 * log2(max(dot(ldx, ldx), dot(ldy, ldy))));
+        diffuseColor *= lf;`)
+      // "kartochka"ning orqa tomoni qop-qora bo'lib qolmasin: normal har doim toj sirtidan tashqariga
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
+      // barg yaltirashi juda kam (aks holda toj chetlari oqarib, plastmassadek ko'rinadi)
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90 = 0.12;\nmaterial.specularColor *= 0.4;\nmaterial.specularColorBlended *= 0.4;')
+      // quyosh barglar orasidan o'tib, ularni ichidan yoritadi
+      .replace('#include <opaque_fragment>', `
+        #if NUM_DIR_LIGHTS > 0
+          vec3 sunD = directionalLights[0].direction;
+          float thru = pow(max(dot(-normalize(vViewPosition), sunD), 0.0), 3.0) * 0.22 + max(dot(-normal, sunD), 0.0) * 0.05;
+          outgoingLight += diffuseColor.rgb * vec3(1.15, 1.1, 0.55) * directionalLights[0].color * thru;
+        #endif
+        #include <opaque_fragment>`);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace(
@@ -27,16 +48,25 @@ function leafMaterial() {
         transformed.z += sw * 0.6;`
       );
   };
-  m.customProgramCacheKey = () => 'leaves-wind';
+  m.customProgramCacheKey = () => 'leaves-wind3';
   return m;
+}
+
+function paint(g, colorAt) {
+  const n = g.attributes.position.count;
+  const a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.fill(colorAt(i), i * 3, i * 3 + 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
 }
 
 function crown(r, count, center, radii, size, stretch = 1) {
   const geos = [];
+  const depth = []; // har bir barg to'plamining yorug'ligi: ichkarida va pastda — soyada
   for (let i = 0; i < count; i++) {
     const u = r() * 2 - 1,
       th = r() * Math.PI * 2;
     const rad = 0.45 + Math.pow(r(), 0.6) * 0.55;
+    depth.push((0.42 + 0.58 * Math.min(1, Math.max(0, (rad - 0.45) / 0.45))) * (0.8 + 0.2 * (u * 0.5 + 0.5)));
     const s = Math.sqrt(1 - u * u);
     const p = new THREE.Vector3(Math.cos(th) * s * radii.x * rad, u * radii.y * rad, Math.sin(th) * s * radii.z * rad).add(center);
     const sz = size * (0.75 + r() * 0.5);
@@ -49,6 +79,7 @@ function crown(r, count, center, radii, size, stretch = 1) {
   }
   const merged = mergeGeometries(geos);
   geos.forEach((g) => g.dispose());
+  paint(merged, (i) => depth[i >> 2]);
   // Sferik normallar — barglar hajmli va yumshoq yoritiladi
   const pos = merged.attributes.position,
     nor = merged.attributes.normal;
@@ -126,6 +157,7 @@ function makeVariant(type) {
       const leaves = mergeGeometries(fronds);
       const nor = leaves.attributes.normal;
       for (let k = 0; k < nor.count; k++) nor.setXYZ(k, 0, 1, 0);
+      paint(leaves, () => 1);
       return { trunk, leaves };
     }
   }
