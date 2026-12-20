@@ -644,6 +644,68 @@ const GEN = {
         }
       }
   },
+  // Ko'p qavatli uy fasadi: 12×12 m (4 deraza × 4 qavat), suvoq rangi materialdan olinadi
+  panel: (g, s) => {
+    const r = rng(173);
+    const m = s / 12; // 1 metr
+    g.fillStyle = '#e9e5de';
+    g.fillRect(0, 0, s, s);
+    blotches(g, s, 14, '120,110,95', 0.1, r, 0.08, 0.25);
+    for (let f = 0; f < 4; f++) {
+      const y0 = f * 3 * m;
+      g.fillStyle = 'rgba(70,64,56,0.32)'; // qavatlar orasidagi chok
+      g.fillRect(0, y0, s, 0.07 * m);
+      g.fillStyle = 'rgba(255,255,255,0.25)';
+      g.fillRect(0, y0 + 0.07 * m, s, 0.05 * m);
+      for (let c = 0; c < 4; c++) {
+        const x0 = c * 3 * m;
+        g.fillStyle = 'rgba(70,64,56,0.2)';
+        g.fillRect(x0, y0, 0.04 * m, 3 * m);
+        const wide = (c + f * 0) % 2 === 0;
+        const w = (wide ? 1.7 : 1.35) * m,
+          h = (wide ? 1.55 : 1.45) * m;
+        const x = x0 + (3 * m - w) / 2,
+          y = y0 + 0.62 * m;
+        // deraza chuqurchasi soyasi, oq rom, shisha
+        g.fillStyle = 'rgba(40,36,30,0.45)';
+        g.fillRect(x - 0.07 * m, y - 0.09 * m, w + 0.14 * m, h + 0.14 * m);
+        g.fillStyle = '#f5f4f0';
+        g.fillRect(x - 0.03 * m, y - 0.03 * m, w + 0.06 * m, h + 0.06 * m);
+        const pw = (w - 0.16 * m) / 2;
+        for (let k = 0; k < 2; k++) {
+          const gx = x + 0.05 * m + k * (pw + 0.06 * m);
+          const grd = g.createLinearGradient(0, y, 0, y + h);
+          const l = 22 + r() * 16;
+          grd.addColorStop(0, hsl(207, 26, l + 16));
+          grd.addColorStop(1, hsl(207, 22, l));
+          g.fillStyle = grd;
+          g.fillRect(gx, y + 0.05 * m, pw, h - 0.1 * m);
+          if (r() < 0.55) {
+            g.fillStyle = `rgba(${r() < 0.5 ? '246,240,226' : '214,196,168'},${0.35 + r() * 0.35})`; // parda
+            g.fillRect(gx, y + 0.05 * m, pw * (0.35 + r() * 0.5), h - 0.1 * m);
+          }
+        }
+        g.fillStyle = '#d7d2c8';
+        g.fillRect(x - 0.12 * m, y + h + 0.05 * m, w + 0.24 * m, 0.08 * m); // deraza tokchasi
+      }
+    }
+    grain(g, s, 9, r);
+  },
+  panelLit: (g, s) => {
+    const r = rng(174);
+    const m = s / 12;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, s, s);
+    for (let f = 0; f < 4; f++)
+      for (let c = 0; c < 4; c++) {
+        if (r() > 0.5) continue;
+        const wide = c % 2 === 0;
+        const w = (wide ? 1.7 : 1.35) * m,
+          h = (wide ? 1.55 : 1.45) * m;
+        g.fillStyle = r() < 0.75 ? hsl(34 + r() * 10, 75, 48 + r() * 22) : hsl(205, 35, 62);
+        g.fillRect(c * 3 * m + (3 * m - w) / 2 + 0.05 * m, f * 3 * m + 0.67 * m, w - 0.1 * m, h - 0.1 * m);
+      }
+  },
   // Minora shisha fasadi: vertikal ustunlar va qavat chiziqlari
   curtainWall: (g, s) => {
     const r = rng(181);
@@ -759,6 +821,8 @@ const DEFS = {
   garageDoor: { size: 256 },
   facade: { size: 512 },
   facadeLit: { size: 512 },
+  panel: { size: 512 },
+  panelLit: { size: 256 },
   curtainWall: { size: 256 },
   curtainWallLit: { size: 256 },
   leaves: { size: 512 },

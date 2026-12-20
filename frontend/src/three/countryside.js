@@ -865,6 +865,11 @@ class Animals {
 
   update(dt, cam, player, time) {
     const near = (a) => (a.x - cam.x) ** 2 + (a.z - cam.z) ** 2 < 300 * 300;
+    // uzoqdagi (bir necha piksellik) hayvonlar umuman chizilmaydi
+    for (const [kind, M] of Object.entries(this.meshes)) {
+      const on = this.list.some((a) => a.kind === kind && near(a));
+      for (const im of [M.body, M.head, M.legs]) if (im) im.visible = on;
+    }
     for (const a of this.list) {
       if (!near(a)) continue;
       const sp = a.sp;

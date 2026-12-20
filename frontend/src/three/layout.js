@@ -80,6 +80,97 @@ export const MAHALLAS = [
 export const STREETS_Z = ["Ulug'bek ko'chasi", "Navoiy ko'chasi", "Amir Temur shoh ko'chasi", "Mustaqillik shoh ko'chasi", "Sohil ko'chasi"];
 export const STREETS_X = ["Bobur ko'chasi", "Furqat ko'chasi", "Muqimiy ko'chasi", "Beruniy ko'chasi", "Ibn Sino ko'chasi", "Al-Xorazmiy ko'chasi", "Cho'lpon ko'chasi", "Oybek ko'chasi", "Qodiriy ko'chasi", "Hamza ko'chasi"];
 
+// ─── Yangi shahar (g'arbda): ko'p qavatli uylar, markaziy maydon, park va stadion ───
+// Bu yerdagi uylar sotilmaydi (uchastka raqamlari bazadagi uylarga bog'langan). ROADS_X indekslari o'zgarmasin —
+// g'arbdagi yo'llar alohida ro'yxatda. Shahar bilan uchta katta yo'l bog'laydi (Amir Temur, Mustaqillik, Sohil).
+export const WEST_X = [-600, -680, -760, -840, -920];
+export const STREETS_W = ["Stadion ko'chasi", "Chilonzor ko'chasi", "Yangi shahar shoh ko'chasi", "Bunyodkor ko'chasi", "G'arbiy ko'cha"];
+export const WEST_EDGE = { x1: WEST_X[WEST_X.length - 1] - ROAD_W / 2, x2: WEST_X[0] + ROAD_W / 2 };
+/** Shahar bilan yangi tumanni bog'laydigan yo'llar (z) */
+export const LINK_Z = [-40, 40, 120];
+// type: square — markaziy maydon (metro), park — bog', towers/flats — ko'p qavatli uylar, school — maktab, mall — savdo markazi
+const WT = [
+  ['flats', 'towers', 'flats', 'towers'],
+  ['towers', 'flats', 'school', 'flats'],
+  ['flats', 'square', 'towers', 'park'],
+  ['towers', 'flats', 'plaza', 'flats'],
+];
+export const WEST_BLOCKS = [];
+WT.forEach((row, r) => row.forEach((type, c) => WEST_BLOCKS.push({ x: -640 - c * S, z: (r - 2) * S, type, i: r * 4 + c })));
+MAHALLAS.push({ id: 'yangishahar', name: 'Yangi shahar', color: '#7fd0d8', x1: -11.5 * S, x2: -7.5 * S, z1: -2.5 * S, z2: 1.5 * S, west: true });
+/** Stadion (shahar va yangi tuman orasida): yarim o'qlari a×b, maydon pw×pd */
+export const STADIUM = { x: -482, z: -124, a: 66, b: 48, pw: 88, pd: 56, plaza: { x1: -556, x2: -408, z1: -74, z2: -53 } };
+
+// ─── Metro ───
+// Yer osti bekatlari: x bo'ylab yotgan orol platforma (ikki chetida rels), bir uchida (hall: +1 sharqda, −1 g'arbda)
+// zina → chipta zali (turniketlar) → yo'lak (tunnel) → ko'chaga chiqadigan zina.
+// via — zaldan ko'cha zinasigacha yo'lakning burilish nuqtalari [x, z]; mouth — zina og'zi: pastki uchi x, o'qi z, yuqoriga yo'nalish (dir)
+export const METRO = {
+  P: -9.5, // platforma sathi
+  H: -4.5, // chipta zali va yo'lak sathi
+  TRACK: 7, // rels o'qi platforma o'rtasidan shuncha metr
+  HALF: 30, // platforma yarmi
+  ST: 9.6, // platforma ↔ zal zinasi uzunligi
+  HALL: 15.5, // zal uzunligi
+  SW: 1.55, // ko'cha zinasi va yo'lakning yarim kengligi
+  SL: 8, // ko'cha zinasi uzunligi (gorizontal)
+};
+export const STATIONS = [
+  { id: 'yangishahar', name: 'Yangi shahar', x: -720, z: 0, hall: 1, theme: 0, via: [[-672, -20]], mouth: { x: -700, z: -20, dir: -1 }, top: 0.15 },
+  { id: 'stadion', name: 'Stadion', x: -480, z: -40, hall: 1, theme: 1, via: [[-432, -63]], mouth: { x: -448, z: -63, dir: -1 }, top: 0.12 },
+  { id: 'mall', name: 'City Mall', x: -286, z: 148, hall: 1, theme: 2, via: [], mouth: { x: -216, z: 148, dir: 1 }, top: 0.15 },
+  { id: 'markaz', name: 'Markaz', x: 10, z: 40, hall: -1, theme: 3, via: [[-38, 24]], mouth: { x: -16, z: 24, dir: 1 }, top: 0.02 },
+  { id: 'biznes', name: 'Biznes markaz', x: 440, z: 8, hall: -1, theme: 4, via: [[392, -12]], mouth: { x: 403, z: -12, dir: 1 }, top: 0.15 },
+];
+for (const s of STATIONS) {
+  const m = s.mouth;
+  const xa = m.x,
+    xb = m.x + m.dir * METRO.SL;
+  /** Yerdagi zina og'zi (to'g'ri to'rtburchak teshik) */
+  s.hole = { x1: Math.min(xa, xb), x2: Math.max(xa, xb), z1: m.z - METRO.SW, z2: m.z + METRO.SW };
+  /** Ko'chada turib kiriladigan joy (xarita belgisi) */
+  s.door = { x: xb + m.dir * 2, z: m.z };
+}
+/** Metro chizig'i o'qi (burchaklari keyin silliqlanadi): har bir bekat to'g'ri qismda */
+export const METRO_LINE = [[-850, 0], [-672, 0], [-560, -40], [-418, -40], [-350, 148], [-238, 148], [-112, 40], [62, 40], [372, 8], [560, 8]];
+/** Yer osti zinalari ustida maysa, plitka va daraxt bo'lmasin */
+export const HOLES = STATIONS.map((s) => s.hole);
+export const inHole = (x, z, pad = 0) => HOLES.some((h) => x > h.x1 - pad && x < h.x2 + pad && z > h.z1 - pad && z < h.z2 + pad);
+
+// ─── Shahar avtobusi ───
+// Ikki yo'nalishli halqa: Sohil ko'chasi ↔ Amir Temur shoh ko'chasi, biznes markazidan yangi shahargacha.
+// Bekatlar: road — yo'l o'qi, at — yo'l bo'ylab joyi, dir — avtobus shu yo'nalishda keladi (o'ng tomondagi trotuarda to'xtaydi)
+export const BUS_ROUTE = { x1: -760, x2: 360, z1: -40, z2: 120 };
+export const BUS_STOPS = [
+  // Amir Temur shoh ko'chasi, sharqqa (janubiy trotuar)
+  { name: 'Yangi shahar', axis: 'x', road: -40, at: -712, dir: 1 },
+  { name: 'Stadion', axis: 'x', road: -40, at: -500, dir: 1 },
+  { name: 'Chinorli', axis: 'x', road: -40, at: -246, dir: 1 },
+  { name: 'Markaz', axis: 'x', road: -40, at: 8, dir: 1 },
+  { name: 'Yangiobod', axis: 'x', road: -40, at: 248, dir: 1 },
+  // Sohil ko'chasi, g'arbga (shimoliy trotuar)
+  { name: 'Sensey Oil', axis: 'x', road: 120, at: 166, dir: -1 },
+  { name: 'Sensey Tower', axis: 'x', road: 120, at: 6, dir: -1 },
+  { name: 'City Mall', axis: 'x', road: 120, at: -154, dir: -1 },
+  { name: "Ko'prik", axis: 'x', road: 120, at: -410, dir: -1 },
+  { name: 'Bunyodkor', axis: 'x', road: 120, at: -714, dir: -1 },
+  // Sohil ko'chasi, sharqqa (sohil bo'yi)
+  { name: 'Bunyodkor', axis: 'x', road: 120, at: -726, dir: 1 },
+  { name: 'City Mall', axis: 'x', road: 120, at: -238, dir: 1 },
+  { name: 'Sensey Tower', axis: 'x', road: 120, at: 20, dir: 1 },
+  { name: 'Sensey Oil', axis: 'x', road: 120, at: 180, dir: 1 },
+  // Amir Temur shoh ko'chasi, g'arbga (shimoliy trotuar)
+  { name: 'Yangiobod', axis: 'x', road: -40, at: 246, dir: -1 },
+  { name: 'Markaz', axis: 'x', road: -40, at: 6, dir: -1 },
+  { name: 'Chinorli', axis: 'x', road: -40, at: -234, dir: -1 },
+  { name: 'Stadion', axis: 'x', road: -40, at: -470, dir: -1 },
+  { name: 'Yangi shahar', axis: 'x', road: -40, at: -714, dir: -1 },
+].map((b, i) => {
+  // trotuar bordyuri yo'l o'qidan 9 m; o'ng tomon: sharqqa yurganda +z, g'arbga — −z
+  const side = b.dir;
+  return { ...b, i, side, curb: b.road + side * (ROAD_W / 2), x: b.at, z: b.road + side * (ROAD_W / 2 + 1.2), shelter: { x: b.at, z: b.road + side * (ROAD_W / 2 + SIDEWALK_W - 0.72), half: 2.3 } };
+});
+
 /** Nuqta qaysi mahallada (shahar ichida bo'lmasa — null) */
 export function mahallaAt(x, z) {
   const pad = ROAD_W / 2;
@@ -88,15 +179,18 @@ export function mahallaAt(x, z) {
 /** Nuqta turgan (yoki eng yaqin, trotuar bilan birga) ko'cha nomi */
 export function streetAt(x, z) {
   const near = ROAD_W / 2 + SIDEWALK_W + 1;
-  if (x < ROADS_X[0] - near || x > ROADS_X[ROADS_X.length - 1] + near || z < ROADS_Z[0] - near || z > ROADS_Z[ROADS_Z.length - 1] + near) return null;
+  if (x < WEST_EDGE.x1 - near || x > ROADS_X[ROADS_X.length - 1] + near || z < ROADS_Z[0] - near || z > ROADS_Z[ROADS_Z.length - 1] + near) return null;
+  const west = x < WEST_EDGE.x2 + SIDEWALK_W; // yangi tuman
+  const link = !west && x < ROADS_X[0] - near; // ikki shahar orasidagi yo'llar
   let best = null;
   ROADS_Z.forEach((zr, i) => {
+    if (link && !LINK_Z.includes(zr)) return;
     const d = Math.abs(z - zr);
     if (d < near && (!best || d < best.d)) best = { d, name: STREETS_Z[i] };
   });
-  ROADS_X.forEach((xr, i) => {
+  (west ? WEST_X : ROADS_X).forEach((xr, i) => {
     const d = Math.abs(x - xr);
-    if (d < near && (!best || d < best.d)) best = { d, name: STREETS_X[i] };
+    if (d < near && (!best || d < best.d)) best = { d, name: (west ? STREETS_W : STREETS_X)[i] };
   });
   return best?.name || null;
 }
@@ -289,6 +383,80 @@ export function groundY(x, z) {
   return bridgeDeck(z);
 }
 
+/** Yangi tumandagi kvartal ichining sathi (turiga qarab) */
+export const WEST_YARD = { square: 0.15, plaza: 0.15, park: 0.02, flats: 0.05, towers: 0.05, school: 0.05 };
+
+/**
+ * Piyoda oyog'i ostidagi haqiqiy sath: trotuar, bog' yo'lagi, tosh maydon (groundY — faqat yo'l va yer relyefi:
+ * mashinalar bordyurda sakramasin). Odam modeli shu sathda turmasa — oyog'i yerga botib qoladi.
+ */
+export function surfaceY(x, z) {
+  const g = groundY(x, z);
+  if (z >= FAR_SHORE) {
+    if (g > 0.05 || z > OFFROAD.z1) return g;
+    for (const b of VILLAGE_BLOCKS) {
+      const m = Math.max(Math.abs(x - b.x), Math.abs(z - b.z));
+      if (m < PLOT_W / 2 + 2.2) return m > PLOT_W / 2 ? 0.1 : 0.03;
+    }
+    return Math.max(g, 0.02);
+  }
+  if (g > 0.02) return g; // ko'prik
+  if (z > SHORE_Z - 0.5) return g;
+  if (z > EDGE_S) {
+    if (Math.abs(x) < EDGE_X + 60) return 0.15; // sohil bo'yi maydoni
+    return x < WEST_EDGE.x2 + SIDEWALK_W && x > WEST_EDGE.x1 - SIDEWALK_W && z < EDGE_S + SIDEWALK_W ? 0.15 : 0.03;
+  }
+  const A = BUSINESS_AREA;
+  if (x > A.x1 && x < A.x2 && z > A.z1 && z < A.z2) {
+    for (const b of BUSINESS) if (Math.abs(x - b.x) < b.w / 2 + 7 && Math.abs(z - b.z) < b.d / 2 + 7) return 0.2;
+    return 0.15;
+  }
+  if (z < EDGE_N - SIDEWALK_W) return Math.abs(x - ELYOR_TOWER.x) < 27 && z > ELYOR_TOWER.z - ELYOR_TOWER.d / 2 - 12 ? 0.12 : 0.02;
+  const d = (v) => Math.abs(v - Math.round(v / S) * S);
+  if (Math.abs(x) <= EDGE_X + SIDEWALK_W) {
+    if (Math.abs(x) > EDGE_X) return x < 0 && LINK_Z.some((l) => Math.abs(z - l) < ROAD_W / 2) ? 0.02 : 0.15; // chekka trotuar
+    if (z < EDGE_N) return 0.15;
+    const m = Math.max(d(x), d(z));
+    if (m > PLOT_W / 2 + SIDEWALK_W) return 0.02;
+    if (m > PLOT_W / 2) return 0.15;
+    if (Math.abs(x) < PLOT_W / 2 && Math.abs(z) < PLOT_W / 2) {
+      // markaziy bog': minora maydoni, plitka yo'laklar, maysa
+      if (Math.abs(x) < 19 && Math.abs(z) < 19) return 0.2;
+      return Math.abs(x) < 1.6 || Math.abs(z) < 1.6 ? 0.07 : 0.02;
+    }
+    return 0.03;
+  }
+  if (x > 0) return 0.02;
+  if (x <= WEST_EDGE.x2 + SIDEWALK_W && x >= WEST_EDGE.x1 - SIDEWALK_W) {
+    if (x > WEST_EDGE.x2) return LINK_Z.some((l) => Math.abs(z - l) < ROAD_W / 2) ? 0.02 : 0.15;
+    if (x < WEST_EDGE.x1 || z < EDGE_N) return 0.15;
+    const m = Math.max(d(x), d(z));
+    if (m > PLOT_W / 2 + SIDEWALK_W) return 0.02;
+    if (m > PLOT_W / 2) return 0.15;
+    const b = WEST_BLOCKS.find((q) => Math.abs(x - q.x) < PLOT_W / 2 + 1 && Math.abs(z - q.z) < PLOT_W / 2 + 1);
+    return WEST_YARD[b?.type] ?? 0.02;
+  }
+  if (x > WEST_EDGE.x2) {
+    // ikki shahar orasidagi yo'llar (ikki yonida trotuar; Sohil ko'chasida — faqat shimolda) va stadion maydoni
+    for (const l of LINK_Z) {
+      const q = Math.abs(z - l);
+      if (q < ROAD_W / 2) return 0.02;
+      if (q < ROAD_W / 2 + SIDEWALK_W && !(l === LINK_Z[2] && z > l)) return 0.15;
+    }
+    const P = STADIUM.plaza;
+    if (x > P.x1 && x < P.x2 && z > P.z1 && z < P.z2) return 0.12;
+    if (((x - STADIUM.x) / (STADIUM.a + 8)) ** 2 + ((z - STADIUM.z) / (STADIUM.b + 8)) ** 2 < 1) return 0.12;
+  }
+  return 0.02;
+}
+
+/** Yurib ketayotgan odam uchun sath: qadam oralig'idagi eng baland joy — bordyurdan tushayotganda orqadagi oyoq botmaydi */
+export function strideY(x, z, ry, r = 0.34) {
+  const dx = Math.sin(ry) * r,
+    dz = Math.cos(ry) * r;
+  return Math.max(surfaceY(x, z), surfaceY(x + dx, z + dz), surfaceY(x - dx, z - dz));
+}
+
 // rot — uchastka "old" tomoni (+z lokal) qayoqqa qaraydi
 const plotsOf = (blocks, base) =>
   blocks.flatMap((b, i) => [
@@ -313,7 +481,7 @@ export function towerFloorY(floor, spec = TOWER) {
 // (qishloqda trotuar yo'q — 2.2 m plitka yo'lak; chiziq uchastkadan 1.5 m da)
 export function sidewalkLoops() {
   const loops = [];
-  for (const b of [...BLOCKS, PARK, ...VILLAGE_BLOCKS]) {
+  for (const b of [...BLOCKS, PARK, ...WEST_BLOCKS, ...VILLAGE_BLOCKS]) {
     const o = PLOT_W / 2 + (b.z > FAR_SHORE ? 1.5 : SIDEWALK_W / 2);
     loops.push([
       [b.x - o, b.z - o],
@@ -349,6 +517,18 @@ export function carLoops() {
   const loops = [];
   rects.forEach(([a, b, c, d, n], i) => {
     for (const cw of [true, false]) loops.push({ x1: X[a], z1: Z[b], x2: X[c], z2: Z[d], cw, lane: (i + (cw ? 0 : 1)) % 2, n });
+  });
+  // yangi shahar: ichki halqalar va shahar bilan qatnaydiganlar (Amir Temur — Mustaqillik shoh ko'chalari)
+  const W = WEST_X;
+  [
+    [W[4], Z[0], W[0], Z[4], 4],
+    [W[3], Z[1], W[1], Z[3], 3],
+    [W[2], Z[0], W[0], Z[2], 2],
+    [W[4], Z[2], W[2], Z[4], 2],
+    [W[2], Z[2], X[6], Z[3], 5],
+    [W[3], Z[2], X[2], Z[4], 4],
+  ].forEach(([x1, z1, x2, z2, n], i) => {
+    for (const cw of [true, false]) loops.push({ x1, z1, x2, z2, cw, lane: (i + (cw ? 0 : 1)) % 2, n });
   });
   return loops;
 }

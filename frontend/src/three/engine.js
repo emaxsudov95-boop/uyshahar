@@ -8,8 +8,16 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { setAnisotropy } from './textures.js';
-import { setNightFactor, setInteriorEnv, animateMaterials } from './materials.js';
-import { IS_MOBILE, LOW_SPEC, gpuTier } from '../device.js';
+import { setNightFactor, setInteriorEnv, animateMaterials, syncTwins } from './materials.js';
+import { IS_MOBILE, LOW_SPEC, probeGpu } from '../device.js';
+
+// Ekran aniqligi: qurilmaning o'z piksellari (telefonda 2 barobargacha — tiniq), lekin jami piksellar soni cheklangan.
+// Yetmasa, o'yin o'zi pasaytiradi (_perf). [eng katta pixelRatio, eng ko'p piksel]
+const RES = IS_MOBILE
+  ? { low: [2, 1.5e6], medium: [2, 2e6], high: [2, 2.6e6] }
+  : { low: [1.25, 2.1e6], medium: [1.5, 2.8e6], high: [2, 4.2e6] };
+const MIN_PR = 0.7; // bundan past aniqlikka tushirilmaydi
+const MIN_DETAIL = 0.5;
 
 // GTAO pass shaffof obyektlarni (shisha) hisobga olmasin
 class CleanGTAOPass extends GTAOPass {
@@ -26,8 +34,45 @@ class CleanGTAOPass extends GTAOPass {
   }
 }
 
+// Ko'rinmaydigan obyektlarning (masalan, uzoqdagi odamlarning 84 tadan suyagi) matritsasi har kadr hisoblanmaydi.
+// Faqat sahna chizilayotganda: kod o'zi updateMatrixWorld chaqirsa — odatdagidek ishlaydi.
+let skipHidden = false;
+const umw = THREE.Object3D.prototype.updateMatrixWorld;
+THREE.Object3D.prototype.updateMatrixWorld = function (force) {
+  if (skipHidden && !this.visible) {
+    if (force) this.matrixWorldNeedsUpdate = true;
+    return;
+  }
+  umw.call(this, force);
+};
+
+// Odam qimirlamagan bo'lsa (quyoshda yotgan, uzoqda turgan) — skeleti qayta hisoblanmaydi va videokartaga qayta yuborilmaydi
+const skUpdate = THREE.Skeleton.prototype.update;
+THREE.Skeleton.prototype.update = function () {
+  const B = this.bones,
+    L = (this._last ||= new Float32Array(B.length * 5));
+  let same = this._ready === true;
+  for (let i = 0, j = 0; i < B.length; i++, j += 5) {
+    const e = B[i] ? B[i].matrixWorld.elements : null;
+    if (!e) continue;
+    if (same && L[j] === Math.fround(e[12]) && L[j + 1] === Math.fround(e[13]) && L[j + 2] === Math.fround(e[14]) && L[j + 3] === Math.fround(e[0]) && L[j + 4] === Math.fround(e[9])) continue;
+    same = false;
+    L[j] = e[12];
+    L[j + 1] = e[13];
+    L[j + 2] = e[14];
+    L[j + 3] = e[0];
+    L[j + 4] = e[9];
+  }
+  if (same) return;
+  this._ready = true;
+  skUpdate.call(this);
+};
+
 const _rt = new THREE.Vector3();
 const _up = new THREE.Vector3();
+const _lampTop = new THREE.Color(0xfff1de);
+const _lampLow = new THREE.Color(0xcfc9be);
+const UNDER_DIR = new THREE.Vector3(0.16, 1, 0.22).normalize();
 
 // Yakuniy rang: ACES + kinodagidek yengil "grading" — quyoshda iliqroq, soyada ko'k tus kamroq, ranglar biroz to'yinganroq.
 // Telefonda ham (post-processing'siz) ishlashi uchun tone mapping ichida bajariladi.
@@ -67,31 +112,37 @@ export const TIMES = {
 export class Engine {
   constructor(canvas) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    // Grafika sifati: foydalanuvchi tanlamagan bo'lsa — qurilmaga qarab avtomatik (telefon va kuchsiz kompyuterda yengilroq)
+    const saved = localStorage.getItem('uys-quality');
+    const gpu = probeGpu();
+    this.gpu = gpu.name;
+    this.autoQuality = !saved;
+    this.quality = saved || (IS_MOBILE || gpu.tier === 0 ? 'low' : LOW_SPEC || gpu.tier === 1 ? 'medium' : 'high');
+    // tez rejimda sahna to'g'ridan-to'g'ri ekranga chiziladi — chekkalarni kanvasning o'zi silliqlaydi
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.quality === 'low', powerPreference: 'high-performance', stencil: false });
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.toneMappingExposure = 0.6;
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV; // saytda shader tekshiruvi kutib turmaydi
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     setAnisotropy(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
 
     this.scene = new THREE.Scene();
+    this.scene.updateMatrixWorld = function (force) {
+      skipHidden = true;
+      umw.call(this, force);
+      skipHidden = false;
+    };
     this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 4000);
     this.camera.position.set(-160, 120, 230);
 
     this.timer = new THREE.Timer();
     this.updaters = new Set();
     this.snapQueue = [];
-    // Grafika sifati: foydalanuvchi tanlamagan bo'lsa — qurilmaga qarab avtomatik (telefon va kuchsiz
-    // kompyuterda yengilroq). Kadr tezligi tushib ketsa, o'yin o'zi ekran aniqligini pasaytiradi (_perf).
-    const saved = localStorage.getItem('uys-quality');
-    const gpu = gpuTier(this.renderer.getContext());
-    this.gpu = gpu.name;
-    this.autoQuality = !saved;
-    this.quality = saved || (IS_MOBILE || gpu.tier === 0 ? 'low' : LOW_SPEC || gpu.tier === 1 ? 'medium' : 'high');
-    this.resScale = 1; // dinamik aniqlik (1 — to'liq)
-    this.minScale = IS_MOBILE ? 0.5 : 0.6;
+    this.resScale = IS_MOBILE ? 0.8 : 1; // dinamik aniqlik (1 — to'liq); telefon o'rtachadan boshlab, kuchi yetsa ko'taradi
+    this.detail = 1; // ko'rinish masofalariga ko'paytuvchi: protsessor ulgurmasa kamayadi (world.js)
+    this._p = { f: [], w: 0, t: 0, good: 0, wait: 4, cap: 0, miss: 0, last: null, base: null };
     this._bootT = performance.now();
     this._fc = 0;
     this.timeOfDay = 'golden';
@@ -189,20 +240,29 @@ export class Engine {
     this.gtao.enabled = q === 'high' && this.interiorMode;
     this.bloom.enabled = q !== 'low';
     this.smaa.enabled = q !== 'low';
-    const pr = q === 'low' ? Math.min(window.devicePixelRatio, 1) : Math.min(window.devicePixelRatio, q === 'high' ? 1.5 : 1.25);
-    this.basePR = pr;
-    this.renderer.setPixelRatio(pr * (this.resScale || 1));
     this.resize();
+  }
+
+  /** Shu oyna o'lchami va sifatda eng yuqori aniqlik */
+  _maxPR() {
+    const [cap, pix] = RES[this.quality];
+    return Math.min(window.devicePixelRatio || 1, cap, Math.max(0.8, Math.sqrt(pix / Math.max(1, window.innerWidth * window.innerHeight))));
+  }
+  get minScale() {
+    return Math.min(1, MIN_PR / this.basePR);
   }
 
   /** save=false — o'yin o'zi pasaytirganda (foydalanuvchi tanlovi sifatida saqlanmaydi) */
   setQuality(q, save = true) {
+    const path = (this.quality === 'low') !== (q === 'low'); // chizish yo'li o'zgardi — shaderlar boshqatdan kerak
     this.quality = q;
     if (save) {
       localStorage.setItem('uys-quality', q);
       this.autoQuality = false;
-      this.resScale = 1;
+      this.resScale = this.detail = 1;
+      Object.assign(this._p, { good: 0, wait: 4, cap: 0, miss: 0, last: null });
     }
+    if (path) this.rewarm?.();
     this._applyShadowQuality();
     this._applyPostQuality();
     dispatchEvent(new CustomEvent('uys-quality', { detail: q }));
@@ -212,22 +272,104 @@ export class Engine {
     const v = Math.round(THREE.MathUtils.clamp(s, this.minScale, 1) * 100) / 100;
     if (v === this.resScale) return;
     this.resScale = v;
-    this.renderer.setPixelRatio(this.basePR * v);
     this.resize();
   }
 
-  /** Kadr tezligini kuzatish: sekinlashsa — aniqlik (keyin kerak bo'lsa sifat) pasayadi, tezlashsa — qaytadi */
-  _perf(raw) {
-    if (raw > 0.25 || document.hidden) return; // oyna yashirin edi yoki bir martalik to'xtash
-    this._ft = this._ft ? this._ft * 0.94 + raw * 0.06 : raw;
-    this._perfT = (this._perfT || 0) + raw;
-    if (this._perfT < 1.5 || performance.now() - this._bootT < 8000) return;
-    this._perfT = 0;
-    const ft = this._ft;
-    if (ft > 1 / 27) {
-      if (this.resScale > this.minScale) this._setScale(this.resScale - 0.1);
-      else if (this.autoQuality && this.quality !== 'low') this.setQuality(this.quality === 'high' ? 'medium' : 'low', false);
-    } else if (ft < 1 / 52 && this.resScale < 1) this._setScale(this.resScale + 0.05);
+  /**
+   * O'yin qotmasin: 60 kadrga yetmasa, nimaga yetmayotganiga qarab yuk kamayadi — videokarta ulgurmasa ekran aniqligi,
+   * protsessor ulgurmasa ko'rinish masofalari (detail). Kuch ortib qolsa — asta qaytadi. raw — kadrlar oralig'i,
+   * work — shundan protsessor ishlagani (s).
+   */
+  _perf(raw, work) {
+    const P = this._p;
+    if (raw > 0.25 || document.hidden) {
+      P.f.length = P.w = P.t = 0; // oyna yashirin edi yoki bir martalik to'xtash
+      return;
+    }
+    P.f.push(raw);
+    P.w += work;
+    P.t += raw;
+    if (P.t < 1.5) return;
+    const n = P.f.length,
+      m = Math.ceil(n * 0.92); // yakka tutilishlar hisobga olinmaydi
+    P.f.sort((a, b) => a - b);
+    let ft = 0;
+    for (let i = 0; i < m; i++) ft += P.f[i] / m;
+    const cpu = P.w / n;
+    P.f.length = P.w = P.t = 0;
+    this.fps = 1 / ft;
+    this.cpu = cpu;
+    if (performance.now() - this._bootT < 9000 || this.warming) return;
+    const goal = P.cap ? P.cap * 1.12 : 1 / 51;
+    if (ft > goal) {
+      P.good = 0;
+      if (P.up) P.wait = Math.min(120, P.wait * 2); // ko'targan edik — ulgurmadi, endi kamroq urinamiz
+      P.up = false;
+      if (P.last) P.miss = ft > P.last * 0.94 ? P.miss + 1 : 0;
+      else P.base = [this.resScale, this.detail];
+      // yuk kamaydi-yu, tezlik o'zgarmadi va protsessor bo'sh: ekranning o'zi sekin yangilanadi (batareya tejash, 30 Hz)
+      if (P.miss >= 2 && cpu < ft * 0.45) {
+        P.cap = ft;
+        P.miss = 0;
+        P.last = null;
+        this.detail = P.base[1];
+        this._setScale(P.base[0]);
+        return;
+      }
+      P.last = ft;
+      if (cpu > ft * 0.6 && this.detail > MIN_DETAIL) this.detail = Math.max(MIN_DETAIL, this.detail - 0.17);
+      else if (this.resScale > this.minScale + 0.01) this._setScale(this.resScale - (ft > 1 / 32 ? 0.16 : 0.1));
+      else if (this.detail > MIN_DETAIL) this.detail = Math.max(MIN_DETAIL, this.detail - 0.17);
+      else if (this.autoQuality && this.quality !== 'low') {
+        this.resScale = this.detail = 1;
+        this.setQuality(this.quality === 'high' ? 'medium' : 'low', false);
+      }
+      return;
+    }
+    P.last = null;
+    P.miss = 0;
+    if (P.cap && ft < P.cap * 0.8) P.cap = 0; // ekran yana tezlashdi
+    if (ft > (P.cap ? P.cap * 1.05 : 1 / 56)) return;
+    P.good += 1.5;
+    if (P.good < P.wait || (this.detail >= 1 && this.resScale >= 1)) return;
+    P.good = 0;
+    P.up = true;
+    if (this.detail < 1 && cpu < ft * 0.6) this.detail = Math.min(1, this.detail + 0.17);
+    else this._setScale(this.resScale + 0.1);
+  }
+
+  /**
+   * Shaderlarni oldindan tayyorlash: aks holda yangi narsa (avtobus, metro, do'kon) birinchi marta ko'ringanda o'yin
+   * bir lahza qotadi. Guruhma-guruh va kadrlar orasida bajariladi. calm() — hozir ishlasa bo'ladigan payt (va'da)
+   */
+  async precompile(calm) {
+    const R = this.renderer,
+      seen = new Set(),
+      maps = new Set();
+    for (const o of [...this.scene.children]) {
+      if (o.isLight || !o.parent) continue;
+      let fresh = false;
+      o.traverse((m) => {
+        for (const q of m.material ? [].concat(m.material) : []) {
+          const key = q.uuid + (m.isInstancedMesh ? 'i' : '') + (m.isSkinnedMesh ? 's' : '');
+          if (seen.has(key)) continue;
+          seen.add(key);
+          fresh = true;
+          for (const k of ['map', 'normalMap', 'bumpMap', 'roughnessMap', 'emissiveMap', 'alphaMap']) if (q[k]?.image) maps.add(q[k]);
+        }
+      });
+      if (!fresh) continue;
+      await calm();
+      const old = R.getRenderTarget();
+      R.setRenderTarget(this.quality === 'low' ? null : this.composer.renderTarget1); // shader qayerga chizilishiga ham bog'liq
+      const job = R.compileAsync(o, this.camera, this.scene);
+      R.setRenderTarget(old);
+      await job.catch(() => {});
+    }
+    for (const m of maps) {
+      await calm();
+      R.initTexture(m); // rasmlar ham oldindan videoxotiraga
+    }
   }
 
   setInteriorMode(on) {
@@ -250,6 +392,65 @@ export class Engine {
     this.hemi.intensity = mix(t.hemi, t.hemiIn);
     this.scene.environmentIntensity = packEnv(mix(t.env, t.envIn), mix(t.envD, t.envIn));
     this.renderer.toneMappingExposure = mix(t.exposure, t.expIn) * (this.interiorMode ? 0.78 : 1);
+    this.sun.color.setHex(t.sun);
+    this.hemi.color.setHex(0xdde6f0);
+    this.hemi.groundColor.setHex(0x75654f);
+    // metro: zinadan tushgan sari kun yorug'i so'nadi, pastda esa shift chiroqlari (tepadan tushadigan nur) yonadi
+    const u = this.under || 0;
+    if (u) {
+      const L = this.lampK || 0;
+      const to = (a, b) => a + (b - a) * u;
+      this.sun.intensity = L > 0 ? 1.05 * L : this.sun.intensity * (1 - u);
+      if (L > 0) this.sun.color.setHex(0xfff0da);
+      this.hemi.intensity = to(this.hemi.intensity, 1.1);
+      this.hemi.color.lerp(_lampTop, u); // lampalar iliq, pol esa yorug'likni shiftga qaytaradi
+      this.hemi.groundColor.lerp(_lampLow, u);
+      this.scene.environmentIntensity = packEnv(to(mix(t.env, t.envIn), 0.34), to(mix(t.envD, t.envIn), 0.16));
+      this.renderer.toneMappingExposure = to(this.renderer.toneMappingExposure, 0.68);
+    }
+  }
+
+  /** Metro: k — chuqurlik (0 ko'cha … 1 yer osti), deep — osmon ko'rinmaydigan joy (faqat metro chizilsin: keep ro'yxati) */
+  setUnder(k, deep, keep, dt) {
+    const L = Math.max(0, Math.min(1, (this.lampK || 0) + (deep ? dt : -dt) / 0.5));
+    if (deep !== !!this.only) {
+      this.only = deep ? keep : null;
+      this.scene.environment = deep ? this._hallEnv() : this._envRT.texture;
+    }
+    if (k === (this.under || 0) && L === (this.lampK || 0)) return;
+    this.under = k;
+    this.lampK = k > 0 ? L : 0;
+    if (this._curTime) this._applyLight();
+  }
+
+  /** Yer osti zalining aksi: iliq devorlar va shiftdagi chiroq chiziqlari (kun vaqtiga bog'liq emas) */
+  _hallEnv() {
+    if (this._hallRT) return this._hallRT.texture;
+    const s = new THREE.Scene();
+    const box = (w, h, d, x, y, z, c, k = 1, side = THREE.FrontSide) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side }));
+      m.position.set(x, y, z);
+      s.add(m);
+    };
+    box(60, 10, 22, 0, 2, 0, 0xcfc8bc, 0.55, THREE.BackSide);
+    box(60, 0.1, 22, 0, -2.9, 0, 0x8d8880, 0.5);
+    for (const z of [-6, 0, 6]) for (let x = -24; x <= 24; x += 8) box(4.5, 0.2, 0.9, x, 6.6, z, 0xfff0da, 9);
+    this._hallRT = this.pmrem.fromScene(s, 0.02);
+    return this._hallRT.texture;
+  }
+
+  /** Kadrni chizish: metroda shahar (daraxtlar, binolar, osmon) umuman chizilmaydi */
+  _draw(dt) {
+    const hid = [];
+    if (this.only)
+      for (const o of this.scene.children)
+        if (o.visible && !o.isLight && !this.only.has(o)) {
+          o.visible = false;
+          hid.push(o);
+        }
+    if (this.quality === 'low') this.renderer.render(this.scene, this.camera);
+    else this.composer.render(dt);
+    for (const o of hid) o.visible = true;
   }
 
   /** Ko'chadagi o'yinchi bino ichiga kirdi/chiqdi — ko'z moslashgandek asta o'zgaradi */
@@ -303,7 +504,6 @@ export class Engine {
     const lightDir = this.sunDir.clone();
     if (lightDir.y < 0.25) lightDir.y = 0.25 + (0.25 - lightDir.y) * 1.5;
     this.lightDir = lightDir.normalize();
-    this.sun.color.setHex(t.sun);
     this._applyLight();
     this.scene.fog.color.setHex(t.fog);
     this.envGround.material.color.setHex(t.night > 0.6 ? 0x111318 : 0x5b5a4e);
@@ -314,7 +514,7 @@ export class Engine {
     // atrof-muhit xaritasini yangilash (PMREM)
     if (this._envRT) this._envRT.dispose();
     this._envRT = this.pmrem.fromScene(this.envScene, 0.02);
-    this.scene.environment = this._envRT.texture;
+    if (!this.only) this.scene.environment = this._envRT.texture;
     for (const fn of this.updaters) fn.onTime?.(t);
   }
 
@@ -331,13 +531,14 @@ export class Engine {
     // texel bo'yicha "snap" — soyalar titramasligi uchun
     // (yorug'lik kamerasining o'ng/tepa o'qlari bo'yicha — yer o'qlari bo'yicha yaxlitlansa, soya cheti qimirlab turadi)
     const texel = (e * 2) / this.sun.shadow.mapSize.x;
-    const rt = _rt.set(0, 1, 0).cross(this.lightDir).normalize();
-    const up = _up.crossVectors(this.lightDir, rt);
+    const dir = this.lampK > 0 ? UNDER_DIR : this.lightDir; // metroda nur shiftdan tushadi
+    const rt = _rt.set(0, 1, 0).cross(dir).normalize();
+    const up = _up.crossVectors(dir, rt);
     const a = f.dot(rt),
       b = f.dot(up);
     const t = this.sun.target.position.copy(f);
     t.addScaledVector(rt, Math.round(a / texel) * texel - a).addScaledVector(up, Math.round(b / texel) * texel - b);
-    this.sun.position.copy(t).addScaledVector(this.lightDir, 400);
+    this.sun.position.copy(t).addScaledVector(dir, 400);
     if (cam.right !== e || this._shTexel !== texel) {
       this._shTexel = texel;
       // siljish (bias) metrda hisoblanadi: ilgari u 36 sm edi — soya oyoqdan uzilib, narsalar havoda turgandek ko'rinardi
@@ -364,7 +565,16 @@ export class Engine {
     job.setup(cam);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    this.renderer.render(this.scene, cam);
+    if (this.quality === 'low') this.renderer.render(this.scene, cam);
+    else {
+      // o'yin bilan bir xil yo'ldan: shaderlar ikkinchi marta tayyorlanmaydi
+      const g = this.gtao.enabled;
+      this.gtao.enabled = false;
+      this.renderPass.camera = cam;
+      this.composer.render(0);
+      this.renderPass.camera = this.camera;
+      this.gtao.enabled = g;
+    }
     const out = document.createElement('canvas');
     out.width = job.w;
     out.height = job.h;
@@ -391,8 +601,11 @@ export class Engine {
     if (!w || !h) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.basePR = this._maxPR();
+    const pr = this.basePR * this.resScale;
+    this.renderer.setDrawingBufferSize(w, h, pr);
+    if (this.quality === 'low') return; // tez rejimda post-processing yo'q — xotirasi ham kerak emas
+    this.composer._pixelRatio = pr;
     this.composer.setSize(w, h);
   }
 
@@ -401,17 +614,19 @@ export class Engine {
     const raw = this.timer.getDelta();
     const dt = Math.min(raw, 0.05);
     const t = this.timer.getElapsed();
-    this._perf(raw);
+    this._perf(raw, this._work || 0);
+    const t0 = performance.now();
     if (this.lowPower) this.renderer.shadowMap.needsUpdate = (this._fc++ & 1) === 0;
     this.sky.material.uniforms.time.value = t;
     animateMaterials(t);
+    syncTwins();
     for (const fn of this.updaters) (fn.update || fn)(dt, t);
     this._updateShadowCamera();
     if (!window.innerWidth || !window.innerHeight) return;
-    // uy kartochkalari uchun suratlar: odatda har kadrda bittadan; tez rejimda va ko'cha/uy ichida
-    // (ro'yxat ko'rinmaydi) siyrakroq — o'yin silliq qolsin
-    if (this.snapQueue.length && (this._sc = (this._sc || 0) + 1) % ((this.lowPower ? 5 : 1) * (this.snapBusy ? 8 : 1)) === 0) this._snap(this.snapQueue.shift());
-    if (this.quality === 'low') this.renderer.render(this.scene, this.camera);
-    else this.composer.render(dt);
+    // uy kartochkalari uchun suratlar: har biri — ortiqcha bitta kadr. Menyuda siyrakroq, o'yin ichida esa (ro'yxat
+    // ko'rinmaydi) umuman olinmaydi — menyuga qaytganda davom etadi
+    if (this.snapQueue.length && !this.under && !this.snapBusy && (this._sc = (this._sc || 0) + 1) % (this.lowPower ? 6 : 3) === 0) this._snap(this.snapQueue.shift());
+    this._draw(dt);
+    this._work = (performance.now() - t0) / 1000;
   }
 }

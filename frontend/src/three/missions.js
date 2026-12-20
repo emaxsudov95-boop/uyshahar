@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { BRIDGE, FAR_SHORE, FIELDS_X, OSHXONA, PIER, RACE, VILLAGE_ROADS_Z, groundY, raceCheckpoints, sidewalkLoops } from './layout.js';
 import { FISH, OSH_MENU } from '../../../backend/game/rules.js';
+import { TaxiPassenger } from './passenger.js';
 
 /** Ko'rsatkich strelkasi burchagi (ekranda, soat mili bo'yicha): maqsad qaysi tomonda */
 function arrowAngle(street, tx, tz) {
@@ -269,9 +270,14 @@ export class Jobs {
       for (let i = 0; i < 4; i++) {
         const a = loop[i],
           b = loop[(i + 1) % 4];
-        for (const k of [0.25, 0.5, 0.75]) this.spots.push({ x: a[0] + (b[0] - a[0]) * k, z: a[1] + (b[1] - a[1]) * k });
+        // n — trotuardan yo'l tomonga qaragan yo'nalish (yo'lovchi shu tomonga qarab kutadi)
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const nx = (b[1] - a[1]) / l,
+          nz = -(b[0] - a[0]) / l;
+        for (const k of [0.25, 0.5, 0.75]) this.spots.push({ x: a[0] + (b[0] - a[0]) * k, z: a[1] + (b[1] - a[1]) * k, nx, nz, far: k > 0.5 ? -1 : 1 });
       }
     this.time = 0;
+    this.leaving = []; // tushib ketayotgan yo'lovchilar (ish tugagan bo'lsa ham ko'rinib turadi)
   }
 
   _toast(m) {
@@ -331,7 +337,7 @@ export class Jobs {
       if (!s.driving) s.summonCar(false); // ish uchun — darhol (animatsiyasiz)
       if (!s.driving) return;
       const from = this._pick(me, 50, 260);
-      j = { kind, stage: 'pickup', target: from, from, to: this._pick(from, 160, 900) };
+      j = { kind, stage: 'pickup', target: from, from, to: this._pick(from, 160, 900), pax: new TaxiPassenger(s, from) };
     } else if (kind === 'courier') {
       const from = this._pick(me, 25, 160);
       j = { kind, stage: 'pickup', target: from, from, to: this._houseDoor(from) || this._pick(from, 150, 600) };
@@ -372,6 +378,7 @@ export class Jobs {
     if (this.marker) this.marker.visible = false;
     this._clearItems(j);
     this._fishOff();
+    if (j.kind === 'taxi') this._freeTaxi(j, true);
     if (j.kind === 'oshxona') {
       this.street.world.oshxona?.stopShift(); // smena yakuni haqida o'zi xabar beradi
       silent = true;
@@ -420,6 +427,67 @@ export class Jobs {
     return null;
   }
 
+  /** Taksi ishi tugadi yoki bekor bo'ldi: mashina qo'yib yuboriladi, yo'lovchi (hali yo'lda turgan bo'lsa) yo'qoladi */
+  _freeTaxi(j, drop) {
+    const c = this.street.driving;
+    if (c) c.boarding = false;
+    if (drop) j.pax?.dispose();
+  }
+
+  /** Street har kadr chaqiradi — eshik animatsiyasi paytida ham (tushgan yo'lovchi trotuarda ketayotgan bo'lishi mumkin) */
+  updatePeople(dt) {
+    this.job?.pax?.update(dt);
+    for (const p of this.leaving) p.update(dt);
+    if (this.leaving.length) this.leaving = this.leaving.filter((p) => p.state !== 'gone');
+  }
+
+  /**
+   * Taksi: to'xtash → yo'lovchi yurib kelib o'tiradi → yo'l → to'xtash → tushib ketadi.
+   * Yo'lovchi o'tirayotgan yoki tushayotgan paytda mashina joyidan qo'zg'almaydi (c.boarding).
+   */
+  _taxi(j, me, car) {
+    if (!car) return;
+    const s = this.street;
+    const pax = j.pax;
+    const d = Math.hypot(me.x - j.target.x, me.z - j.target.z);
+    if (j.stage === 'pickup' || j.stage === 'drop') {
+      if (d > 9 || Math.abs(car.speed) > 4.5) return;
+      car.boarding = true;
+      j.stage = j.stage === 'pickup' ? 'stopping' : 'arriving';
+      s.emit();
+      return;
+    }
+    car.boarding = true; // mashina almashgan bo'lsa ham
+    if (Math.abs(car.speed) > 0.35) return;
+    if (j.stage === 'stopping') {
+      pax.board(car);
+      j.stage = 'boarding';
+      this.marker.visible = false;
+      s.emit();
+    } else if (j.stage === 'boarding') {
+      if (pax.busy) return;
+      car.boarding = false;
+      j.stage = 'drop';
+      j.target = j.to;
+      this._moveMarker();
+      this._toast("Yo'lovchi o'tirdi — manzilga olib boring");
+      s.emit();
+    } else if (j.stage === 'arriving') {
+      pax.leave(car, j.to);
+      j.stage = 'alighting';
+      this.marker.visible = false;
+      s.emit();
+    } else if (j.stage === 'alighting') {
+      if (pax.busy) return;
+      car.boarding = false;
+      const distance = Math.round(Math.hypot(j.to.x - j.from.x, j.to.z - j.from.z));
+      this.leaving.push(pax);
+      this.job = null;
+      this._done('taxi', { distance });
+      s.emit();
+    }
+  }
+
   update(dt) {
     const j = this.job;
     this.time += dt;
@@ -429,16 +497,16 @@ export class Jobs {
     const s = this.street;
     const me = playerXZ(s);
     const car = s.driving;
-    if (j.kind === 'taxi' || j.kind === 'courier' || j.kind === 'delivery') this._trip(j, me, car, dt);
+    if (j.kind === 'taxi') this._taxi(j, me, car);
+    else if (j.kind === 'courier' || j.kind === 'delivery') this._trip(j, me, car, dt);
     else if (j.kind === 'clean' || j.kind === 'melon') this._collect(j, me, car);
     else if (j.kind === 'fish') this._fish(j, me, car, dt);
     else if (j.kind === 'oshxona') this._osh(j, me, car, dt);
   }
 
-  // ── taksi, kuryer, ovqat yetkazish: A nuqtadan B nuqtaga ──
+  // ── kuryer, ovqat yetkazish: A nuqtadan B nuqtaga ──
   _trip(j, me, car, dt) {
     if (j.kind === 'delivery' && j.stage === 'drop') j.t += dt;
-    if (j.kind === 'taxi' && !car) return; // taksi faqat mashinada
     const d = Math.hypot(me.x - j.target.x, me.z - j.target.z);
     const arrived = car ? d < 8 && Math.abs(car.speed) < 4.5 : d < 3;
     if (!arrived) return;
@@ -452,7 +520,7 @@ export class Jobs {
         j.limit = Math.round(30 + dist * 0.15);
         j.t = 0;
         this._toast(`🛵 ${j.food.emoji} ${j.food.name} qo'lingizda — ${j.limit} soniyada yetkazing!`);
-      } else this._toast(j.kind === 'taxi' ? "Yo'lovchi o'tirdi — manzilga olib boring" : 'Posilka olindi — uyga yetkazing');
+      } else this._toast('Posilka olindi — uyga yetkazing');
       s.emit();
     } else {
       const distance = Math.round(Math.hypot(j.to.x - j.from.x, j.to.z - j.from.z));
@@ -821,7 +889,10 @@ export class Jobs {
     const dist = t ? Math.round(Math.hypot(me.x - t.x, me.z - t.z)) : 0;
     let text = '',
       sub = '';
-    if (j.kind === 'taxi') text = j.stage === 'pickup' ? (s.driving ? "🚕 Yo'lovchini oling" : "🚕 Mashinaga o'tiring") : "🚕 Yo'lovchini manzilga olib boring";
+    if (j.kind === 'taxi')
+      text = !s.driving
+        ? "🚕 Mashinaga o'tiring"
+        : { pickup: "🚕 Yo'lovchini oling", stopping: "🚕 To'xtayapmiz…", boarding: "🚕 Yo'lovchi o'tiryapti…", arriving: "🚕 To'xtayapmiz…", alighting: "🚕 Yo'lovchi tushyapti…" }[j.stage] || "🚕 Yo'lovchini manzilga olib boring";
     else if (j.kind === 'courier') text = j.stage === 'pickup' ? '📦 Posilkani oling' : `📦 Yetkazing${j.to.name ? `: ${j.to.name}` : ''}`;
     else if (j.kind === 'delivery') {
       text = j.stage === 'pickup' ? '🛵 Buyurtmani oling: Sensey Oshxona' : `🛵 ${j.food.emoji} Yetkazing${j.to.name ? `: ${j.to.name}` : ''}`;

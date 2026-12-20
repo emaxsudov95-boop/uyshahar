@@ -36,7 +36,7 @@ export class PlayerBody {
       o.raycast = () => {};
     });
     this.mats = [...done.values()];
-    people.group.add(this.av.obj);
+    (people.actors || people.group).add(this.av.obj);
     this.speed = 0;
   }
 

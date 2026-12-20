@@ -275,7 +275,7 @@ export function buildShell(plan, property, opts = {}) {
           m.position.set(p.x, h / 2 + 0.02, p.z);
           m.castShadow = true;
           m.receiveShadow = true;
-          m.userData = { closedY: h / 2 + 0.02, openY: h + 0.35, open: 0, target: 0 };
+          m.userData = { closedY: h / 2 + 0.02, openY: h + 0.35, open: 0, target: 0, far: 260 };
           garageDoors.push(m);
           // garaj eshigi romi
           piece(T, kit.frame, w, o.c - len / 2 - 0.06, o.c - len / 2, 0, h + 0.06, 0.16, outward * 0.04);

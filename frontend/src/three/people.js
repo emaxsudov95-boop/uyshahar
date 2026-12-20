@@ -385,6 +385,7 @@ export class People {
       const extra = THREE.MathUtils.clamp(p.lane + p.shift + p.dodge * p.dir, b[0], b[1]) - p.lane;
       _v.x += seg.rx * extra;
       _v.z += seg.rz * extra;
+      if (near) this.steer?.(_v); // avtobus bekati soyaboni, metro zinasi — aylanib o'tiladi
       if (p.first) {
         p.pos.copy(_v);
         p.heading = Math.atan2((seg.b.x - seg.a.x) * p.dir, (seg.b.z - seg.a.z) * p.dir);
@@ -412,7 +413,7 @@ export class People {
 
       // ─── animatsiya: yurish ↔ turish silliq aralashadi, qadam tezligi harakatga mos ───
       const dist = (camPos ? camPos.distanceTo(p.pos) : 0) * (this.lowPower ? 1.7 : 1); // tez rejimda — yaqinroqdagilar
-      p.obj.visible = dist < 190; // uzoqda odam bir necha piksel — chizmaymiz (katta shaharda tezlik uchun)
+      p.obj.visible = dist < 190 && (dist < 24 || !this.view || this.view.sees(p.pos.x, p.pos.y + 1, p.pos.z, 2.5 + dist * 0.05)); // uzoqda odam bir necha piksel — chizmaymiz (katta shaharda tezlik uchun)
       if (!p.obj.visible) continue;
       const w = smooth01((p.speed - 0.05) / 0.45);
       p.walk.setEffectiveWeight(p.idle ? w : 1);

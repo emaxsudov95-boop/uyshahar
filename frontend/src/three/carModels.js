@@ -15,7 +15,7 @@ export const SPECS = {
   taxi: { name: 'Taksi', top: 190, acc: 6, speed: 1.1, L: 4.8, W: 1.84, c: 0.2, belt: 0.98, roof: 1.44, wr: 0.33, axF: 1.43, axR: -1.38, noseY: 0.74, tailY: 0.9, wsBase: 0.8, wsTop: -0.05, roofEnd: -0.95, rearBase: -1.62, doors: 4, sign: true },
   van: { name: 'Furgon', top: 150, acc: 4.5, L: 5.3, W: 2.0, c: 0.26, belt: 1.12, roof: 2.25, wr: 0.37, axF: 1.85, axR: -1.75, noseY: 0.98, tailY: 1.12, wsBase: 1.95, wsTop: 1.28, roofEnd: -2.55, rearBase: -2.6, panel: true, doors: 2, speed: 0.9 },
   pickup: { name: 'Pikap', top: 175, acc: 5.5, speed: 0.95, L: 5.4, W: 2.0, c: 0.32, belt: 1.18, roof: 1.86, wr: 0.42, axF: 1.75, axR: -1.65, noseY: 1.02, tailY: 1.14, wsBase: 1.15, wsTop: 0.55, roofEnd: -0.45, rearBase: -0.6, bed: true, doors: 4 },
-  bus: { name: 'Avtobus', top: 120, acc: 3, L: 11.5, W: 2.5, c: 0.34, belt: 1.25, roof: 2.72, wr: 0.5, axF: 3.9, axR: -3.5, noseY: 1.2, tailY: 1.25, wsBase: 5.6, wsTop: 5.45, roofEnd: -5.5, rearBase: -5.58, bus: true, speed: 0.72 },
+  bus: { name: 'Avtobus', top: 120, acc: 3, L: 11.5, W: 2.5, c: 0.34, belt: 1.25, roof: 2.72, wr: 0.5, axF: 2.95, axR: -2.95, noseY: 1.2, tailY: 1.25, wsBase: 5.6, wsTop: 5.45, roofEnd: -5.5, rearBase: -5.58, bus: true, speed: 0.72 },
   sport: { name: 'Ferrari', top: 300, acc: 11, speed: 1.35, L: 4.5, W: 1.95, wr: 0.34 },
 };
 
@@ -134,7 +134,7 @@ export function buildKind(S) {
   // avtobus: yon oynalar orasidagi ustunlar, eshiklar, marshrut tablosi
   if (S.bus) {
     for (let z = -h + 1.3; z < h - 1.0; z += 1.45) box(P, gw + 0.03, roof - belt, 0.12, 0, (roof + belt) / 2, z);
-    for (const zd of [h - 1.3, 0.3]) box(D, 0.04, roof - c - 0.25, 1.1, W / 2 + 0.01, (roof + c) / 2 + 0.05, zd);
+    for (const zd of [4.55, 0]) box(D, 0.04, roof - c - 0.25, 1.2, -W / 2 - 0.01, (roof + c) / 2 + 0.05, zd); // eshiklar o'ng (trotuar) tomonda
     box(LT, 1.7, 0.24, 0.04, 0, roof - 0.18, h + 0.04);
     box(D, W - 0.3, 0.22, 0.03, 0, belt + 0.1, h + 0.045); // old oyna osti qora chiziq
   }

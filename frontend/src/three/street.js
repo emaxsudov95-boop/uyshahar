@@ -2,7 +2,7 @@
 // sakrash, uylarga kirish, turgan mashinaga o'tirib haydash yoki mashina chaqirish.
 // Ko'prik orqali narigi viloyatdagi qishloqqa o'tish, poyga va ishlar (missions.js).
 import * as THREE from 'three';
-import { BEACH, BRIDGE, BUSINESS_AREA, CARWASH, FAR_SHORE, FIELDS_X, OFFROAD, PARK, PASTURES, PIER, RACE, SHORE_Z, SKYSCRAPERS, TOWER, WADE, WORLD, bridgeX, groundY, mahallaAt, streetAt, swampDepth } from './layout.js';
+import { BEACH, BRIDGE, BUSINESS_AREA, CARWASH, FAR_SHORE, FIELDS_X, OFFROAD, PARK, PASTURES, PIER, RACE, SHORE_Z, SKYSCRAPERS, TOWER, WADE, WORLD, bridgeX, groundY, inHole, mahallaAt, streetAt, surfaceY, swampDepth } from './layout.js';
 import { CARWASH_BOXES } from './carwash.js';
 import { towerName } from '../utils.js';
 import { SKYLINE_BOXES } from './city.js';
@@ -84,7 +84,7 @@ export class StreetMode {
 
   /** O'z tanasi va soyasi: piyoda yurganda ko'rinadi, mashinada/animatsiyada/dam olishda — yashirin */
   _updateBody(dt) {
-    if (!this.active || this.driving || this.anim || this.resting) return this.body?.hide();
+    if (!this.active || this.driving || this.anim || this.resting || this.ride) return this.body?.hide();
     if (!this.body) {
       if (!this.world.people?.ready) return;
       this.body = new PlayerBody(this.world.people, this._seed());
@@ -138,6 +138,8 @@ export class StreetMode {
     for (const b of this.world.oshxona?.boxes || []) boxes.push(b); // Sensey Oshxona: devorlar, peshtaxta, o'choqlar, stollar
     for (const b of this.world.gas?.boxes || []) boxes.push(b); // SENSEY OIL: kolonkalar orolchasi, narx ustuni, do'kon
     for (const b of this.world.beach?.boxes || []) boxes.push(b); // plyaj: shezlonglar, bar, minora, pirs panjarasi
+    for (const b of this.world.bus?.boxes || []) boxes.push(b); // avtobus bekatlari
+    for (const b of this.world.metro?.boxes || []) boxes.push(b); // metro kirishlarining panjarasi
     this.boxes = boxes;
   }
 
@@ -154,10 +156,17 @@ export class StreetMode {
   }
 
   blocked(x, z, r) {
+    if (this.world.metro?.under) return this.world.metro.solid(x, z, r); // yer ostida — faqat metro devorlari
+    if (r > 1 && inHole(x, z, r - 0.4)) return true; // mashina metro zinasiga tushib ketmasin
     for (const b of this.boxes) if (x > b.x1 - r && x < b.x2 + r && z > b.z1 - r && z < b.z2 + r) return true;
     // ko'l: faqat ko'prik orqali o'tiladi (plyajda piyoda sayoz suvga va pirsga kirsa bo'ladi)
     if (z > SHORE_Z - 2.4 - r && z < FAR_SHORE + 2 + r && !this.onBridge(x, z, r) && !(r < 0.6 && this._onShore(x, z, r))) return true;
     return x < WORLD.x1 || x > WORLD.x2 || z < WORLD.z1 || z > WORLD.z2;
+  }
+
+  /** Piyoda oyog'i ostidagi sath: ko'chada — trotuar, yo'lak, maydon; metroda — yer osti poli va zinalar */
+  floor(x, z) {
+    return this.world.metro?.floorAt(x, z) ?? surfaceY(x, z);
   }
 
   _freeSpot(x, z, r) {
@@ -183,7 +192,7 @@ export class StreetMode {
       start = box ? box.door.clone() : new THREE.Vector3(PARK.x, 0, PARK.z + 24);
     }
     const spot = this._freeSpot(start.x, start.z, 0.4);
-    this.pos.set(spot.x, groundY(spot.x, spot.z), spot.z);
+    this.pos.set(spot.x, this.floor(spot.x, spot.z), spot.z);
     this.vy = 0;
     const dir = w.controls.target.clone().sub(w.camera.position).setY(0);
     this.yaw = dir.lengthSq() > 0.01 ? Math.atan2(-dir.x, -dir.z) : 0;
@@ -214,8 +223,11 @@ export class StreetMode {
     const w = this.world;
     this.race.cancel(true);
     this.jobs.cancel(true);
+    for (const p of this.jobs.leaving) p.dispose();
+    this.jobs.leaving = [];
     this._abortAnim();
     if (this.resting) this._standUp();
+    if (this.ride) this.ride.drop();
     if (this.driving) this.exitCar();
     this.audio?.setActive(false);
     this.active = false;
@@ -244,6 +256,8 @@ export class StreetMode {
         ? {
             active: true,
             driving: !!c,
+            ride: this.ride ? this.ride.V.type : null, // avtobus yoki metro ichida
+            under: !!this.world.metro?.under,
             speed: c ? Math.round(Math.abs(c.speed) * 3.6) : 0,
             car: c
               ? {
@@ -280,6 +294,9 @@ export class StreetMode {
 
   areaName() {
     const { x, z } = this.pos;
+    if (this.ride) return this.ride.V.area();
+    const sub = this.world.metro?.areaName(this.pos);
+    if (sub) return sub;
     if (this.world.restaurant?.inside(x, z)) return 'SENSEY RESTAURANT';
     if (this.world.oshxona?.inside(x, z)) return this.world.oshxona.shift ? 'SENSEY OSHXONA · smenada 👨‍🍳' : 'SENSEY OSHXONA';
     if (this.world.mall?.inside(x, z)) return this.world.mall.zoneName(x, z);
@@ -317,20 +334,22 @@ export class StreetMode {
 
   jump() {
     if (this.anim) return;
+    if (this.ride) return void (this.ride.seat && this.ride.interact());
     if (this.resting) return this._standUp();
     if (this.driving) {
       if (this.driving.y <= groundY(this.driving.x, this.driving.z) + 0.035) this.driving.vy = 5.5;
       return;
     }
-    if (this.pos.y <= groundY(this.pos.x, this.pos.z) + 0.001) this.vy = JUMP_V;
+    if (this.pos.y <= this.floor(this.pos.x, this.pos.z) + 0.03) this.vy = JUMP_V;
   }
 
   interact() {
     if (this.anim) return; // eshik animatsiyasi davomida — kutamiz
+    if (this.ride) return this.ride.interact(); // avtobus, metro: o'tirish, turish, tushish
     if (this.resting) return this._standUp();
     if (this.driving) {
       const c = this.driving;
-      if (c.washing || c.fueling) return; // yuvilayotganda yoki benzin quyilayotganda mashinadan tushilmaydi
+      if (c.washing || c.fueling || c.boarding) return; // yuvish, benzin quyish yoki yo'lovchi o'tirayotgan payt mashinadan tushilmaydi
       // AZS: soyabon ostida to'xtagan bo'lsa — benzin quyish oynasi
       if (this.world.gas?.inZone(c.x, c.z) && Math.abs(c.speed) < 2) {
         c.speed = 0;
@@ -353,6 +372,7 @@ export class StreetMode {
     // ish: baliq ovida qarmoq tashlash/tortish; Sensey Oshxonada — buyurtma, pishirish, taom berish
     if (this.jobs.interact()) return;
     if (this.world.oshxona?.interact(this.pos)) return;
+    if (this.world.metro?.interact() || this.world.bus?.interact()) return; // yo'l haqi, vagon yoki avtobusga chiqish
     if (this._nearCar) {
       const { key, car } = this._nearCar;
       if (this._canAnimate(car.kind)) return this._startEnter(key, car);
@@ -403,7 +423,7 @@ export class StreetMode {
     if (r.bed.taken === 'player') r.bed.taken = null;
     // shezlong oyoq tomonida (suvga yaqin) turamiz
     const spot = this._freeSpot(r.bed.x, r.bed.z - 1.45, 0.4);
-    this.pos.set(spot.x, groundY(spot.x, spot.z), spot.z);
+    this.pos.set(spot.x, this.floor(spot.x, spot.z), spot.z);
     this.prompt = null;
     this._place();
     this.emit();
@@ -472,6 +492,8 @@ export class StreetMode {
 
   summonCar(animate = true) {
     if (this.driving || this.anim) return;
+    if (this.ride) return this.world.hooks.onToast?.(this.ride.V.type === 'bus' ? '🚌 Avval avtobusdan tushing' : '🚇 Avval metrodan chiqing');
+    if (this.world.metro?.under) return this.world.hooks.onToast?.("🚇 Metroda mashina chaqirib bo'lmaydi — avval ko'chaga chiqing");
     if (this.resting) this._standUp();
     if (!this.world.traffic.ready) return this.world.hooks.onToast?.('Mashina modeli hali yuklanmoqda…');
     const rx = Math.cos(this.yaw),
@@ -546,6 +568,7 @@ export class StreetMode {
 
   enterCar(car) {
     if (this.resting) this._standUp(); // poyga yoki ish boshlansa — shezlongdan turadi
+    if (this.ride) this.ride.drop();
     // har bir mashina turining o'z maksimal tezligi va tezlanishi bor (Ferrari — 300, avtobus — 120 km/soat)
     let kind = car.kind || 'sport';
     if (kind === 'sport' && !this.world.traffic.hasSport) kind = 'sedan';
@@ -583,8 +606,9 @@ export class StreetMode {
     // haydovchi tomoni (chap) — animatsiyasiz tushganda ham shu tomondan chiqiladi
     const rx = Math.cos(c.ry),
       rz = -Math.sin(c.ry);
+    c.boarding = false;
     const spot = at || this._freeSpot(c.x + rx * 2.2, c.z + rz * 2.2, 0.4);
-    this.pos.set(spot.x, groundY(spot.x, spot.z), spot.z);
+    this.pos.set(spot.x, this.floor(spot.x, spot.z), spot.z);
     this.yaw = at ? at.yaw : Math.atan2(-Math.sin(c.ry), -Math.cos(c.ry));
     this.pitch = -0.05;
     this.audio?.stopEngine();
@@ -623,6 +647,7 @@ export class StreetMode {
     if (this.anim) {
       // eshik ochib o'tirish / tushish animatsiyasi — boshqaruv vaqtincha o'chiq
       if (this.anim.update(Math.min(dt, 0.05))) this._finishAnim();
+      this.jobs.updatePeople(dt);
       this._updateBody(dt);
       this.audio?.update(dt, this);
       this._uiT += dt;
@@ -633,18 +658,19 @@ export class StreetMode {
       return;
     }
     if (this.driving) this._updateCar(dt);
-    else this._updateWalk(dt);
+    else if (!this.ride) this._updateWalk(dt); // avtobus va metroda — updateRide (transport siljigandan keyin)
     this._updateBody(dt);
     this.crash.update(dt, this.driving);
     this.race.update(dt);
     this.jobs.update(dt);
+    this.jobs.updatePeople(dt);
     this.audio?.update(dt, this);
     // hayot simulyatori: to'qlik va energiya o'yin davomida kamayadi
     this.world.life?.update(dt, {
       running: !this.driving && this._running,
       moving: !this.driving && this._moving,
       driving: !!this.driving,
-      resting: !!this.resting,
+      resting: !!this.resting || !!this.ride?.seat,
       working: !!this.world.oshxona?.shift || !!this.jobs.job,
     });
     this._uiT += dt;
@@ -665,7 +691,15 @@ export class StreetMode {
     }
   }
 
-  _updateWalk(dt) {
+  /** Transport ichidagi o'yinchi: traffic/metro o'z joyini yangilagach chaqiriladi (world.js) — kamera salondan orqada qolmaydi */
+  updateRide(dt) {
+    if (!this.active || !this.ride || this.anim) return;
+    this.world.traffic.pedestrian = null;
+    this.ride.update(dt, this._input());
+  }
+
+  /** Yurish tugmalari yoki telefon stigi: { f, s, mag } */
+  _input() {
     const k = this.world.keys;
     let f = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
     let s = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
@@ -677,9 +711,16 @@ export class StreetMode {
       s = st.x;
       mag = Math.min(1, Math.hypot(st.x, st.y));
     }
+    return { f, s, mag, run: k.has('shift') };
+  }
+
+  _updateWalk(dt) {
+    const k = this.world.keys;
+    let { f, s, mag } = this._input();
     // kassada: kassir skanerlayotganda o'yinchi joyida turadi
     const mk = this.world.market;
     if (mk?.busy) f = s = 0;
+    if (this.world.bus?.paying || this.world.metro?.paying) f = s = 0; // yo'l haqi to'lanmoqda
     // shezlongda yotibdi: yurish tugmasi bosilsa — turadi, aks holda atrofga qarab dam oladi
     this._moving = this._running = false;
     this._vel = 0;
@@ -687,7 +728,7 @@ export class StreetMode {
       if (f || s) this._standUp();
       else return this._place();
     }
-    const ground0 = groundY(this.pos.x, this.pos.z);
+    const ground0 = this.floor(this.pos.x, this.pos.z);
     const onGround = this.pos.y <= ground0 + 0.02;
     if (f || s) {
       // botqoqda suv ichida sekinroq yuriladi
@@ -715,6 +756,7 @@ export class StreetMode {
       const mall = this.world.mall;
       const beach = this.world.beach;
       const osh = this.world.oshxona;
+      const inBus = this.world.bus?.blocks(this.pos.x, this.pos.z); // ustiga kelib qolgan bo'lsa — chiqib ketsin
       const free = (x, z) =>
         !this.blocked(x, z, 0.35) &&
         !ppl.hit(x, z, this.pos.x, this.pos.z) &&
@@ -723,15 +765,19 @@ export class StreetMode {
         !mall?.hit(x, z, this.pos.x, this.pos.z) &&
         !beach?.hit(x, z, this.pos.x, this.pos.z) &&
         !osh?.hit(x, z, this.pos.x, this.pos.z) &&
+        !this.world.crowd.hit(x, z, this.pos.x, this.pos.z, this.pos.y) &&
+        (inBus || !this.world.bus?.blocks(x, z)) &&
         !this.world.market?.blocks(x, z); // aravacha javonga tiralmasin, to'lanmagan xarid bilan chiqilmasin
       if (free(this.pos.x + mx, this.pos.z)) this.pos.x += mx;
       if (free(this.pos.x, this.pos.z + mz)) this.pos.z += mz;
       if (onGround) this.bob += dt * (this._running ? 14 : 9) * Math.max(0.5, mag);
     }
     // sakrash va tortishish kuchi (ko'prik qiyaligida yer sathi balandroq)
-    const ground = groundY(this.pos.x, this.pos.z);
+    const ground = this.floor(this.pos.x, this.pos.z);
     if (onGround && this.vy <= 0 && Math.abs(ground - ground0) < 0.4) {
-      this.pos.y = ground;
+      // bordyur va zinaga silliq chiqiladi (kamera sakramasin)
+      const dy = ground - this.pos.y;
+      this.pos.y = Math.abs(dy) < 0.004 ? ground : this.pos.y + dy * Math.min(1, dt * 16);
       this.vy = 0;
     } else {
       this.vy -= GRAVITY * dt;
@@ -749,14 +795,18 @@ export class StreetMode {
           this._nearDoor = b;
           break;
         }
+    const sub = this.world.metro?.prompt(this.pos) || null;
+    const bus = sub ? null : this.world.bus?.prompt(this.pos) || null; // ochiq eshik oldida — chiqish, bekatda — vaqt
+    const go = sub || (this.world.bus?._target ? bus : null);
     const prompt =
       this.jobs.prompt() ||
       this.world.oshxona?.prompt(this.pos) ||
+      go ||
       (this._nearCar
         ? "E — mashinaga o'tirish"
         : this._nearDoor
           ? `E — ichkariga kirish: ${this._nearDoor.entry.property.title}`
-          : this.world.market?.prompt() || this.world.beach?.prompt(this.pos) || this.world.mall?.prompt(this.pos) || this.world.restaurant?.prompt(this.pos) || this.world.speech?.prompt() || null);
+          : this.world.market?.prompt() || this.world.beach?.prompt(this.pos) || this.world.mall?.prompt(this.pos) || this.world.restaurant?.prompt(this.pos) || this.world.speech?.prompt() || bus);
     if (prompt !== this.prompt) {
       this.prompt = prompt;
       this.emit();
@@ -774,8 +824,8 @@ export class StreetMode {
       this.world.engine.focusShadows(this.pos, 45);
       return;
     }
-    const ground = groundY(this.pos.x, this.pos.z);
-    const bob = this.pos.y > ground + 0.02 ? 0 : Math.sin(this.bob) * 0.035;
+    const ground = this.floor(this.pos.x, this.pos.z);
+    const bob = this.pos.y > ground + 0.06 ? 0 : Math.sin(this.bob) * 0.035;
     cam.position.set(this.pos.x, this.pos.y + EYE + bob, this.pos.z);
     cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     // soya xaritasi kamera qaragan tomonga suriladi: oldinda tiniqroq va uzoqroqqacha
@@ -827,9 +877,9 @@ export class StreetMode {
   _updateCar(dt) {
     const c = this.driving;
     const k = this.world.keys;
-    const locked = this.race.locked() || c.exitReq || c.washing || !!c.fueling; // tushish, yuvish yoki benzin quyish payti — boshqaruv yo'q
+    const locked = this.race.locked() || c.exitReq || c.washing || !!c.fueling || c.boarding; // tushish, yuvish, benzin, yo'lovchi — boshqaruv yo'q
     let throttle = locked ? 0 : (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
-    let steer = c.exitReq || c.washing || c.fueling ? 0 : (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
+    let steer = c.exitReq || c.washing || c.fueling || c.boarding ? 0 : (k.has('a') || k.has('arrowleft') ? 1 : 0) - (k.has('d') || k.has('arrowright') ? 1 : 0);
     // joystik tetiklari: RT — gaz, LT — tormoz/orqaga (bosish kuchiga qarab)
     const pd = this.world.pedals;
     if (pd && !throttle && !locked && (pd.gas > 0.05 || pd.brake > 0.05)) throttle = pd.gas - pd.brake;
@@ -837,7 +887,7 @@ export class StreetMode {
     const st = this.world.stick;
     if (st) {
       if (!throttle && !locked && st.y) throttle = -st.y;
-      if (!steer && !(c.exitReq || c.washing || c.fueling) && st.x) steer = -st.x;
+      if (!steer && !(c.exitReq || c.washing || c.fueling || c.boarding) && st.x) steer = -st.x;
     }
     // benzin tugagan — dvigatel o'chgan: gaz ishlamaydi (tormoz va rul ishlaydi, mashina inersiya bilan yuradi)
     if (c.stalled) throttle = Math.min(0, throttle);
@@ -855,7 +905,7 @@ export class StreetMode {
         c.speed += S.acc * nitro * throttle * Math.max(0.12, 1 - r * r) * dt;
       }
     } else if (throttle < 0) c.speed -= (c.speed > 0 ? 26 : 6) * -throttle * dt;
-    else if (c.exitReq) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (9 + Math.abs(c.speed) * 0.9) * dt);
+    else if (c.exitReq || c.boarding) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (9 + Math.abs(c.speed) * 0.9) * dt);
     else if (locked) c.speed *= Math.max(0, 1 - 6 * dt);
     else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (1.2 + Math.abs(c.speed) * 0.12) * dt); // gaz qo'yib yuborilsa — sekin to'xtaydi
     // botqoq: suv va loy g'ildiraklarni ushlab qoladi — tezlik keskin kamayadi
@@ -965,6 +1015,8 @@ export class StreetMode {
     const wash = this.world.carwash;
     const prompt = c.exitReq
       ? "To'xtayapti…"
+      : c.boarding
+        ? "🚕 Yo'lovchini kuting…"
       : c.fueling
         ? '⛽ Benzin quyilmoqda…'
         : this.world.gas?.inZone(c.x, c.z) && Math.abs(c.speed) < 6

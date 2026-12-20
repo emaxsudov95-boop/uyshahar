@@ -6,6 +6,7 @@ import {
   BRIDGE, BUSINESS_AREA, CENTER_TOWER, ELYOR_TOWER, FAR_SHORE, PARK, RACE, RACE_ROAD_X, ROADS_X, ROADS_Z, ROAD_W,
   SHORE_Z, TOWER, RESTAURANT, MALL, CARWASH, OSHXONA, AZS, BEACH, PIER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
   OFFROAD, PASTURES, SWAMPS, SWAMP_LEVEL, TRAIL_SPUR, terrainH, trailPoints,
+  BUS_STOPS, LINK_Z, METRO_LINE, STADIUM, STATIONS, WEST_BLOCKS, WEST_EDGE, WEST_X,
 } from '../three/layout.js';
 import { h } from '../utils.js';
 
@@ -59,6 +60,10 @@ function buildGraph() {
   };
   for (const x of ROADS_X) line(ROADS_Z.map((z) => [x, z]));
   for (const z of ROADS_Z) line(ROADS_X.map((x) => [x, z]));
+  // yangi shahar va uni bog'laydigan yo'llar (Sohil ko'chasi ko'prik burilishidan o'tadi)
+  for (const x of WEST_X) line(ROADS_Z.map((z) => [x, z]));
+  for (const z of ROADS_Z) line(WEST_X.map((x) => [x, z]));
+  LINK_Z.forEach((z, i) => line(i === LINK_Z.length - 1 ? [[BRIDGE.x, z], [WEST_X[0], z]] : [[ROADS_X[0], z], [WEST_X[0], z]]));
   // shahardan ko'prik orqali qishloqqa
   const B = BRIDGE;
   const zs = ROADS_Z[ROADS_Z.length - 1];
@@ -253,6 +258,7 @@ export class Minimap {
     // shahar maydoni, biznes markaz
     g.fillStyle = C.city;
     g.fillRect(-EDGE_X - 5, EDGE_N - 5, EDGE_X * 2 + 10, EDGE_S - EDGE_N + 10);
+    g.fillRect(WEST_EDGE.x1 - 5, EDGE_N - 5, WEST_EDGE.x2 - WEST_EDGE.x1 + 10, EDGE_S - EDGE_N + 10);
     // mahallalar — har biri o'z rangida (och)
     g.globalAlpha = 0.13;
     for (const m of MAHALLAS) {
@@ -266,6 +272,22 @@ export class Minimap {
     // bog'
     g.fillStyle = C.green;
     g.fillRect(PARK.x - PARK.size / 2, PARK.z - PARK.size / 2, PARK.size, PARK.size);
+    for (const b of WEST_BLOCKS) {
+      g.fillStyle = b.type === 'park' ? C.green : b.type === 'square' || b.type === 'plaza' ? '#3a4148' : '#28332b';
+      g.fillRect(b.x - 27, b.z - 27, 54, 54);
+    }
+    // stadion
+    {
+      const S = STADIUM;
+      g.fillStyle = C.plaza;
+      g.fillRect(S.plaza.x1, S.plaza.z1, S.plaza.x2 - S.plaza.x1, S.plaza.z2 - S.plaza.z1);
+      g.fillStyle = '#4d7fb0';
+      g.beginPath();
+      g.ellipse(S.x, S.z, S.a, S.b, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#3f8a45';
+      g.fillRect(S.x - S.pw / 2, S.z - S.pd / 2, S.pw, S.pd);
+    }
     // qishloq dalalari
     g.fillStyle = C.field;
     for (let i = 0; i < 6; i++) g.fillRect(FIELDS_X - 40 - (i % 3) * 95, FAR_SHORE + 13 + Math.floor(i / 3) * 210, 82, 200);
@@ -326,6 +348,8 @@ export class Minimap {
     const roads = [];
     for (const x of ROADS_X) roads.push([[x, ROADS_Z[0]], [x, ROADS_Z[ROADS_Z.length - 1]]]);
     for (const z of ROADS_Z) roads.push([[ROADS_X[0], z], [ROADS_X[ROADS_X.length - 1], z]]);
+    for (const x of WEST_X) roads.push([[x, ROADS_Z[0]], [x, ROADS_Z[ROADS_Z.length - 1]]]);
+    for (const z of ROADS_Z) roads.push([[WEST_X[WEST_X.length - 1], z], [LINK_Z.includes(z) ? ROADS_X[0] : WEST_X[0], z]]);
     const B = BRIDGE;
     const bridge = [[ROADS_X[0], ROADS_Z[ROADS_Z.length - 1]], [B.x, ROADS_Z[ROADS_Z.length - 1]]];
     for (let z = B.z1; z <= B.z2; z += 3) bridge.push([bridgeX(z), z]);
@@ -381,7 +405,7 @@ export class Minimap {
     g.fillStyle = C.tower;
     g.fillRect(AZS.x - 4.5, AZS.z + AZS.d / 2 + 1.2, 9, 4);
     for (const b of boxes) {
-      if (b.rest || b.mall || b.wash || b.beach || b.osh || b.gas) continue;
+      if (b.rest || b.mall || b.wash || b.beach || b.osh || b.gas || b.metro || b.stadium) continue;
       const big = b.entry?.towerSlot !== undefined || b.entry?.kind === 'building' || towers.some((t) => Math.abs(t.x - (b.x1 + b.x2) / 2) < 2 && Math.abs(t.z - (b.z1 + b.z2) / 2) < 2);
       g.fillStyle = big ? C.tower : C.house;
       g.fillRect(b.x1 + 0.6, b.z1 + 0.6, b.x2 - b.x1 - 1.2, b.z2 - b.z1 - 1.2);
@@ -392,6 +416,10 @@ export class Minimap {
       g.arc(t.x, t.z, 4, 0, Math.PI * 2);
       g.fill();
     }
+    // metro chizig'i (yer ostida — uzuq chiziq)
+    g.setLineDash([9, 7]);
+    stroke(METRO_LINE, 4, 'rgba(255,90,95,0.75)');
+    g.setLineDash([]);
     this.static = cv;
   }
 
@@ -540,6 +568,26 @@ export class Minimap {
       }
     }
 
+    // metro bekatlari (qizil M) va avtobus bekatlari (ko'k nuqta)
+    const badge = (x, z, t, col, rr) => {
+      const [px, py] = S(x, z);
+      if (px < -10 || py < -10 || px > W + 10 || py > H + 10) return;
+      g.fillStyle = col;
+      g.strokeStyle = '#fff';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.roundRect(px - rr, py - rr, rr * 2, rr * 2, rr * 0.5);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#fff';
+      g.font = `800 ${Math.round(rr * 1.45)}px ui-sans-serif, system-ui`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(t, px, py + 0.5);
+    };
+    if (!big || this.bigZoom > 1.6) for (const b of BUS_STOPS) badge(b.shelter.x, b.shelter.z, 'A', '#2f7fd6', big ? 5 : 5.5);
+    for (const s of STATIONS) badge(s.door.x, s.door.z, 'M', '#e0353b', big ? 7 : 7.5);
+
     // yo'ldagi mashinalar
     const tr = this.world.traffic;
     for (const c of tr.moving || []) {
@@ -643,6 +691,7 @@ export class Minimap {
           [ELYOR_TOWER.x, ELYOR_TOWER.z + 14, 'Elyor Tower'],
           [RACE.cx, RACE.cz, '🏁 Poyga trassasi'],
           [(BUSINESS_AREA.x1 + BUSINESS_AREA.x2) / 2, BUSINESS_AREA.z2 + 14, 'Biznes markaz'],
+          [STADIUM.x, STADIUM.z, '⚽ SENSEY ARENA'],
           [BRIDGE.x + 60, (SHORE_Z + FAR_SHORE) / 2, "Ko'prik"],
           [VILLAGE_C.x, VILLAGE_C.z, "Bog'li qishloq"],
           [250, (SHORE_Z + FAR_SHORE) / 2, "Ko'l"],
@@ -662,6 +711,7 @@ export class Minimap {
           [CENTER_TOWER.x, CENTER_TOWER.z, 'Markaz'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z, 'Elyor Tower'],
           [RACE.cx, RACE.cz, 'Poyga'],
+          [STADIUM.x, STADIUM.z, '⚽ Arena'],
           [BRIDGE.x + 40, (SHORE_Z + FAR_SHORE) / 2, "Ko'prik"],
           [VILLAGE_C.x, VILLAGE_C.z, 'Qishloq'],
           [(OFFROAD.x1 + OFFROAD.x2) / 2, OFFROAD.z1 + 40, 'Offroad'],

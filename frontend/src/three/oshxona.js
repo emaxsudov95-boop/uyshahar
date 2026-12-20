@@ -1316,7 +1316,7 @@ export class Oshxona {
       const d = Math.hypot(x - cx, z - cz);
       if (d < r && d < Math.hypot(x0 - cx, z0 - cz)) return true;
     }
-    if (this.cook?.av.obj.visible) {
+    if (this.cook && !this.shift) {
       const d = Math.hypot(x - lx(this.cook.x), z - lz(this.cook.z));
       if (d < r && d < Math.hypot(x0 - lx(this.cook.x), z0 - lz(this.cook.z))) return true;
     }
@@ -1330,13 +1330,12 @@ export class Oshxona {
     const dist = cam.distanceTo(this.center);
     this.S.name.emissiveIntensity = 0.5 + night * 1.5;
     this.S.take.emissiveIntensity = 0.45 + night * 1.2;
-    const far = dist > 230 && !this.shift;
+    const far = dist > 140 && !this.shift;
     if (this.cook) this.cook.av.obj.visible = !far && !this.shift;
-    for (const c of this.customers) {
-      c.av.obj.visible = !far;
-      if (far) c.bubble.visible = false;
+    if (far) {
+      for (const c of this.customers) c.av.obj.visible = c.bubble.visible = false;
+      return;
     }
-    if (far) return;
     const r = this.r;
     const sh = this.shift;
     if (sh) sh.t += dt;
@@ -1442,8 +1441,9 @@ export class Oshxona {
       av.sitW = k;
       av.obj.position.set(lx(c.x - Math.sin(c.yaw) * 0.06 * k), FY - 0.34 * k, lz(c.z - Math.cos(c.yaw) * 0.06 * k));
       av.obj.rotation.y = c.yaw;
-      poseAvatar(av, dt, c.state === 'in' || c.state === 'out' ? c.speed : 0);
-      if (c.state === 'eat') workPose(av, 'plate', this.time * 1.5 + c.pace * 9, 1);
+      av.obj.visible = this.view.person(av.obj.position.x, FY, av.obj.position.z, 80);
+      if (av.obj.visible) poseAvatar(av, dt, c.state === 'in' || c.state === 'out' ? c.speed : 0);
+      if (av.obj.visible && c.state === 'eat') workPose(av, 'plate', this.time * 1.5 + c.pace * 9, 1);
       // pufakcha
       const b = c.bubble;
       const show = c.state === 'menu' || c.state === 'wait' || (c.state === 'eat' && !!sh) || ((c.state === 'up' || c.state === 'out') && c.mood && c.pi < 3);
@@ -1465,7 +1465,7 @@ export class Oshxona {
     });
 
     // ── oshpaz (smena bo'lmaganda qozonda osh damlaydi) ──
-    if (this.cook && !sh) {
+    if (this.cook && !sh && (this.cook.av.obj.visible = this.view.person(lx(this.cook.x), FY, lz(this.cook.z), 80))) {
       poseAvatar(this.cook.av, dt, 0);
       workPose(this.cook.av, 'stir', this.time, 1);
     }

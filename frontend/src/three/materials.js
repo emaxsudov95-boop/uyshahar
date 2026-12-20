@@ -173,6 +173,12 @@ const DEFS = {
       }),
       1.4
     ),
+  // ko'p qavatli uylar devori (yangi shahar): UV metrda, 12 m — bitta tekstura
+  panelWall: () =>
+    night(
+      std({ map: tex('panel', 12), emissiveMap: tex('panelLit', 12), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.82, userData: { ownUV: true } }),
+      1.1
+    ),
   towerGlass: () =>
     night(
       std({
@@ -290,6 +296,40 @@ export function matVariant(key, color, extra = {}) {
     variants.set(k, m);
   }
   return m;
+}
+
+/** Istalgan material kechasi yonsin: max — tundagi emissive kuchi, base — kunduzgisi (avtobus saloni, bekat tablolari) */
+export function nightGlow(m, max, base = 0) {
+  m.userData.nightMax = max;
+  m.userData.nightBase = base;
+  if (!nightMats.includes(m)) nightMats.push(m);
+  return m;
+}
+
+const twins = new Map();
+/**
+ * Materialning egizagi: bitta material ham oddiy mesh, ham paket yoki instancing'da ishlatilsa, three.js har kadr shaderni
+ * almashtirib turadi (sekin). Egizak alohida shader bilan qoladi, yorug'ligi esa asl material bilan bir xil yuradi.
+ */
+export function twin(m, kind = 'inst') {
+  const key = kind + m.uuid;
+  let c = twins.get(key)?.c;
+  if (!c) {
+    c = m.clone();
+    c.userData = { ...m.userData };
+    c.onBeforeCompile = m.onBeforeCompile;
+    if (Object.hasOwn(m, 'customProgramCacheKey')) c.customProgramCacheKey = m.customProgramCacheKey;
+    twins.set(key, { m, c });
+  }
+  return c;
+}
+/** Har kadr: tungi yorug'lik, aks kuchi va shaffoflik aslidan olinadi */
+export function syncTwins() {
+  for (const { m, c } of twins.values()) {
+    if (m.emissiveIntensity !== undefined) c.emissiveIntensity = m.emissiveIntensity;
+    if (m.envMapIntensity !== undefined) c.envMapIntensity = m.envMapIntensity;
+    c.opacity = m.opacity;
+  }
 }
 
 /** Kun vaqtini qo'llash: 0 = kunduz, 1 = to'liq tun */

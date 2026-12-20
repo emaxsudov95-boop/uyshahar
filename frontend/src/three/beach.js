@@ -1007,7 +1007,10 @@ export class Beach {
       bt.g.rotation.z = Math.sin(t * 0.9 + bt.ph + i) * 0.03;
       bt.g.rotation.x = Math.sin(t * 0.7 + bt.ph) * 0.02;
     }
-    if (dist > 150) return;
+    if (dist > 150) {
+      for (const s of this.npcs) s.av.obj.visible = false; // bir necha piksel — chizilmaydi
+      return;
+    }
     const near = dist < 70;
     const pu = player ? player.x - OX : 1e9,
       pv = player ? player.z - OZ : 1e9;
@@ -1059,8 +1062,10 @@ export class Beach {
           break;
       }
       this._place(s);
+      const was = s.av.obj.visible;
+      if (!(s.av.obj.visible = this.view.person(OX + s.u, s.y, OZ + s.v, 130))) continue;
       s.acc += dt;
-      if (near || s.acc > 0.12) {
+      if (!was || near || s.acc > 0.12) {
         poseAvatar(s.av, s.acc, s.speed || 0);
         s.acc = 0;
       }

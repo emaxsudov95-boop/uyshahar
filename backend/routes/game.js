@@ -11,7 +11,7 @@ import {
 } from '../game/economy.js';
 import { emitRoom, emitAll, onlineInRoom } from '../realtime.js';
 import { plotInfo } from '../game/city.js';
-import { CLOTHES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, JOBS, MEALS, OSH_MENU, RECIPES, eatMinutes, fineAmount, fuelCost, jobReward, serviceCost } from '../game/rules.js';
+import { CLOTHES, FARES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, JOBS, MEALS, OSH_MENU, RECIPES, eatMinutes, fineAmount, fuelCost, jobReward, serviceCost } from '../game/rules.js';
 
 const router = Router();
 router.use(protect);
@@ -251,6 +251,15 @@ router.post('/service', async (req, res) => {
   const cost = kind === 'fuel' ? fuelCost(req.body?.liters) : serviceCost(kind, req.body?.dmg);
   if (cost <= 0) return fail(res, 400, kind === 'fuel' ? "Bak to'la" : "Mashina butun — ta'mirlash shart emas");
   if (!(await charge(req.user._id, cost))) return fail(res, 400, `Pulingiz yetarli emas ($${cost.toLocaleString('en-US')} kerak)`);
+  res.json({ kind, cost, balance: (await User.findById(req.user._id)).balance });
+});
+
+// POST /api/game/fare — avtobus yoki metro yo'l haqi: { kind: 'bus'|'metro' }
+router.post('/fare', async (req, res) => {
+  const kind = req.body?.kind;
+  if (!Object.hasOwn(FARES, kind)) return fail(res, 400, "Transport turi noto'g'ri");
+  const cost = FARES[kind];
+  if (!(await charge(req.user._id, cost))) return fail(res, 400, `Yo'l haqi uchun pulingiz yetmaydi ($${cost} kerak)`);
   res.json({ kind, cost, balance: (await User.findById(req.user._id)).balance });
 });
 

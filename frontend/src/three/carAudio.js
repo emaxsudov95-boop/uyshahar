@@ -307,7 +307,7 @@ class TrafficVoice {
     const on = gain > 0.002;
     L.forEach((l, i) => l.set(on ? w[i] * 0.8 : 0, clamp((this.rpm / LOOPS[l.name]) * pitch * doppler, 0.4, 2.2), 0.08));
     this.road.set(on ? clamp(v / 15, 0, 1) ** 1.4 * 0.9 : 0, (0.75 + v / 45) * doppler, 0.08);
-    this.f.frequency.setTargetAtTime(700 + 9000 * Math.pow(clamp(1 - dist / 80, 0, 1), 2), t, 0.1);
+    this.f.frequency.setTargetAtTime((700 + 9000 * Math.pow(clamp(1 - dist / 80, 0, 1), 2)) * (this.muffle || 1), t, 0.1);
     this.g.gain.setTargetAtTime(gain * P.vol, t, 0.1);
     this.p.pan.setTargetAtTime(clamp(pan, -0.9, 0.9), t, 0.08);
   }
@@ -800,6 +800,48 @@ export class CarAudio {
     }
   }
 
+  /** Avtobus yoki vagon eshigi: siqilgan havo "psshh" va eshikning taqillashi */
+  pneumo(open, gain = 0.5) {
+    if (!this.active || !this.enabled || gain < 0.01) return;
+    const ac = this.ac;
+    const t = ac.currentTime;
+    const hiss = (at, dur, freq, vol) => {
+      const n = ac.createBufferSource();
+      n.buffer = this.noise;
+      const f = ac.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = 0.8;
+      f.frequency.setValueAtTime(freq, t + at);
+      f.frequency.exponentialRampToValueAtTime(freq * 0.45, t + at + dur);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(vol * gain, t + at + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+      n.connect(f).connect(g).connect(this.master);
+      n.start(t + at, Math.random());
+      n.stop(t + at + dur + 0.05);
+    };
+    const knock = (at, vol) => {
+      const o = ac.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(150, t + at);
+      o.frequency.exponentialRampToValueAtTime(55, t + at + 0.12);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(vol * gain, t + at + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.2);
+      o.connect(g).connect(this.master);
+      o.start(t + at);
+      o.stop(t + at + 0.25);
+    };
+    hiss(0, open ? 0.55 : 0.4, open ? 5200 : 4200, 0.5);
+    if (open) knock(0.75, 0.35);
+    else {
+      knock(0.95, 0.7);
+      hiss(0.98, 0.25, 3000, 0.25);
+    }
+  }
+
   /** Har kadr: street — StreetMode */
   update(dt, street) {
     if (!this.active || !this.enabled || dt <= 0) return;
@@ -888,7 +930,7 @@ export class CarAudio {
   /** Qadamlar: o'yinchining o'zi va yonidan o'tayotgan odamlar */
   _steps(street) {
     const s = this.step;
-    const p = street.pos;
+    const p = street.ride ? street.ride.local : street.pos; // transport ichida — salonga nisbatan qadam
     if (!street.driving && !street.anim && !street.resting) {
       const d = Math.hypot(p.x - s.x, p.z - s.z);
       s.x = p.x;
@@ -939,14 +981,16 @@ export class CarAudio {
     const p = street.driving || street.pos;
     const w = this.world;
     const night = clamp(((w.engine.nightFactor || 0) - 0.3) / 0.5, 0, 1);
-    const inside = !street.driving && !!(w.mall?.inside(p.x, p.z) || w.oshxona?.inside(p.x, p.z) || w.restaurant?.inside(p.x, p.z));
+    const under = !!w.metro?.under;
+    const ride = !!street.ride;
+    const inside = !street.driving && !ride && !under && !!(w.mall?.inside(p.x, p.z) || w.oshxona?.inside(p.x, p.z) || w.restaurant?.inside(p.x, p.z));
     const village = clamp((p.z - (FAR_SHORE + 10)) / 60, 0, 1);
     // qirg'oqqa masofa: shahar sohili yoki plyaj
     const toSea = Math.min(Math.abs(p.z - SHORE_Z) + Math.max(0, Math.abs(p.x) - EDGE_X) * 0.3, Math.abs(p.z - FAR_SHORE) + (p.x > BEACH.x1 - 30 && p.x < BEACH.x2 + 30 ? 0 : 25));
     const overSea = p.z > SHORE_Z && p.z < FAR_SHORE ? 1 : 0;
     const sea = Math.max(overSea * 0.9, Math.pow(clamp(1 - toSea / 75, 0, 1), 1.4));
     const town = (1 - village) * (1 - overSea * 0.7) * clamp(1 - (Math.max(0, EDGE_N - p.z) + Math.max(0, Math.abs(p.x) - EDGE_X)) / 260, 0.25, 1);
-    const out = (inside ? 0.16 : 1) * (street.driving ? 0.45 : 1);
+    const out = (under ? 0 : ride ? 0.3 : inside ? 0.16 : 1) * (street.driving ? 0.45 : 1);
     const set = (name, g) => {
       if (g < 0.01 && !this.amb[name]) return;
       (this.amb[name] ||= new LoopLayer(this.bank, name, this.master, { xf: 1.5 })).set(g, 1, 0.7);
@@ -955,7 +999,7 @@ export class CarAudio {
     set('amb_night', Math.max(night, 0) * out * (0.45 + village * 0.4) * (1 - sea * 0.4));
     set('amb_sea', sea * out * 0.85);
     set('amb_village', village * (1 - night) * out * 0.9);
-    set('amb_crowd', inside ? 0.6 : 0);
+    set('amb_crowd', inside ? 0.6 : under ? (ride ? 0.1 : 0.34) : 0);
   }
 
   /** Qishloq hayvonlari: yaqindagi hayvon vaqti-vaqti bilan ovoz chiqaradi (qo'rqib qochsa — tez-tez) */
@@ -1085,8 +1129,10 @@ export class CarAudio {
             break;
           }
     }
+    const mine = street.ride?.V.c; // o'yinchi o'tirgan avtobus: ovozi salondan bo'g'iq eshitiladi
     for (const v of this.voices) {
-      const c = v.car;
+      const c = w.metro?.under ? null : v.car;
+      v.muffle = mine ? (c === mine ? 0.16 : 0.4) : 1;
       if (!c) {
         v.mute();
         continue;

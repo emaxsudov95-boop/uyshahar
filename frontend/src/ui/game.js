@@ -549,7 +549,7 @@ export function streetPanel(actions) {
     render(s) {
       el.style.display = s ? '' : 'none';
       if (!s) return showPop(false), cc.classList.remove('on');
-      el.querySelector('[data-mode]').textContent = s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : '🚶 Ko\'chada';
+      el.querySelector('[data-mode]').textContent = s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : s.ride ? (s.ride === 'bus' ? '🚌 Avtobusda' : '🚇 Metroda') : s.under ? '🚇 Metro bekatida' : '🚶 Ko\'chada';
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       el.classList.toggle('is-driving', !!s.driving);
       // radar: oldinda bo'lsa — cheklov, masofa va hozirgi tezlik holati

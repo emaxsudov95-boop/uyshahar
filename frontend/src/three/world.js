@@ -34,6 +34,19 @@ import { Friends } from './friends.js';
 import { ContactShadows } from './contactShadows.js';
 import { NightLights } from './nightLights.js';
 import { Speech } from './speech.js';
+import { Crowd } from './cabin.js';
+import { BusLine } from './bus.js';
+import { Metro } from './metro.js';
+import { DetailLod, View, innerFar } from './view.js';
+import { StaticBatch, LOD } from './batch.js';
+
+const FOG_UNDER = new THREE.Color(0x15171b);
+// sifat bo'yicha: daraxtlarning to'liq modeli va ko'rinish masofasi, mashinalar, mayda detallar (m)
+const DETAIL = {
+  high: { treeNear: 120, trees: 1000, cars: 750, carNear: 80, lod: 1.3 },
+  medium: { treeNear: 80, trees: 700, cars: 560, carNear: 60, lod: 1 },
+  low: { treeNear: 42, trees: 420, cars: 340, carNear: 45, lod: 0.62 },
+};
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -120,6 +133,8 @@ export class World {
       this.scene.add(t.group);
       this.business.set(spec.slot, t);
     }
+    this.view = new View();
+    this.lod = new DetailLod();
     this.traffic = new Traffic();
     this.scene.add(this.traffic.group);
     // do'konlar va plyaj oldidagi turargohlarda turgan mashinalar
@@ -128,6 +143,23 @@ export class World {
     this.scene.add(this.people.group);
     this.contact = new ContactShadows(); // odamlar oyog'i ostidagi yumshoq soya
     this.scene.add(this.contact.mesh);
+    this.crowd = new Crowd(this, this.engine.lowPower ? 5 : 11); // avtobus va metro yo'lovchilari
+    this.bus = new BusLine(this); // shahar avtobuslari va bekatlar
+    this.scene.add(this.bus.group, this.crowd.group);
+    this.people.actors = this.crowd.group; // o'yinchining o'z tanasi ham shu yerda
+    this.metro = new Metro(this); // metro: 5 bekat, tunnel, poyezdlar
+    this.scene.add(this.metro.group);
+    this.people.steer = (p) => {
+      this.bus.steer(p);
+      this.metro.steer(p);
+    };
+    // qo'zg'almas hamma narsa (yo'llar, binolar, do'konlar) — materiallar bo'yicha paketlarda (batch.js)
+    this.batch = new StaticBatch(this.scene);
+    for (const s of [this.mall, this.restaurant, this.oshxona]) innerFar(s, 110);
+    for (const g of [this.city, this.restaurant.group, this.law.group, this.carwash.group, this.mall.group, this.oshxona.group, this.gas.group, this.beach.group]) this.batch.take(g);
+    for (const g of [this.country.group, this.bus.group, this.metro.group, this.tower.group]) this.batch.take(g, { deep: true });
+    for (const b of this.business.values()) this.batch.take(b.group, { deep: true });
+    this.batch.build();
     this.nightLights = new NightLights(); // ko'cha chiroqlari va faralarning yerga tushgan nuri
 
     // tanlangan uy atrofidagi yorug' ramka
@@ -182,6 +214,7 @@ export class World {
       this.scene.add(l);
       this.tourLights.push(l);
     }
+    this.law.light = this.tourLights[2]; // radar chaqnog'i
     // xona ichidagi yumshoq "qaytgan" yorug'lik (global illumination o'rnini bosadi)
     this.tourAmbient = new THREE.AmbientLight(0xfff0e2, 0);
     this.scene.add(this.tourAmbient);
@@ -197,7 +230,7 @@ export class World {
         overrides.set(this.previewId, this.previewDraft);
     }
     const byPlot = new Map(list.filter((p) => p.kind !== 'apartment' && p.kind !== 'building' && p.plot).map((p) => [p.plot, p]));
-    let changed = false;
+    const fresh = [];
     for (const plot of PLOTS) {
       // overrides — uy quruvchi rejimida vaqtinchalik (saqlanmagan) uy
       const prop = overrides.get(plot.id) || byPlot.get(plot.id) || null;
@@ -214,7 +247,7 @@ export class World {
       this.scene.add(e.root);
       this.plotEntries.set(plot.id, e);
       if (prop?._id) this.entries.set(prop._id, e);
-      changed = true;
+      fresh.push(e);
     }
     // eskirgan yozuvlarni tozalash
     for (const [id, e] of this.entries) {
@@ -256,7 +289,9 @@ export class World {
       e.proxy.userData.entry = e;
     }
     for (const e of this.plotEntries.values()) if (e.proxy) e.proxy.userData.entry = e;
-    if (changed || !this.lotMesh) this._rebuildLots();
+    // bitta-ikkita uy o'zgarsa — oddiy mesh'ligicha turadi, ko'p bo'lsa — paketlanadi
+    if (fresh.length > 5) for (const e of fresh) this.batch.take(e.root, { key: e.key, deep: true });
+    if (fresh.length || !this.lotMesh) this._rebuildLots();
     this._syncParked();
     this._buildPins();
   }
@@ -271,9 +306,11 @@ export class World {
     if (this.lotMesh) {
       this.scene.remove(this.lotMesh);
       this.lotMesh.traverse((o) => o.geometry?.dispose());
+      this.batch.drop('lots');
     }
-    this.lotMesh = b.build({ name: 'lots' });
+    this.lotMesh = b.build({ name: 'lots', chunk: 160 });
     this.scene.add(this.lotMesh);
+    this.batch.take(this.lotMesh, { key: 'lots' }).build();
     if (this.treesGroup) this.scene.remove(this.treesGroup);
     this.treesGroup = this.trees.build();
     this.scene.add(this.treesGroup);
@@ -291,6 +328,7 @@ export class World {
     e.root.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
     });
+    this.batch.drop(e.key);
     this.traffic.removeParked(e.key);
   }
 
@@ -538,6 +576,7 @@ export class World {
       root.position.set(e.placement.hx, 0, e.placement.hz);
       e.root.add(root);
       e.building.visible = false;
+      this.batch.setVisible(e.key, false);
       this.traffic.showGarage(e.key, true);
     } else if (e.kind === 'building') {
       // butun bino: eng tepa qavatdagi penthausga kiramiz
@@ -1076,6 +1115,7 @@ export class World {
     t.root.traverse((o) => o.geometry?.dispose());
     if (e.kind === 'house') {
       e.building.visible = true;
+      this.batch.setVisible(e.key, true);
       const open = e.garageDoors?.[0]?.userData.target > 0.5;
       if (!open) this.traffic.showGarage(e.key, false);
     } else e.tower.cutFrom(0);
@@ -1288,6 +1328,15 @@ export class World {
     }
   }
 
+  /** Transport e'loni: pastdagi subtitrda (odam gapirayotgan bo'lsa — o'rniga chiqadi) */
+  announce(name, text, sec = 4.5) {
+    if (!this.street.active) return;
+    this.speech.stop();
+    this.speech.cool = Math.max(this.speech.cool, sec + 1);
+    this.hooks.onSubtitle?.({ name, text });
+    this._annT = sec;
+  }
+
   /** Ko'chaga chiqish (shaharda piyoda yurish) */
   enterStreet(at) {
     if (this.tour) return;
@@ -1480,7 +1529,7 @@ export class World {
       const nf = this.engine.nightFactor || 0;
       const sp = this.street.active && !this.street.driving ? this.street.pos : null;
       this.engine.setIndoor(!!sp && !!(this.oshxona.inside(sp.x, sp.z) || this.mall.inside(sp.x, sp.z) || this.restaurant.inside(sp.x, sp.z)), dt);
-      const lit = this.street.active && !this.street.driving ? this.oshxona.lights(this.street.pos, nf) || this.market.lights(this.street.pos, nf) || this.restaurant.lights(this.street.pos, nf) : null;
+      const lit = this.street.ride ? this.street.ride.V.lights(nf) : this.metro.under ? this.metro.lights(this.street.pos) : this.street.active && !this.street.driving ? this.oshxona.lights(this.street.pos, nf) || this.market.lights(this.street.pos, nf) || this.restaurant.lights(this.street.pos, nf) : null;
       if (lit) {
         this.tourLights.forEach((l, i) => {
           l.color.setHex(ROOM_LIGHT);
@@ -1492,7 +1541,7 @@ export class World {
       } else {
         this.tourAmbient.intensity = 0;
         // kechasi ko'chada — eng yaqin ko'cha chiroqlari odamlar, mashinalar va devorlarni yoritadi
-        if (this.street.active && nf > 0.15) this.nightLights.apply(this.tourLights, this.street.driving || this.street.pos, nf);
+        if (this.street.active && nf > 0.15 && !this.metro.under) this.nightLights.apply(this.tourLights, this.street.driving || this.street.pos, nf);
         else for (const l of this.tourLights) l.intensity = 0;
       }
     }
@@ -1526,20 +1575,101 @@ export class World {
     }
 
     const cam = this.camera.position;
-    // tez rejimda (telefon) ko'chada: uzoqdagi daraxtlar va mashinalar chizilmaydi — kadr ancha yengil
-    const far = this.engine.lowPower && this.street.active;
-    const cull = far ? (this._cullArg ||= { x: 0, z: 0, r: 330 }) : null;
-    if (cull) {
-      cull.x = cam.x;
-      cull.z = cam.z;
+    // metro: poyezdlar jadvali va o'yinchining chuqurligi. Pastda (osmon ko'rinmaydigan joyda) shahar chizilmaydi
+    // va hisoblanmaydi — hamma kuch metroga qoladi
+    this.metro.update(dt);
+    const deep = this.metro.deep;
+    this.engine.setUnder(this.metro.k, deep, (this._keep ||= new Set([this.metro.group, this.crowd.group, this.contact.mesh, this.friends.group])), dt);
+    if (this.metro.k || this._fogK) {
+      const k = (this._fogK = this.metro.k);
+      this.scene.fog.color.setHex(this.engine._curTime.fog).lerp(FOG_UNDER, k);
+      this.scene.fog.density += (0.0075 - this.scene.fog.density) * k;
     }
-    this.traffic.cullR = far ? 300 : 0;
-    this.trees.update(dt, time, cull);
+    if (!deep) this._updateSurface(dt, time, cam);
+    if (!this._warmed && this.lotMesh && this.traffic.ready && this.beach.spawned) {
+      this._warmed = true;
+      this._warm();
+    }
+    this.street.updateRide(dt);
+    if (!deep) this.bus.late(dt, cam);
+    this.metro.late(dt, cam);
+    this.crowd.update(dt, cam);
+    this.engine.snapBusy = this.street.active || !!this.tour; // kartochka suratlari ko'rinmaydi — siyrakroq olinadi
+    this.friends.update(dt);
+    this.speech.update(dt);
+    if (this._annT > 0 && (this._annT -= dt) <= 0 && !this.speech.cur) this.hooks.onSubtitle?.(null);
+    this.contact.update(deep ? this.crowd.avatars(this) : this.people.avatars, cam);
+    if (!deep) this.nightLights.update(this.engine.nightFactor || 0, cam, this.traffic, this.engine.lowPower);
+    this._updatePins();
+  }
+
+  /** O'yin davomida tutilib qolmasin: metro bekatlari, shader va rasmlar o'yinchi menyuda yoki joyida turganida tayyorlanadi */
+  async _warm() {
+    const st = this.street,
+      E = this.engine;
+    let was = 0;
+    const calm = () =>
+      new Promise((ok) => {
+        const tick = () => {
+          const now = st.pos.x + st.pos.z + st.yaw;
+          const still = !document.hidden && (!st.active || (!st.driving && !st.ride && now === was));
+          was = now;
+          E.warming = still;
+          if (still) ok();
+          else setTimeout(tick, 300);
+        };
+        setTimeout(tick, st.active ? 120 : 16);
+      });
+    const shaders = async () => {
+      await E.precompile(calm);
+      E.warming = false;
+    };
+    for (const s of this.metro.stations) {
+      await calm();
+      this.metro._make(s);
+    }
+    await calm();
+    E._hallEnv(); // metro zalining aksi
+    await shaders();
+    E.rewarm = shaders; // sifat almashtirilsa
+  }
+
+  /** Mayda detallar ro'yxati (yangi qurilgan guruhlar ham qo'shiladi) va masofaga qarab yashirish */
+  _lod(cam, k) {
+    const key = this.scene.children.length + (this.lotMesh?.id || 0) * 1000;
+    if (key !== this._lodKey) {
+      this._lodKey = key;
+      this.lod.prune(this.scene);
+      for (const o of this.scene.children) if (!o.isLight && o !== this.crowd.group && o !== this.people.group && o !== this.traffic.group) this.lod.add(o);
+      this.lod.update(cam, k, true);
+    } else this.lod.update(cam, k);
+  }
+
+  /** Yer ustidagi hayot: daraxtlar, transport, odamlar, do'konlar, plyaj (metroda to'xtab turadi) */
+  _updateSurface(dt, time, cam) {
+    // faqat ekranga tushadigan daraxt, mashina va detallar chiziladi; uzoqdagisi — yengil modelda
+    const q = DETAIL[this.engine.quality],
+      dk = this.engine.detail,
+      walk = this.street.active;
+    this.view.update(this.camera);
+    this.traffic.view = this.view;
+    this.traffic.cullR = (walk ? q.cars : 1500) * dk;
+    this.traffic.nearR = (walk ? q.carNear : 260) * dk;
+    const T = (this._treeArg ||= {});
+    T.near = q.treeNear * dk;
+    T.r = walk ? q.trees * dk : Infinity;
+    T.street = walk;
+    this.trees.update(dt, time, this.view, T);
+    this._lod(cam, (LOD.k = q.lod * (walk ? 1 : 1.5) * dk));
     for (const e of this.plotEntries.values()) e.trees?.update?.(dt, time);
     updateCity(time); // svetoforlar
+    // jamoat transporti: bekatlar → harakat → salondagi o'yinchi va yo'lovchilar (shu tartibda — kamera orqada qolmaydi)
+    this.bus.update(dt, cam);
     this.traffic.update(dt, cam);
+    this.bus.sync(dt);
     this.people.lowPower = this.engine.lowPower;
-    this.engine.snapBusy = this.street.active || !!this.tour; // kartochka suratlari ko'rinmaydi — siyrakroq olinadi
+    this.people.view = this.restaurant.view = this.mall.view = this.oshxona.view = this.beach.view = this.view;
+    this.view.k = dk;
     this.people.update(dt, cam, this.traffic.pedestrian); // piyoda o'yinchini odamlar aylanib o'tadi
     // hayvonlar: ko'chadagi o'yinchidan (piyoda yoki mashinada) qochadi
     const st = this.street;
@@ -1577,11 +1707,12 @@ export class World {
       onBeep: () => st.audio?.radarBeep(),
     });
     this.carwash.update(dt, time);
-    this.friends.update(dt);
-    this.speech.update(dt);
-    this.contact.update(this.people.avatars, cam);
-    this.nightLights.update(this.engine.nightFactor || 0, cam, this.traffic, this.engine.lowPower);
-    this._updatePins();
+  }
+
+  /** Metroga kirildi yoki chiqildi: yo'lovchilar (umumiy odamlar) boshqa joyga o'tadi */
+  onDeep(deep) {
+    this.crowd.clear();
+    if (deep) this.bus.hide();
   }
 
   _updatePins() {

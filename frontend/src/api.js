@@ -88,6 +88,7 @@ export const Game = {
   cook: (recipe) => api.post('/game/cook', { recipe }).then(data),
   eat: (item) => api.post('/game/eat', { item }).then(data),
   fuel: (liters) => api.post('/game/service', { kind: 'fuel', liters }).then(data),
+  fare: (kind) => api.post('/game/fare', { kind }).then(data), // avtobus, metro
   meal: (item) => api.post('/game/meal', { item }).then(data),
   wear: (outfit) => api.post('/game/wear', { outfit }).then(data),
 };

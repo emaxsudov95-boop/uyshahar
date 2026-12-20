@@ -4,6 +4,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat } from './materials.js';
 import { rng } from './textures.js';
+import { BUS_STOPS, inHole } from './layout.js';
+import { flushInstances } from './view.js';
+
+const blockedSpot = (x, z) => inHole(x, z, 1.6) || BUS_STOPS.some((s) => Math.abs(x - s.shelter.x) < 4.6 && Math.abs(z - s.shelter.z) < 4.4);
 
 const windUniform = { value: 0 };
 
@@ -117,15 +121,28 @@ function trunkGeo(r, h, r0, r1, branches, branchY) {
   return g;
 }
 
+/** Uzoqdagi daraxt: oddiy tana va kamroq, lekin kattaroq barg to'plamlari — ko'rinishi deyarli bir xil, 5 baravar yengil */
+function farTrunk(h, r0, r1, lean = 0) {
+  const g = new THREE.CylinderGeometry(r1, r0, h, 5, 1, true);
+  g.translate(0, h / 2, 0);
+  if (lean) {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + lean * (p.getY(i) / h) ** 2);
+  }
+  return g.toNonIndexed();
+}
+
 function makeVariant(type) {
   const r = rng(type.length * 977 + 13);
+  const V3 = THREE.Vector3;
+  const r2 = rng(type.length * 131 + 7);
   switch (type) {
     case 'round':
-      return { trunk: trunkGeo(r, 3.6, 0.24, 0.13, 4, 2.4), leaves: crown(r, 70, new THREE.Vector3(0, 5.2, 0), new THREE.Vector3(2.9, 2.5, 2.9), 1.9) };
+      return { trunk: trunkGeo(r, 3.6, 0.24, 0.13, 4, 2.4), leaves: crown(r, 70, new THREE.Vector3(0, 5.2, 0), new THREE.Vector3(2.9, 2.5, 2.9), 1.9), farTrunk: farTrunk(3.8, 0.24, 0.13), farLeaves: crown(r2, 24, new V3(0, 5.2, 0), new V3(2.6, 2.25, 2.6), 3.1) };
     case 'tall':
-      return { trunk: trunkGeo(r, 2.2, 0.17, 0.1, 0, 0), leaves: crown(r, 55, new THREE.Vector3(0, 5.6, 0), new THREE.Vector3(1.25, 4.4, 1.25), 1.4) };
+      return { trunk: trunkGeo(r, 2.2, 0.17, 0.1, 0, 0), leaves: crown(r, 55, new THREE.Vector3(0, 5.6, 0), new THREE.Vector3(1.25, 4.4, 1.25), 1.4), farTrunk: farTrunk(2.4, 0.17, 0.1), farLeaves: crown(r2, 20, new V3(0, 5.6, 0), new V3(1.1, 4.1, 1.1), 2.2) };
     case 'bush':
-      return { trunk: null, leaves: crown(r, 20, new THREE.Vector3(0, 0.75, 0), new THREE.Vector3(1.0, 0.75, 1.0), 1.0) };
+      return { trunk: null, leaves: crown(r, 20, new THREE.Vector3(0, 0.75, 0), new THREE.Vector3(1.0, 0.75, 1.0), 1.0), farTrunk: null, farLeaves: crown(r2, 8, new V3(0, 0.75, 0), new V3(0.9, 0.65, 0.9), 1.5) };
     case 'palm': {
       // palma: egilgan tana va osilib turgan barglar
       const segs = [];
@@ -158,7 +175,7 @@ function makeVariant(type) {
       const nor = leaves.attributes.normal;
       for (let k = 0; k < nor.count; k++) nor.setXYZ(k, 0, 1, 0);
       paint(leaves, () => 1);
-      return { trunk, leaves };
+      return { trunk, leaves, farTrunk: farTrunk(y, 0.2, 0.12, x), farLeaves: leaves };
     }
   }
 }
@@ -179,6 +196,7 @@ export class Trees {
 
   /** set — to'plam nomi (masalan, 'city' yoki 'plot12'), keyin uni alohida tozalash mumkin */
   add(type, x, z, s = 1, y = 0, set = 'city') {
+    if (blockedSpot(x, z)) return; // metro zinasi yoki avtobus bekati oldida daraxt o'smaydi
     // tasodifiy qiymatlar joylashuvdan kelib chiqadi — uchastka qayta qurilganda daraxtlar "sakramaydi"
     const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
     const h2 = Math.abs(Math.sin(x * 39.346 + z * 11.135) * 24634.6345) % 1;
@@ -192,96 +210,104 @@ export class Trees {
   build() {
     for (const c of this.group.children) c.dispose?.();
     this.group.clear();
+    this.sets = [];
     const m4 = new THREE.Matrix4(),
       q = new THREE.Quaternion(),
       p = new THREE.Vector3(),
       sc = new THREE.Vector3(),
       col = new THREE.Color();
     for (const [type, list] of Object.entries(this.items)) {
-      if (!list.length) continue;
-      const v = variant(type);
-      const leaves = new THREE.InstancedMesh(v.leaves, this.leafMat, list.length);
-      leaves.castShadow = true;
-      leaves.receiveShadow = true;
-      let trunk = null;
-      if (v.trunk) {
-        trunk = new THREE.InstancedMesh(v.trunk, mat('trunk'), list.length);
-        trunk.castShadow = true;
-        trunk.receiveShadow = true;
-      }
+      const n = list.length;
+      if (!n) continue;
+      const M = new Float32Array(n * 16),
+        C = new Float32Array(n * 3),
+        S = new Float32Array(n * 4); // markaz va radius — ko'rinish tekshiruvi uchun
+      const [hy, hr] = { round: [4, 4.6], tall: [5, 5.4], bush: [0.8, 1.6], palm: [5, 6.5] }[type];
       list.forEach((it, i) => {
         q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, it.ry);
-        m4.compose(p.set(it.x, it.y, it.z), q, sc.set(it.s, it.s * (0.9 + it.tint * 0.25), it.s));
-        leaves.setMatrixAt(i, m4);
-        trunk?.setMatrixAt(i, m4);
+        m4.compose(p.set(it.x, it.y, it.z), q, sc.set(it.s, it.s * (0.9 + it.tint * 0.25), it.s)).toArray(M, i * 16);
         const hue = type === 'palm' ? 0.2 : 0.17 + it.tint * 0.08;
         col.setHSL(hue, 0.35 + it.tint * 0.2, 0.42 + it.tint * 0.18);
         if (type === 'tall') col.multiplyScalar(0.78);
-        leaves.setColorAt(i, col);
+        col.toArray(C, i * 3);
+        S.set([it.x, it.y + hy * it.s, it.z, hr * it.s], i * 4);
       });
-      leaves.computeBoundingSphere();
-      this.group.add(leaves);
-      if (trunk) {
-        trunk.computeBoundingSphere();
-        this.group.add(trunk);
-      }
-      // uzoqdagilarni chizmaslik uchun (tez rejim) — to'liq ro'yxat nusxasi
-      for (const im of [leaves, trunk]) {
-        if (!im) continue;
-        im.userData.all = { m: im.instanceMatrix.array.slice(), c: im.instanceColor?.array.slice(), xz: list.map((it) => [it.x, it.z]), n: list.length };
-      }
+      const v = variant(type);
+      const inst = (geo, material, color, cast) => {
+        if (!geo) return null;
+        const im = new THREE.InstancedMesh(geo, material, n);
+        im.frustumCulled = false; // saralashni o'zimiz qilamiz
+        im.castShadow = cast;
+        im.receiveShadow = true;
+        im.count = 0;
+        im.visible = false;
+        if (color) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+        this.group.add(im);
+        return im;
+      };
+      this.sets.push({
+        n,
+        M,
+        C,
+        S,
+        near: [inst(v.leaves, this.leafMat, true, true), inst(v.trunk, mat('trunk'), false, true)],
+        far: [inst(v.farLeaves, this.leafMat, true, false), inst(v.farTrunk, mat('trunk'), false, false)],
+      });
     }
-    this._cullAt = null;
+    this._st = {};
     return this.group;
   }
 
-  /** Tez rejim (telefon): faqat kameradan r metr ichidagi daraxtlar chiziladi; r=null — hammasi */
-  _cull(cx, cz, r) {
-    for (const im of this.group.children) {
-      const a = im.userData.all;
-      if (!a) continue;
-      if (r == null) {
-        if (im.count === a.n && !im.userData.culled) continue;
-        im.instanceMatrix.array.set(a.m);
-        if (a.c) im.instanceColor.array.set(a.c);
-        im.count = a.n;
-        im.userData.culled = false;
-      } else {
-        const r2 = r * r;
-        const M = im.instanceMatrix.array;
-        const C = im.instanceColor?.array;
-        let n = 0;
-        for (let i = 0; i < a.n; i++) {
-          const [x, z] = a.xz[i];
-          if ((x - cx) ** 2 + (z - cz) ** 2 > r2) continue;
-          if (n !== i) {
-            M.set(a.m.subarray(i * 16, i * 16 + 16), n * 16);
-            if (C) C.set(a.c.subarray(i * 3, i * 3 + 3), n * 3);
-          }
-          n++;
-        }
-        im.count = n;
-        im.userData.culled = true;
-      }
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    }
-  }
-
-  /** cull — { x, z, r } (tez rejimda ko'chada) yoki null */
-  update(dt, t, cull = null) {
+  /** view — kamera ko'rayotgan hudud (view.js); near — shu masofagacha to'liq model, r — eng uzoq masofa, street — ko'cha rejimi */
+  update(dt, t, view, { near = 130, r = Infinity, street = false } = {}) {
     windUniform.value = t;
-    if (!cull) {
-      if (this._cullAt) {
-        this._cullAt = null;
-        this._cull(0, 0, null);
-      }
-      return;
+    const st = (this._st ||= {});
+    if (st.near !== near || st.r !== r || st.street !== street) {
+      Object.assign(st, { near, r, street, key: null });
+      // ko'chada soya faqat yaqin atrofda chiziladi; tepadan qaralganda esa hamma daraxt soya tashlaydi
+      for (const s of this.sets || []) for (const im of s.far) if (im) im.castShadow = !street;
     }
-    // kamera 15 m dan ko'p siljiganda qayta saralanadi (har kadr emas)
-    const c = this._cullAt;
-    if (c && (c.x - cull.x) ** 2 + (c.z - cull.z) ** 2 < 225 && c.r === cull.r) return;
-    this._cullAt = { x: cull.x, z: cull.z, r: cull.r };
-    this._cull(cull.x, cull.z, cull.r);
+    if (!this.sets || !view.moved(st)) return;
+    const cx = view.pos.x,
+      cy = view.pos.y,
+      cz = view.pos.z,
+      n2 = near * near,
+      r2 = r * r,
+      keep = street ? 42 * 42 : 0; // orqadagi yaqin daraxtlarning soyasi ham ko'rinib turadi
+    for (const s of this.sets) {
+      let a = 0,
+        b = 0;
+      const [nl, nt] = s.near,
+        [fl, ft] = s.far;
+      for (let i = 0; i < s.n; i++) {
+        const x = s.S[i * 4],
+          y = s.S[i * 4 + 1],
+          z = s.S[i * 4 + 2];
+        const d2 = (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2;
+        if (d2 > r2) continue;
+        // chekka biroz kengroq olinadi: kamera ozgina burilganda ham qayta saralash shart emas
+        if (d2 > keep && !view.sees(x, y, z, s.S[i * 4 + 3] + 4 + Math.sqrt(d2) * 0.075)) continue;
+        const isNear = d2 < n2;
+        const j = isNear ? a++ : b++;
+        const L = isNear ? nl : fl,
+          T = isNear ? nt : ft;
+        const A = L.instanceMatrix.array,
+          B = T?.instanceMatrix.array,
+          o = j * 16,
+          q = i * 16;
+        for (let k = 0; k < 16; k++) {
+          A[o + k] = s.M[q + k];
+          if (B) B[o + k] = s.M[q + k];
+        }
+        const K = L.instanceColor.array;
+        K[j * 3] = s.C[i * 3];
+        K[j * 3 + 1] = s.C[i * 3 + 1];
+        K[j * 3 + 2] = s.C[i * 3 + 2];
+      }
+      flushInstances(nl, a);
+      flushInstances(fl, b);
+      if (nt) flushInstances(nt, a);
+      if (ft) flushInstances(ft, b);
+    }
   }
 }

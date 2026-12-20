@@ -1105,7 +1105,7 @@ export class Restaurant {
     this.signs.roof.emissiveIntensity = 0.55 + night * 1.6;
     this.signs.canopy.emissiveIntensity = 0.5 + night * 1.4;
     this.signs.neon.emissiveIntensity = 0.9 + night * 0.8;
-    if (dist > 260) {
+    if (dist > 150) {
       for (const s of this.staff) s.av.obj.visible = false;
       for (const d of this.diners) d.av.obj.visible = false;
       return;
@@ -1132,18 +1132,20 @@ export class Restaurant {
       else if (s.kind === 'waiter') this._waiterUpdate(s, dt, lp);
       else this._bartenderUpdate(s, dt);
       const yaw = s.lookYaw ?? s.yaw;
-      s.av.obj.visible = true;
       s.av.obj.position.set(lx(s.x), FY, lz(s.z));
       s.av.obj.rotation.y = s.speed > 0.05 ? s.yaw : s.av.obj.rotation.y + angDiff(yaw, s.av.obj.rotation.y) * Math.min(1, dt * 5);
+      if (!(s.av.obj.visible = this.view.person(lx(s.x), FY, lz(s.z), 90))) continue;
       poseAvatar(s.av, dt, s.speed);
       const act = s.kind === 'waiter' ? (s.carry ? 'carry' : 'idle') : s.act;
       workPose(s.av, act, this.time + s.phase, s.workW);
     }
     // o'tirgan mijozlar: yaqinda — har kadr, uzoqroqda — kamroq
     for (const d of this.diners) {
-      d.av.obj.visible = true;
+      const was = d.av.obj.visible,
+        p = d.av.obj.position;
+      if (!(d.av.obj.visible = this.view.person(p.x, p.y, p.z, 90))) continue;
       d.av.acc += dt;
-      if (dist < 45 || d.av.acc > 0.25) {
+      if (!was || dist < 45 || d.av.acc > 0.25) {
         poseAvatar(d.av, d.av.acc, 0);
         d.av.acc = 0;
       }

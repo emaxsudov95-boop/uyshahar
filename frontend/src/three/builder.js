@@ -131,27 +131,96 @@ export class Builder {
     return this.add(new THREE.PlaneGeometry(w, d), key, { x, y, z, rx: -Math.PI / 2, ...o });
   }
 
+  /** Yer qoplamasi: to'g'ri to'rtburchak (dunyo koordinatalarida), metro zinalari ustida teshik qoladi.
+   *  h = 0 — tekislik, h > 0 — shu qalinlikdagi plita (y — ustki sathi) */
+  ground(key, x1, x2, z1, z2, y, h = 0, holes = []) {
+    for (const q of cutRect({ x1, x2, z1, z2 }, holes)) {
+      const w = q.x2 - q.x1,
+        d = q.z2 - q.z1,
+        x = (q.x1 + q.x2) / 2,
+        z = (q.z1 + q.z2) / 2;
+      if (h) this.box(key, w, h, d, x, y - h / 2, z);
+      else this.flat(key, w, d, x, y, z);
+    }
+    return this;
+  }
+
   get empty() {
     return this.buckets.size === 0;
   }
 
-  build({ shadows = true, name = '' } = {}) {
+  /**
+   * chunk — katta sahna (shahar) shu o'lchamdagi kvadratlarga bo'linadi: kamera orqasidagi va soya maydonidan
+   * tashqaridagi bo'laklar chizilmaydi. Mayda detallar (o'lchamiga qarab) alohida mesh — uzoqda yashiriladi (view.js: DetailLod).
+   */
+  build({ shadows = true, name = '', chunk = 0 } = {}) {
     const group = new THREE.Group();
     group.name = name;
     for (const { material, geos } of this.buckets.values()) {
-      const geo = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
-      for (const g of geos) if (g !== geo) g.dispose();
-      if (!geo) continue;
-      geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, material);
-      mesh.name = material.name;
-      mesh.castShadow = shadows && !material.userData.noCast && !material.transparent;
-      mesh.receiveShadow = !material.transparent;
-      mesh.matrixAutoUpdate = false;
-      mesh.updateMatrix();
-      group.add(mesh);
+      const parts = new Map();
+      for (const g of geos) {
+        g.computeBoundingSphere();
+        const { center: c, radius: r } = g.boundingSphere;
+        let cls = 0;
+        while (cls < CLASS_R.length && r > CLASS_R[cls]) cls++;
+        const key = chunk && r < chunk * 0.9 ? `${Math.round(c.x / chunk)},${Math.round(c.z / chunk)},${cls}` : chunk ? `big${cls}` : cls;
+        let p = parts.get(key);
+        if (!p) parts.set(key, (p = { cls, geos: [] }));
+        p.geos.push(g);
+      }
+      // kam uchburchakli mayda sinflar kattarog'iga qo'shiladi: ortiqcha chizish buyrug'i bo'lmasin
+      if (!chunk && parts.size > 1) {
+        const order = [...parts.keys()].sort((a, b) => a - b);
+        for (let i = 0; i < order.length - 1; i++) {
+          const p = parts.get(order[i]);
+          if (p.geos.reduce((s, g) => s + g.attributes.position.count, 0) > 1200) continue;
+          parts.get(order[i + 1]).geos.push(...p.geos);
+          parts.delete(order[i]);
+        }
+      }
+      for (const { cls, geos: list } of parts.values()) {
+        const geo = list.length === 1 ? list[0] : mergeGeometries(list, false);
+        for (const g of list) if (g !== geo) g.dispose();
+        if (!geo) continue;
+        geo.computeBoundingSphere();
+        const mesh = new THREE.Mesh(geo, material);
+        mesh.name = material.name;
+        mesh.userData.b = 1; // Builder yasagan (batch.js paketlashi mumkin)
+        mesh.castShadow = shadows && !material.userData.noCast && !material.transparent;
+        mesh.receiveShadow = !material.transparent;
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        if (cls < CLASS_FAR.length) mesh.userData.far = CLASS_FAR[cls];
+        group.add(mesh);
+      }
     }
     this.buckets.clear();
     return group;
   }
+}
+
+// Detal o'lchami (radiusi, m) bo'yicha sinflar va ular ko'rinadigan eng uzoq masofa (m): bundan narida detal ekranda 2–3 piksel
+const CLASS_R = [0.28, 0.8, 2.6];
+const CLASS_FAR = [70, 190, 560];
+
+/** To'rtburchakdan teshiklarni qirqib tashlash → to'rtburchaklar ro'yxati */
+export function cutRect(rect, holes) {
+  let list = [rect];
+  for (const h of holes) {
+    const next = [];
+    for (const q of list) {
+      if (h.x1 >= q.x2 || h.x2 <= q.x1 || h.z1 >= q.z2 || h.z2 <= q.z1) {
+        next.push(q);
+        continue;
+      }
+      const z1 = Math.max(q.z1, h.z1),
+        z2 = Math.min(q.z2, h.z2);
+      if (q.z1 < h.z1) next.push({ x1: q.x1, x2: q.x2, z1: q.z1, z2: h.z1 });
+      if (h.z2 < q.z2) next.push({ x1: q.x1, x2: q.x2, z1: h.z2, z2: q.z2 });
+      if (q.x1 < h.x1) next.push({ x1: q.x1, x2: h.x1, z1, z2 });
+      if (h.x2 < q.x2) next.push({ x1: h.x2, x2: q.x2, z1, z2 });
+    }
+    list = next;
+  }
+  return list;
 }

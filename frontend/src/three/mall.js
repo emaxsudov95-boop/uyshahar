@@ -1077,7 +1077,7 @@ export class Mall {
     this.signs.market.emissiveIntensity = this.signs.fashion.emissiveIntensity = 0.6 + night * 1.2;
     // ~10 ming mayda mahsulot (≈1 mln uchburchak): uzoqdan baribir ko'rinmaydi — chizmaymiz (telefonda katta yutuq)
     this.goods.visible = dist < 130;
-    if (dist > 280) {
+    if (dist > 130) {
       for (const s of this.npcs) s.av.obj.visible = false;
       return;
     }
@@ -1086,17 +1086,17 @@ export class Mall {
     this.doorOpen += Math.sign(want - this.doorOpen) * Math.min(Math.abs(want - this.doorOpen), dt * 2.2);
     const k = this.doorOpen * this.doorOpen * (3 - 2 * this.doorOpen);
     for (const d of this.doors) d.position.x = lx((d.userData.s * DOOR_W) / 4 + d.userData.s * k * (DOOR_W / 2 - 0.08));
-    for (const s of this.npcs) s.av.obj.visible = true;
-    if (dist > 140) return;
 
     for (const s of this.shoppers) this._shopper(s, dt, player);
     for (const s of this.npcs) {
       s.av.obj.position.set(lx(s.x), FY, lz(s.z));
       const yaw = s.lookYaw ?? s.yaw;
       s.av.obj.rotation.y = s.speed > 0.05 ? s.yaw : s.av.obj.rotation.y + angDiff(yaw, s.av.obj.rotation.y) * Math.min(1, dt * 5);
-      // uzoqda — animatsiya kamroq yangilanadi
+      // ko'rinmasa — hisoblanmaydi ham; uzoqda — animatsiya kamroq yangilanadi
+      const was = s.av.obj.visible;
+      if (!(s.av.obj.visible = this.view.person(lx(s.x), FY, lz(s.z), 80))) continue;
       s.acc = (s.acc || 0) + dt;
-      if (dist < 60 || s.acc > 0.12) {
+      if (!was || dist < 60 || s.acc > 0.12) {
         poseAvatar(s.av, s.acc, s.speed);
         s.acc = 0;
       }

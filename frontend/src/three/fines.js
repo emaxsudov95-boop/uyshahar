@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Builder } from './builder.js';
 import { mat, matVariant } from './materials.js';
 import { LIGHTS } from './city.js';
-import { ROADS_X, ROADS_Z, ROAD_W, SHORE_Z } from './layout.js';
+import { ROADS_X, ROADS_Z, ROAD_W, SHORE_Z, WEST_X } from './layout.js';
 import { SPEED_LIMIT } from '../../../backend/game/rules.js';
 
 // radarlar: axis 'z' — z = road bo'ylab ketgan (sharq-g'arb) ko'chada, x = at nuqtada; axis 'x' — x = road ko'chada, z = at
@@ -19,6 +19,7 @@ export const RADARS = [
   { axis: 'x', road: ROADS_X[1], at: -80, side: -1 }, // Furqat ko'chasi
 ].map((r) => ({ ...r, limit: SPEED_LIMIT }));
 
+const CROSS_X = [...ROADS_X, ...WEST_X]; // svetoforli chorrahalar (x): eski shahar va yangi shahar
 const POLE_OFF = ROAD_W / 2 + 1.1; // ustun yo'l chetidan trotuarda
 const WARN_DIST = 250; // radar shuncha metr oldinda bo'lsa — haydovchiga aytiladi
 const BEEP_DIST = 160; // tezlik oshgan bo'lsa — shu masofadan "pip-pip" (radar-detektor kabi)
@@ -133,8 +134,9 @@ export class TrafficLaw {
     }
     this.group = b.build({ name: 'trafficLaw' });
     for (const f of this.flashes) this.group.add(f);
-    this.light = new THREE.PointLight(0xffffff, 0, 40, 1.6);
-    this.group.add(this.light);
+    // chaqnoq nuri: world.js umumiy chiroqlardan birini beradi. O'z chirog'i bo'lsa, metroda u yashiringanda chiroqlar soni
+    // o'zgarib, hamma shader qaytadan tayyorlanardi (o'yin 1-2 soniya qotardi)
+    this.light = null;
     this.prev = null;
     this.redCool = 0;
   }
@@ -182,7 +184,7 @@ export class TrafficLaw {
   /** Har kadr: c — haydalayotgan mashina (yoki null); onFine(kind, info), onFlash(), onWarn(limit, dist), onBeep() */
   update(dt, c, { onFine, onFlash, onWarn, onBeep } = {}) {
     this.redCool = Math.max(0, this.redCool - dt);
-    let lit = 0;
+    let lit = null;
     for (const r of RADARS) {
       r.cool = Math.max(0, r.cool - dt);
       r.warnCool = Math.max(0, (r.warnCool || 0) - dt);
@@ -192,13 +194,17 @@ export class TrafficLaw {
         const t = 0.5 - r.flash;
         const on = (t < 0.08 || (t > 0.16 && t < 0.24)) ? 1 : 0;
         r.flashMesh.material.emissiveIntensity = 0.05 + on * 60;
-        if (on) {
-          lit = 1;
-          this.light.position.set(r.flashMesh.position.x, 5.2, r.flashMesh.position.z);
-        }
+        if (on) lit = r;
       }
     }
-    this.light.intensity = lit ? 900 : 0;
+    const l = this.light;
+    if (lit && l) {
+      // rangi, joyi va kuchi har kadr boshida qayta qo'yiladi (world.js) — qaytarish shart emas
+      l.color.setHex(0xffffff);
+      l.position.set(lit.flashMesh.position.x, 5.2, lit.flashMesh.position.z);
+      l.distance = 40;
+      l.intensity = 2000;
+    }
     if (!c) {
       this.prev = null;
       this.ahead = null;
@@ -232,8 +238,8 @@ export class TrafficLaw {
     const light = LIGHTS[ns ? 'ns' : 'ew'];
     if (light !== 'r') return;
     const half = ROAD_W / 2;
-    const roadsAlong = ns ? ROADS_X : ROADS_Z; // turgan ko'chasi
-    const cross = ns ? ROADS_Z : ROADS_X; // kesib o'tadigan ko'chalar
+    const roadsAlong = ns ? CROSS_X : ROADS_Z; // turgan ko'chasi
+    const cross = ns ? ROADS_Z : CROSS_X; // kesib o'tadigan ko'chalar
     const lat = ns ? c.x : c.z;
     if (!roadsAlong.some((r) => Math.abs(lat - r) < half)) return;
     const p0 = ns ? prev.z : prev.x,

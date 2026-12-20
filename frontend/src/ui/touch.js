@@ -144,7 +144,8 @@ export function touchControls(world) {
       el.querySelector('[data-run]').textContent = car ? '🚀' : '🏃';
       // E tugmasi: hozir nima qilsa — shuni ko'rsatadi (mashinaga o'tirish, buyurtma olish…)
       const act = el.querySelector('[data-act]');
-      act.classList.toggle('hint', !!s.prompt && !car);
+      act.classList.toggle('hint', /^E —/.test(s.prompt || '') && !car);
+      el.querySelector('[data-car]').style.display = car || s.ride ? 'none' : ''; // transport ichida mashina chaqirilmaydi
     },
   };
 }

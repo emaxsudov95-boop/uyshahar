@@ -991,6 +991,20 @@ world = new World(document.getElementById('scene'), pins, {
       }
     });
   },
+  // Avtobus yoki metro yo'l haqi. Natija: true — to'landi (mehmon rejimida bepul), false — to'lanmadi
+  async onFare(kind) {
+    const s = store.get();
+    if (!s.user || s.offline) return true;
+    try {
+      const res = await Game.fare(kind);
+      store.set({ game: { ...store.get().game, balance: res.balance } });
+      topbar.flashWallet(false);
+      return true;
+    } catch (e) {
+      toast(errMsg(e), 'error');
+      return false;
+    }
+  },
   // ─── hayot simulyatori: Sensey Oshxonadan ovqat olib ketish ───
   onMeal() {
     const s = store.get();

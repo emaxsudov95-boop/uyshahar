@@ -26,3 +26,12 @@ export function gpuTier(gl) {
   if (/Intel\(R\) (HD|UHD) Graphics( [1-6]\d{2,3})?\b|Intel.*(GMA|HD Graphics)|Mali-[GT]?[1-7]\d?\b|Adreno \(TM\) [1-5]\d\d|PowerVR|Vivante|VideoCore/i.test(name)) return { name, tier: 1 };
   return { name, tier: 2 };
 }
+
+/** Videokarta turini asosiy kanvas yaratilmasdan oldin bilish (silliq chekkalar — antialias — faqat yaratishda tanlanadi) */
+export function probeGpu() {
+  const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' });
+  if (!gl) return { name: '', tier: 1 };
+  const r = gpuTier(gl);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return r;
+}

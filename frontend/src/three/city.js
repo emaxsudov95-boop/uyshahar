@@ -8,7 +8,9 @@ import {
   BLOCKS, BRIDGE, BUSINESS, BUSINESS_AREA, EDGE, EDGE_N, EDGE_X, FAR_SHORE, PARK, PLOT_W, RACE, ROADS_X, ROADS_Z, ROAD_W,
   SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER, bridgeX, bridgeDeck,
   LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X, OFFROAD, PASTURES, WORLD, RESTAURANT, MALL, CARWASH, BEACH, OSHXONA, AZS,
+  HOLES, LINK_Z, STADIUM, STREETS_W, WEST_BLOCKS, WEST_EDGE, WEST_X, inHole,
 } from './layout.js';
+import { buildWest } from './west.js';
 import { matVariant } from './materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildParking } from './parking.js';
@@ -27,7 +29,7 @@ export function buildCity(trees) {
   const r = rng(2026);
 
   // ── Yer ──
-  b.flat('lawnDark', 3400, 1700 + SHORE_Z, 0, 0, -(1700 - SHORE_Z) / 2 - SHORE_Z + SHORE_Z, {});
+  b.ground('lawnDark', -1700, 1700, -1700, SHORE_Z, 0, 0, HOLES); // metro zinalari ustida — teshik
   // ── Ko'l ──
   b.flat('seaWater', 6000, 3000, 0, -0.55, SHORE_Z + 1500 - 10);
   // qarama-qarshi qirg'oq (boshqa viloyat) — tepaliklar hududi (countryside.js) bundan mustasno
@@ -60,46 +62,50 @@ export function buildCity(trees) {
   buildBusinessPlaza(b, trees);
   buildRaceTrack(b, trees, r);
   buildMahallaGates(b);
+  buildWest(b, trees, r); // yangi shahar: g'arbdagi tuman, stadion va uni bog'laydigan yo'llar
 
-  const group = b.build({ name: 'city' });
-  // Ulkan tekisliklar soyani yuzaki qabul qiladi, lekin soya tashlamasin
+  const group = b.build({ name: 'city', chunk: 160 });
+  // Yerga yopishgan tekisliklar soyani qabul qiladi, lekin soya tashlamaydi (soya xaritasi yengil bo'lsin)
   group.traverse((o) => {
-    if (o.isMesh && ['lawnDark', 'seaWater', 'concreteDark', 'skyline'].includes(o.name)) o.castShadow = false;
+    if (o.isMesh && FLAT.has(o.name)) o.castShadow = false;
   });
   return group;
 }
+const FLAT = new Set(['lawnDark', 'lawn', 'seaWater', 'concreteDark', 'skyline', 'asphalt', 'roadLine', 'sand', 'sidewalk', 'pavers', 'stoneSlabs', 'curb', 'soil']);
 
-function buildRoads(b, r) {
+function buildRoads(b) {
+  roadGrid(b, ROADS_X, ROADS_Z);
+  buildTrafficLights(b, ROADS_X, STREETS_X);
+}
+
+/** To'r shaklidagi ko'chalar: asfalt, chiziqlar va chorrahalar */
+export function roadGrid(b, X, Z) {
   const y = 0.02;
   const half = ROAD_W / 2;
-  for (const zr of ROADS_Z) {
-    for (let i = 0; i < ROADS_X.length - 1; i++) {
-      const x1 = ROADS_X[i] + half,
-        x2 = ROADS_X[i + 1] - half;
-      const len = x2 - x1,
-        cx = (x1 + x2) / 2;
+  const gaps = (R) => [...R].sort((p, q) => p - q);
+  const xs = gaps(X),
+    zs = gaps(Z);
+  for (const zr of zs)
+    for (let i = 0; i < xs.length - 1; i++) {
+      const len = xs[i + 1] - xs[i] - ROAD_W,
+        cx = (xs[i] + xs[i + 1]) / 2;
       b.flat('asphalt', len, ROAD_W, cx, y, zr);
       roadMarkings(b, 'x', cx, zr, len);
     }
-  }
-  for (const xr of ROADS_X) {
-    for (let i = 0; i < ROADS_Z.length - 1; i++) {
-      const z1 = ROADS_Z[i] + half,
-        z2 = ROADS_Z[i + 1] - half;
-      const len = z2 - z1,
-        cz = (z1 + z2) / 2;
+  for (const xr of xs)
+    for (let i = 0; i < zs.length - 1; i++) {
+      const len = zs[i + 1] - zs[i] - half * 2,
+        cz = (zs[i] + zs[i + 1]) / 2;
       b.flat('asphalt', ROAD_W, len, xr, y, cz);
       roadMarkings(b, 'z', xr, cz, len);
     }
-  }
-  for (const xr of ROADS_X) for (const zr of ROADS_Z) b.flat('asphalt', ROAD_W, ROAD_W, xr, y, zr);
-  buildTrafficLights(b);
+  for (const xr of xs) for (const zr of zs) b.flat('asphalt', ROAD_W, ROAD_W, xr, y, zr);
 }
 
 const LANE_EDGE = LANES[1] + 1.8; // tashqi qator chekkasi (undan keyin — yo'l yoqasi)
 const ROAD_YELLOW = matVariant('roadLine', 0xe2b42a);
 
-function roadMarkings(b, axis, c1, c2, len) {
+export function roadMarkings(b, axis, c1, c2, len) {
   const y = 0.03;
   const L = (w, d, x, z, m = 'roadLine') => (axis === 'x' ? b.flat(m, w, d, x, y, z) : b.flat(m, d, w, z, y, x));
   // c1 — yo'l bo'ylab markaz, c2 — ko'ndalang markaz
@@ -153,11 +159,11 @@ export function updateCity(t) {
 }
 
 // Chorrahalarda svetoforlar: o'ng burchakda ustun, qo'li yo'l ustiga chiqib turadi, chiroqlar kelayotgan mashinalarga qaraydi
-function buildTrafficLights(b) {
+export function buildTrafficLights(b, X, names) {
   const off = ROAD_W / 2 + 0.9;
   const arm = off - LANES[0] + 1.6; // ichki qator ustigacha
   const heads = [off - LANES[1], off - LANES[0]];
-  ROADS_X.forEach((xr, xi) =>
+  X.forEach((xr, xi) =>
     ROADS_Z.forEach((zr, zi) => {
       // lokal: qo'l −x tomonga, chiroqlar +z tomonga qaraydi
       for (const [sx, sz, ry, ax] of [
@@ -177,11 +183,10 @@ function buildTrafficLights(b) {
           b.sphere(TL[ax + 'g'], 0.12, -hx, 5.1, 0.16, { seg: 8, segY: 6 });
         }
         // ko'cha nomi taxtasi: kesib o'tiladigan ko'chaning nomi (ikki tomonida)
-        const name = ax === 'ns' ? STREETS_Z[zi] : STREETS_X[xi];
-        const sm = streetSignMat(name);
+        const name = ax === 'ns' ? STREETS_Z[zi] : names[xi];
         b.box('frameBlack', 3.3, 0.66, 0.05, -2.0, 5.62, 0);
-        b.add(new THREE.PlaneGeometry(3.2, 0.6), sm, { x: -2.0, y: 5.62, z: 0.03, ownUV: true });
-        b.add(new THREE.PlaneGeometry(3.2, 0.6), sm, { x: -2.0, y: 5.62, z: -0.03, ry: Math.PI, ownUV: true });
+        b.add(signPlane(name), signAtlas(), { x: -2.0, y: 5.62, z: 0.03, ownUV: true });
+        b.add(signPlane(name), signAtlas(), { x: -2.0, y: 5.62, z: -0.03, ry: Math.PI, ownUV: true });
         b.box('lampPole', 0.05, 0.3, 0.05, -1.0, 6.05, 0);
         b.box('lampPole', 0.05, 0.3, 0.05, -3.0, 6.05, 0);
         b.pop();
@@ -191,7 +196,7 @@ function buildTrafficLights(b) {
 }
 
 /** Matnli material (kanvas tekstura) */
-function canvasMat(w, h, draw, emissive = 0) {
+export function canvasMat(w, h, draw, emissive = 0) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -204,31 +209,47 @@ function canvasMat(w, h, draw, emissive = 0) {
   return m;
 }
 
-const signMats = new Map();
-/** Yashil ko'cha nomi taxtasi (har bir nom uchun bitta material) */
-function streetSignMat(name) {
-  let m = signMats.get(name);
-  if (!m) {
-    m = canvasMat(
-      640,
-      120,
-      (g, w, h) => {
+// Yashil ko'cha nomi taxtalari: hamma nomlar bitta rasmda (bitta material — kam chizish buyrug'i)
+const SIGN_NAMES = [...new Set([...STREETS_Z, ...STREETS_X, ...STREETS_W])];
+const SIGN_COLS = 2,
+  SIGN_ROWS = Math.ceil(SIGN_NAMES.length / SIGN_COLS);
+let _signs = null;
+function signAtlas() {
+  if (_signs) return _signs;
+  const W = 640,
+    H = 120;
+  _signs = canvasMat(
+    W * SIGN_COLS,
+    H * SIGN_ROWS,
+    (g) => {
+      SIGN_NAMES.forEach((name, i) => {
+        g.save();
+        g.translate((i % SIGN_COLS) * W, Math.floor(i / SIGN_COLS) * H);
         g.fillStyle = '#17633a';
-        g.fillRect(0, 0, w, h);
+        g.fillRect(0, 0, W, H);
         g.strokeStyle = '#f2f2ea';
         g.lineWidth = 6;
-        g.strokeRect(9, 9, w - 18, h - 18);
+        g.strokeRect(9, 9, W - 18, H - 18);
         g.fillStyle = '#ffffff';
         g.font = '700 52px Manrope, "Segoe UI", Arial, sans-serif';
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText(name, w / 2, h / 2 + 3, w - 50);
-      },
-      0.12
-    );
-    signMats.set(name, m);
-  }
-  return m;
+        g.fillText(name, W / 2, H / 2 + 3, W - 50);
+        g.restore();
+      });
+    },
+    0.12
+  );
+  return _signs;
+}
+function signPlane(name) {
+  const i = SIGN_NAMES.indexOf(name);
+  const g = new THREE.PlaneGeometry(3.2, 0.6);
+  const uv = g.attributes.uv;
+  const c = i % SIGN_COLS,
+    r = Math.floor(i / SIGN_COLS);
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, (c + uv.getX(k)) / SIGN_COLS, 1 - (r + 1 - uv.getY(k)) / SIGN_ROWS);
+  return g;
 }
 
 // ─────────── Mahalla darvozalari (ko'cha ustidagi ravoq, ustida mahalla nomi) ───────────
@@ -241,6 +262,8 @@ const GATES = [
   { id: 'oqtepa', axis: 'x', road: ROADS_Z[3], at: 1.5 * SPACING + 20 },
   { id: 'navroz', axis: 'z', road: ROADS_X[5], at: -1.5 * SPACING - 20 },
   { id: 'markaz', axis: 'z', road: ROADS_X[4], at: 1.5 * SPACING - 20 },
+  { id: 'yangishahar', axis: 'x', road: ROADS_Z[2], at: -574 },
+  { id: 'yangishahar', axis: 'x', road: ROADS_Z[3], at: -574 },
 ];
 /** Darvoza yaqinidami (chiroq ustunlari qo'yilmaydi) */
 const nearGate = (x, z) => GATES.some((G) => (G.axis === 'x' ? Math.abs(x - G.at) < 5 && Math.abs(z - G.road) < 14 : Math.abs(z - G.at) < 5 && Math.abs(x - G.road) < 14));
@@ -319,7 +342,7 @@ function buildMahallaGates(b) {
   }
 }
 
-function sidewalkRing(b, cx, cz, inner, outer) {
+export function sidewalkRing(b, cx, cz, inner, outer) {
   const w = outer - inner,
     o = (inner + outer) / 2;
   b.box('sidewalk', outer * 2, SW_H, w, cx, SW_H / 2, cz - o);
@@ -343,11 +366,17 @@ function buildSidewalks(b) {
   const zLen = EDGE - EDGE_N,
     zMid = (EDGE + EDGE_N) / 2;
   b.box('sidewalk', (EDGE_X + w) * 2, SW_H, w, 0, SW_H / 2, EDGE_N - w / 2);
-  b.box('sidewalk', w, SW_H, zLen, -EDGE_X - w / 2, SW_H / 2, zMid);
+  sideStrip(b, -EDGE_X - w, -EDGE_X, EDGE_N, EDGE); // yangi shaharga ketadigan yo'llar og'zida — ochiq
   b.box('sidewalk', w, SW_H, zLen, EDGE_X + w / 2, SW_H / 2, zMid);
 }
 
-function lamp(b, x, z, ry) {
+/** z bo'ylab trotuar (x1…x2 kenglikda): bog'lovchi yo'llar kesib o'tadigan joyda uziladi */
+export function sideStrip(b, x1, x2, z1, z2) {
+  const cuts = LINK_Z.map((l) => ({ x1: -1e4, x2: 1e4, z1: l - ROAD_W / 2, z2: l + ROAD_W / 2 }));
+  b.ground('sidewalk', x1, x2, z1, z2, SW_H, SW_H, cuts);
+}
+
+export function lamp(b, x, z, ry) {
   if (nearGate(x, z)) return;
   const y0 = SW_H;
   b.cyl('lampPole', 0.07, 0.11, 7, x, y0 + 3.5, z, 10);
@@ -361,22 +390,28 @@ function lamp(b, x, z, ry) {
 }
 
 function buildLamps(b) {
+  lampGrid(b, ROADS_X, ROADS_Z);
+}
+
+/** Ko'cha chiroqlari: har kvartal tomonida, yo'lning ikki tomonida navbatma-navbat */
+export function lampGrid(b, X, Z) {
+  const xs = [...X].sort((p, q) => p - q),
+    zs = [...Z].sort((p, q) => p - q);
   const off = ROAD_W / 2 + 0.6;
   const STEP = 26;
   const clear = ROAD_W / 2 + 6; // chorrahadan (svetofor, zebra) uzoqroqda
   const near = (list, v) => list.some((c) => Math.abs(c - v) < clear);
-  // har kvartal tomonida: ikki tomonda navbatma-navbat
-  for (const zr of ROADS_Z)
-    for (let i = 0; i < ROADS_X.length - 1; i++)
-      for (let x = ROADS_X[i] + clear; x <= ROADS_X[i + 1] - clear; x += STEP) {
-        if (!near(ROADS_X, x)) lamp(b, x, zr - off, 0);
-        if (!near(ROADS_X, x + STEP / 2)) lamp(b, x + STEP / 2, zr + off, Math.PI);
+  for (const zr of zs)
+    for (let i = 0; i < xs.length - 1; i++)
+      for (let x = xs[i] + clear; x <= xs[i + 1] - clear; x += STEP) {
+        if (!near(xs, x)) lamp(b, x, zr - off, 0);
+        if (!near(xs, x + STEP / 2)) lamp(b, x + STEP / 2, zr + off, Math.PI);
       }
-  for (const xr of ROADS_X)
-    for (let i = 0; i < ROADS_Z.length - 1; i++)
-      for (let z = ROADS_Z[i] + clear; z <= ROADS_Z[i + 1] - clear; z += STEP) {
-        if (!near(ROADS_Z, z + STEP / 2)) lamp(b, xr - off, z + STEP / 2, Math.PI / 2);
-        if (!near(ROADS_Z, z)) lamp(b, xr + off, z, -Math.PI / 2);
+  for (const xr of xs)
+    for (let i = 0; i < zs.length - 1; i++)
+      for (let z = zs[i] + clear; z <= zs[i + 1] - clear; z += STEP) {
+        if (!near(zs, z + STEP / 2)) lamp(b, xr - off, z + STEP / 2, Math.PI / 2);
+        if (!near(zs, z)) lamp(b, xr + off, z, -Math.PI / 2);
       }
 }
 
@@ -394,7 +429,7 @@ export function bench(b, x, y, z, ry) {
 function buildPark(b, trees, r) {
   const { x, z, size } = PARK;
   const h = size / 2;
-  b.flat('lawn', size, size, x, 0.02, z);
+  b.ground('lawn', x - h, x + h, z - h, z + h, 0.02, 0, HOLES);
   // yo'laklar
   b.box('pavers', size, 0.05, 3.2, x, 0.045, z);
   b.box('pavers', 3.2, 0.05, size, x, 0.045, z);
@@ -402,7 +437,7 @@ function buildPark(b, trees, r) {
   for (const s of [-1, 1]) {
     bench(b, x + s * 21.5, 0.08, z - 6, (s * Math.PI) / 2);
     bench(b, x + s * 21.5, 0.08, z + 6, (s * Math.PI) / 2);
-    bench(b, x - 6, 0.08, z + s * 21.5, s > 0 ? 0 : Math.PI);
+    bench(b, x - (s > 0 ? 4 : 6), 0.08, z + s * (s > 0 ? 20.4 : 21.5), s > 0 ? 0 : Math.PI); // janubda — metro zinasi yonida
     bench(b, x + 6, 0.08, z + s * 21.5, s > 0 ? 0 : Math.PI);
     // binoning yon tomonlaridagi uzun suv havzalari
     b.box('fountainStone', 2.6, 0.5, 8, x + s * 24.2, 0.25, z + 12);
@@ -445,7 +480,7 @@ function buildWaterfront(b, trees, r) {
     z2 = SHORE_Z - 2;
   const X = EDGE_X + 60;
   // sohil bo'yi maydoni
-  b.box('stoneSlabs', X * 2, SW_H, z2 - z1, 0, SW_H / 2, (z1 + z2) / 2);
+  b.ground('stoneSlabs', -X, X, z1, z2, SW_H, SW_H, HOLES);
   // dengiz devori
   b.box('fountainStone', X * 2, 2.0, 2, 0, -0.8, z2 + 1);
   b.box('fountainStone', X * 2, 0.12, 2.3, 0, 0.26, z2 + 1);
@@ -481,10 +516,15 @@ function buildOutskirts(trees, r) {
   // shahar tashqarisidagi o'rmon
   const RA = { x1: RACE.cx - RACE.half - RACE.r - 25, x2: RACE.cx + RACE.half + RACE.r + 25, z1: RACE.cz - RACE.r - 40, z2: EDGE_N };
   const zLast = ROADS_Z[ROADS_Z.length - 1];
-  for (let i = 0; i < 2800; i++) {
-    const x = (r() - 0.5) * 1800,
+  const W = { x1: WEST_EDGE.x1 - 12, x2: WEST_EDGE.x2 + 12 };
+  const S = STADIUM;
+  for (let i = 0; i < 3100; i++) {
+    const x = -1090 + r() * 1990,
       z = EDGE_N + 10 - Math.pow(r(), 1.4) * 520 + (r() < 0.5 ? r() * 680 : 0);
     if (Math.abs(x) < EDGE_X + 8 && z > EDGE_N - 8) continue;
+    if (x > W.x1 && x < W.x2 && z > EDGE_N - 14) continue; // yangi shahar
+    if (x < -EDGE_X && x > W.x1 && LINK_Z.some((l) => Math.abs(z - l) < 18)) continue; // bog'lovchi yo'llar
+    if (((x - S.x) / (S.a + 18)) ** 2 + ((z - S.z) / (S.b + 18)) ** 2 < 1 || (x > S.plaza.x1 - 4 && x < S.plaza.x2 + 4 && z > S.plaza.z1 - 4 && z < -40)) continue; // stadion
     if (z > EDGE + SIDEWALK_W - 2) continue;
     if (x > BUSINESS_AREA.x1 - 6 && x < BUSINESS_AREA.x2 + 6 && z > BUSINESS_AREA.z1 - 6 && z < BUSINESS_AREA.z2 + 6) continue;
     if (x > RA.x1 && x < RA.x2 && z > RA.z1 && z < RA.z2) continue;
@@ -494,7 +534,7 @@ function buildOutskirts(trees, r) {
     trees.add(r() < 0.35 ? 'tall' : 'round', x, z, 0.9 + r() * 0.5);
   }
   // ko'cha bo'yidagi daraxtlar (trotuarlarda)
-  for (const bl of [...BLOCKS, PARK]) {
+  for (const bl of [...BLOCKS, PARK, ...WEST_BLOCKS]) {
     const o = PLOT_W / 2 + SIDEWALK_W - 0.9;
     for (let s = -24; s <= 24; s += 16) {
       trees.add('round', bl.x + s, bl.z - o, 0.75, SW_H);
@@ -700,7 +740,7 @@ function buildVillage(b, trees, r) {
 // ─────────── Biznes markazi maydoni ───────────
 function buildBusinessPlaza(b, trees) {
   const A = BUSINESS_AREA;
-  b.box('stoneSlabs', A.x2 - A.x1, 0.15, A.z2 - A.z1, (A.x1 + A.x2) / 2, 0.075, (A.z1 + A.z2) / 2);
+  b.ground('stoneSlabs', A.x1, A.x2, A.z1, A.z2, 0.15, 0.15, HOLES);
   // binolar orasidagi yo'l va daraxtlar
   const mx = (BUSINESS[0].x + BUSINESS[1].x) / 2;
   b.flat('asphalt', 10, A.z2 - A.z1 - 4, mx, 0.16, (A.z1 + A.z2) / 2);
@@ -871,41 +911,57 @@ function makeSign(text) {
 }
 
 /** Bo'sh uchastka uchun "Sotuvda" taxtasi */
-export function makePlotSign(text) {
+// Uchastka belgilari: lavha fonida umumiy yozuv, ustida raqami — hammasi bitta rasmda (64 ta belgi = bitta chizish buyrug'i)
+const SIGNS = { w: 2048, h: 1024, cols: 8, cw: 256, ch: 48, base: 768, map: new Map() };
+function plotSignAtlas() {
+  if (SIGNS.m) return SIGNS;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const g = c.getContext('2d');
+  c.width = SIGNS.w;
+  c.height = SIGNS.h;
+  const g = (SIGNS.g = c.getContext('2d'));
   g.fillStyle = '#f4efe6';
-  g.fillRect(0, 0, 512, 256);
+  g.fillRect(0, 0, SIGNS.w, SIGNS.h);
+  const y = SIGNS.base;
   g.fillStyle = '#1b1d21';
-  g.fillRect(0, 0, 512, 60);
+  g.fillRect(0, y, 512, 60);
   g.fillStyle = '#e8d9bd';
   g.font = '700 30px Manrope, sans-serif';
   g.textAlign = 'center';
-  g.fillText('SENSEY CITY', 256, 41);
-  g.fillStyle = '#1b1d21';
-  g.font = '600 44px "Cormorant Garamond", Georgia, serif';
-  g.fillText(text, 256, 140);
+  g.fillText('SENSEY CITY', 256, y + 41);
   g.font = '500 24px Manrope, sans-serif';
   g.fillStyle = '#6b6258';
-  g.fillText("Uy qurish uchun bo'sh uchastka", 256, 196);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const grp = new THREE.Group();
-  const board = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 0.06), [
-    mat('trimWhite'), mat('trimWhite'), mat('trimWhite'), mat('trimWhite'),
-    new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }),
-    mat('trimWhite'),
-  ]);
-  board.position.y = 1.9;
-  board.castShadow = true;
-  grp.add(board);
-  for (const sx of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.5, 0.08), mat('metalBlack'));
-    post.position.set(sx * 1.05, 1.25, -0.06);
-    post.castShadow = true;
-    grp.add(post);
+  g.fillText("Uy qurish uchun bo'sh uchastka", 256, y + 196);
+  SIGNS.t = new THREE.CanvasTexture(c);
+  SIGNS.t.colorSpace = THREE.SRGBColorSpace;
+  SIGNS.t.anisotropy = 4;
+  SIGNS.m = new THREE.MeshStandardMaterial({ map: SIGNS.t, roughness: 0.6, name: 'plotSign' });
+  SIGNS.m.userData.ownUV = true;
+  return SIGNS;
+}
+
+/** Atlasdagi (px) to'rtburchakni ko'rsatadigan lavha */
+function atlasPlane(w, h, x, y, pw, ph) {
+  const geo = new THREE.PlaneGeometry(w, h);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * pw) / SIGNS.w, 1 - (y + (1 - uv.getY(i)) * ph) / SIGNS.h);
+  return geo;
+}
+
+export function makePlotSign(text) {
+  const A = plotSignAtlas();
+  let i = A.map.get(text);
+  if (i === undefined) {
+    A.map.set(text, (i = A.map.size));
+    A.g.fillStyle = '#1b1d21';
+    A.g.font = '600 44px "Cormorant Garamond", Georgia, serif';
+    A.g.textAlign = 'center';
+    A.g.fillText(text, (i % A.cols) * A.cw + A.cw / 2, Math.floor(i / A.cols) * A.ch + 35);
+    A.t.needsUpdate = true;
   }
-  return grp;
+  const b = new Builder();
+  b.box('trimWhite', 2.4, 1.2, 0.06, 0, 1.9, 0);
+  b.add(atlasPlane(2.4, 1.2, 0, A.base, 512, 256), A.m, { y: 1.9, z: 0.034 });
+  b.add(atlasPlane(1.19, 0.222, (i % A.cols) * A.cw + 1, Math.floor(i / A.cols) * A.ch + 1, A.cw - 2, A.ch - 2), A.m, { y: 1.9 + 0.6 - 125 * (1.2 / 256), z: 0.04 });
+  for (const sx of [-1, 1]) b.box('metalBlack', 0.08, 2.5, 0.08, sx * 1.05, 1.25, -0.06);
+  return b.build({ name: 'plotSign' });
 }

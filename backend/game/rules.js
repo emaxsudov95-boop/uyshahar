@@ -54,6 +54,9 @@ export function fuelCost(liters) {
   return l * FUEL_PRICE;
 }
 
+// ─────────────── Jamoat transporti: bitta yo'l haqi ($) ───────────────
+export const FARES = { bus: 2, metro: 3 };
+
 // ─────────────── Hayot simulyatori: Sensey Oshxonadan ovqat ───────────────
 // food — to'qlik (%), energy — choydan kuch (%), min — to'q yurish (ish haqi +15%) daqiqalari
 export const MEALS = {
