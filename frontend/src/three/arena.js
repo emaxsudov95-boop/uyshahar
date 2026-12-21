@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { STADIUM } from './layout.js';
 import { makePlayerAvatar } from './carDoor.js';
 import { poseAvatar } from './avatarPose.js';
+import { FestMusic, Fireworks, animateStage, buildStage, currentFestival } from './festival.js';
 
 const S = STADIUM;
 const HW = S.pw / 2 - 4, // darvoza chizig'i (markazdan)
@@ -30,6 +31,7 @@ const FORM = [
   { x: -0.12, z: 8 },
 ];
 const clamp = THREE.MathUtils.clamp;
+const _stageFocus = new THREE.Vector3();
 const angTo = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
 export class Arena {
@@ -42,8 +44,15 @@ export class Arena {
     this.score = [0, 0];
     this.clock = 0;
     this.players = [];
+    this.dancers = [];
     this._makeBall();
     this._makeCrowd();
+    // bayram: salyut stadion ustida (bayram kunlari tunda — shahardan ham ko'rinadi)
+    this.fest = currentFestival();
+    this.fw = new Fireworks();
+    world.scene.add(this.fw.points);
+    this.fw.onBurst = (x, y, z) => this._boom(x, y, z);
+    this.fwT = 0;
   }
 
   get street() {
@@ -133,7 +142,7 @@ export class Arena {
   }
 
   prompt(pos) {
-    if (this.nearGate(pos)) return 'E — SENSEY ARENA: tomosha qilish yoki futbol o\'ynash ⚽';
+    if (this.nearGate(pos)) return `E — SENSEY ARENA: futbol ⚽ yoki ${this.fest.emoji} ${this.fest.title} konserti`;
     if (this.mode === 'play') {
       if (Math.hypot(pos.x - TUNNEL.x, pos.z - TUNNEL.z) < 4) return 'E — stadiondan chiqish';
       if (this._ballNear(pos, 1.9)) return "E — to'pni tepish ⚽";
@@ -155,7 +164,7 @@ export class Arena {
     return false;
   }
 
-  /** mode: 'watch' (tribunada) yoki 'play' (maydonda, ko'klar jamoasida) */
+  /** mode: 'watch' (tribunada), 'play' (maydonda, ko'klar jamoasida) yoki 'fest' (bayram konserti) */
   enter(mode) {
     const st = this.street;
     if (!st.active || this.mode) return;
@@ -163,12 +172,14 @@ export class Arena {
     if (st.resting) st._standUp();
     this.mode = mode;
     this.group.visible = true;
-    this._spawnTeams();
-    this._kickoff(Math.random() < 0.5 ? 0 : 1);
     this.score = [0, 0];
     this.clock = 0;
     this.over = 0;
     this._sound(true);
+    this.ball.visible = mode !== 'fest';
+    if (mode === 'fest') return this._enterFest();
+    this._spawnTeams();
+    this._kickoff(Math.random() < 0.5 ? 0 : 1);
     if (mode === 'watch') {
       st.arena = this;
       st.prompt = "E — stadiondan chiqish · sichqoncha — atrofga qarash";
@@ -185,9 +196,123 @@ export class Arena {
     st.emit();
   }
 
+  // ─────────── bayram konserti ───────────
+  _enterFest() {
+    const st = this.street;
+    const F = this.fest;
+    if (!this.stage) {
+      this.stage = buildStage(F, { x: S.x, z: S.z - 10 });
+      this.group.add(this.stage);
+    }
+    this.stage.visible = true;
+    // sahna oldida raqsga tushayotgan odamlar
+    const ppl = this.world.people;
+    this.dancers = [];
+    if (ppl?.ready)
+      for (let i = 0; i < 16; i++) {
+        const av = makePlayerAvatar(ppl, 101 + i * 7, 1);
+        if (!av) continue;
+        ppl.group.add(av.obj);
+        av.obj.visible = true;
+        const row = Math.floor(i / 6);
+        this.dancers.push({ av, x: S.x - 13 + (i % 6) * 5.2 + (row % 2) * 2.6 + (Math.random() - 0.5) * 1.5, z: S.z + 3 + row * 3.4 + (Math.random() - 0.5), ph: Math.random() * 6, style: i % 3 });
+      }
+    st.arena = this;
+    st.prompt = 'E — stadiondan chiqish · sichqoncha — atrofga va osmonga qarash';
+    this.camYaw = 0;
+    this.camPitch = 0.12;
+    this.world.traffic.pedestrian = null;
+    if (st.audio?.enabled !== false) {
+      this.music ||= new FestMusic(this.world.audioCtx());
+      this.music.start();
+    }
+    this.world.hooks.onToast?.(`${F.emoji} ${F.title}! Konsert boshlandi — osmonga qarang, salyut! 🎆`);
+    this.world.hooks.onSubtitle?.({ name: 'Boshlovchi', text: F.line });
+    clearTimeout(this._cc);
+    this._cc = setTimeout(() => this.world.hooks.onSubtitle?.(null), 5000);
+    st.emit();
+  }
+
+  _clearDancers() {
+    for (const d of this.dancers) this.world.people.dropAvatar(d.av);
+    this.dancers = [];
+  }
+
+  _updateFest(dt) {
+    const t = performance.now() / 1000;
+    this.music?.update();
+    const beat = this.music?.on ? this.music.beat : 0.5 + 0.5 * Math.sin(t * 8);
+    animateStage(this.stage, t, beat);
+    for (const d of this.dancers) {
+      const av = d.av;
+      const k = Math.sin(t * 7.8 + d.ph);
+      av.sitW = 0;
+      av.obj.position.set(d.x, G0 + Math.max(0, k) * (d.style === 0 ? 0.22 : 0.08), d.z);
+      av.obj.rotation.set(0, Math.PI + Math.sin(t * 1.3 + d.ph) * 0.5, 0);
+      poseAvatar(av, dt, 0, { lean: Math.sin(t * 3.9 + d.ph) * 0.18, reach: { i: Math.sin(t * 1.95 + d.ph) > 0 ? 0 : 1, k: 0.55 + 0.45 * Math.abs(k) } });
+    }
+    this._crowdPose(0.35 + beat * 0.65);
+    // salyut: tribunalar tepasidan, tez-tez
+    this.fwT -= dt;
+    if (this.fwT <= 0) {
+      this.fwT = 0.35 + Math.random() * 0.6;
+      const a = Math.random() * Math.PI * 2;
+      this.fw.launch(S.x + Math.cos(a) * (S.a - 4), S.z + Math.sin(a) * (S.b - 4), 14, this.fest.colors[(Math.random() * this.fest.colors.length) | 0], 45 + Math.random() * 50);
+    }
+  }
+
+  /** Stadiondan tashqarida: bayram kunlari tunda shahar ustida salyut */
+  _nightShow(dt) {
+    const F = this.fest;
+    const cam = this.world.camera.position;
+    const night = this.world.engine.nightFactor || 0;
+    if (!F.big || night < 0.55 || !this.street.active || Math.hypot(cam.x - S.x, cam.z - S.z) > 1100) return;
+    this.fwT -= dt;
+    if (this.fwT <= 0) {
+      this.fwT = 1.1 + Math.random() * 2.2;
+      this.fw.launch(S.x + (Math.random() - 0.5) * S.a, S.z + (Math.random() - 0.5) * S.b, 12, F.colors[(Math.random() * F.colors.length) | 0], 80 + Math.random() * 50);
+    }
+  }
+
+  /** Salyut portlashi ovozi: uzoqlikka qarab sekinroq va kechroq */
+  _boom(x, y, z) {
+    if (this.street.audio && !this.street.audio.enabled) return;
+    const cam = this.world.camera.position;
+    const d = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
+    if (d > 900) return;
+    try {
+      const ac = this.world.audioCtx();
+      const t = ac.currentTime + d / 340;
+      const n = ac.sampleRate * 0.9;
+      this._boomBuf ||= (() => {
+        const b = ac.createBuffer(1, n, ac.sampleRate);
+        const ch = b.getChannelData(0);
+        for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+        return b;
+      })();
+      const s = ac.createBufferSource();
+      s.buffer = this._boomBuf;
+      const f = ac.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 900 - Math.min(700, d);
+      const g = ac.createGain();
+      g.gain.value = 0.5 * Math.max(0.05, 1 - d / 900);
+      s.connect(f).connect(g).connect(ac.destination);
+      s.start(t);
+    } catch {
+      /* ovozsiz */
+    }
+  }
+
   leave() {
     const st = this.street;
     if (!this.mode) return;
+    if (this.mode === 'fest') {
+      this.music?.stop();
+      this._clearDancers();
+      if (this.stage) this.stage.visible = false;
+      this._crowdPose(0);
+    }
     this.mode = null;
     st.arena = null;
     this.group.visible = false;
@@ -347,10 +472,12 @@ export class Arena {
 
   // ─────────── kadr ───────────
   update(dt) {
-    if (!this.mode) return;
     dt = Math.min(dt, 0.05);
+    if (this.fw.parts.length || this.mode === 'fest') this.fw.update(dt);
+    if (!this.mode) return this._nightShow(dt);
     const st = this.street;
     if (!st.active) return this.reset();
+    if (this.mode === 'fest') return this._updateFest(dt);
     this.clock += dt;
     if (this.goalT > 0 && (this.goalT -= dt) <= 0) {
       this.goalT = 0;
@@ -472,26 +599,35 @@ export class Arena {
   watch(dt) {
     const cam = this.world.camera;
     const b = S.b - 12 + 6.5;
-    const base = new THREE.Vector3(S.x + clamp((this.bp.x - S.x) * 0.25, -12, 12), 1.4 + 5 * 0.72 + 1.15, S.z + b);
+    const fest = this.mode === 'fest';
+    const focus = fest ? _stageFocus.set(S.x, 6, S.z - 8) : this.bp;
+    const base = new THREE.Vector3(fest ? S.x : S.x + clamp((this.bp.x - S.x) * 0.25, -12, 12), 1.4 + 5 * 0.72 + 1.15, S.z + b);
     if (!this._cam) this._cam = base.clone();
     this._cam.lerp(base, Math.min(1, dt * 1.5));
     cam.position.copy(this._cam);
-    this._look ||= this.bp.clone();
-    this._look.lerp(this.bp, Math.min(1, dt * 3));
-    cam.lookAt(this._look.x + Math.sin(this.camYaw || 0) * 20, this._look.y, this._look.z);
-    if ((this._lookT = (this._lookT || 0) - dt) <= 0) this.camYaw = (this.camYaw || 0) * Math.exp(-1.5 * dt);
+    this._look ||= focus.clone();
+    this._look.lerp(focus, Math.min(1, dt * 3));
+    // tomoshabin boshini burishi: chap-o'ngga va (bayramda) osmonga
+    const d = Math.hypot(this._look.x - cam.position.x, this._look.z - cam.position.z);
+    cam.lookAt(this._look.x + Math.sin(this.camYaw || 0) * d, this._look.y + Math.tan(this.camPitch || 0) * d, this._look.z + (1 - Math.cos(this.camYaw || 0)) * d);
+    if ((this._lookT = (this._lookT || 0) - dt) <= 0) {
+      this.camYaw = (this.camYaw || 0) * Math.exp(-1.5 * dt);
+      if (!fest) this.camPitch = (this.camPitch || 0) * Math.exp(-1.5 * dt);
+    }
     this.street.pos.set(cam.position.x, cam.position.y - 1.6, cam.position.z);
     this.world.engine.focusShadows(new THREE.Vector3(S.x, 0, S.z), 60);
   }
 
-  look(dyaw) {
+  look(dyaw, dpitch = 0) {
     this.camYaw = clamp((this.camYaw || 0) + dyaw * 3, -1.4, 1.4);
+    this.camPitch = clamp((this.camPitch || 0) + dpitch * 2, -0.25, 0.95);
     this._lookT = 1.5;
   }
 
   /** HUD uchun: hisob va vaqt */
   label() {
     if (!this.mode) return null;
+    if (this.mode === 'fest') return `${this.fest.emoji} ${this.fest.title} · Sensey Arena`;
     const left = Math.max(0, MATCH - this.clock);
     const m = Math.floor(left / 60),
       s = Math.floor(left % 60);

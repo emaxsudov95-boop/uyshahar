@@ -391,7 +391,7 @@ export class StreetMode {
   look(dyaw, dpitch) {
     if (this.boat) return this.world.boats.look(dyaw, dpitch);
     if (this.cab) return this.cab.look(dyaw);
-    if (this.arena) return this.arena.look(dyaw); // tribunada
+    if (this.arena) return this.arena.look(dyaw, dpitch); // tribunada
     if (this.driving) {
       this.chaseYaw = THREE.MathUtils.clamp(this.chaseYaw + dyaw, -2.6, 2.6);
       return;

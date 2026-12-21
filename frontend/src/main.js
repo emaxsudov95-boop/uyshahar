@@ -902,7 +902,7 @@ world = new World(document.getElementById('scene'), pins, {
   },
   // SENSEY BOATS kioski: o'z qayig'i (bepul), ijara yoki sotib olish → qayiq pirs yonida suvga tushadi
   onArena() {
-    arenaDialog((mode) => world.arena.enter(mode));
+    arenaDialog(world.arena.fest, (mode) => world.arena.enter(mode));
   },
   onBoatShop() {
     const s = store.get();

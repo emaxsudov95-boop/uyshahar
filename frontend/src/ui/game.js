@@ -554,7 +554,7 @@ export function streetPanel(actions) {
       el.style.display = s ? '' : 'none';
       if (!s) return showPop(false), cc.classList.remove('on');
       const cabOn = s.cab?.state === 'riding';
-      el.querySelector('[data-mode]').textContent = cabOn ? `🚕 Taksida · ${s.cab.speed} km/soat` : s.arena ? (s.arena === 'watch' ? '🎟 Tribunada' : "⚽ Maydonda") : s.boat ? `${s.boat.emoji} ${s.boat.name} · ${s.boat.speed} km/soat` : s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : s.ride ? (s.ride === 'bus' ? '🚌 Avtobusda' : '🚇 Metroda') : s.under ? '🚇 Metro bekatida' : '🚶 Ko\'chada';
+      el.querySelector('[data-mode]').textContent = cabOn ? `🚕 Taksida · ${s.cab.speed} km/soat` : s.arena ? (s.arena === 'watch' ? '🎟 Tribunada' : s.arena === 'fest' ? '🎆 Bayramda' : "⚽ Maydonda") : s.boat ? `${s.boat.emoji} ${s.boat.name} · ${s.boat.speed} km/soat` : s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : s.ride ? (s.ride === 'bus' ? '🚌 Avtobusda' : '🚇 Metroda') : s.under ? '🚇 Metro bekatida' : '🚶 Ko\'chada';
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       el.classList.toggle('is-driving', !!s.driving);
       // radar: oldinda bo'lsa — cheklov, masofa va hozirgi tezlik holati
@@ -574,8 +574,8 @@ export function streetPanel(actions) {
         ? s.driving
           ? `🎮 ${key('RT')} gaz · ${key('LT')} tormoz · ${key('Chap stik')} rul · ${key('RB')} nitro · ${pb('A')} sakrash · ${key('LB')} signal · ${pb('Y')} tushish · ${key("O'ng stik")} kamera`
           : `🎮 ${key('Chap stik')} yurish · ${key("O'ng stik")} qarash · ${key('RB')} yugurish · ${pb('A')} sakrash · ${pb('Y')} amal (mashina/uy) · ${pb('X')} mashina chaqirish`
-        : s.arena === 'watch'
-        ? `sichqoncha — atrofga qarash · ${key('E')} stadiondan chiqish`
+        : s.arena === 'watch' || s.arena === 'fest'
+        ? `sichqoncha — atrofga${s.arena === 'fest' ? ' va osmonga (salyut!)' : ''} qarash · ${key('E')} stadiondan chiqish`
         : s.arena === 'play'
         ? `${key('W A S D')} yugurish (to'p oyog'ingizda yuradi) · ${key('Shift')} tezroq · ${key('E')} to'pni tepish (qaragan tomonga, yuqoriga qarasangiz — baland) · tunnelda ${key('E')} — chiqish`
         : cabOn
