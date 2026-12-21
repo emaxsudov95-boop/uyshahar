@@ -758,7 +758,7 @@ function buildRaceTrack(b, trees, r) {
   for (const s of [-1, 1]) b.flat('asphalt', half * 2, w, cx, 0.03, cz + s * R);
   // burilishlar (yarim halqalar)
   for (const s of [-1, 1]) {
-    const g = new THREE.RingGeometry(R - w / 2, R + w / 2, 48, 1, s > 0 ? -Math.PI / 2 : Math.PI / 2, Math.PI);
+    const g = new THREE.RingGeometry(R - w / 2, R + w / 2, 72, 1, s > 0 ? -Math.PI / 2 : Math.PI / 2, Math.PI);
     b.add(g, 'asphalt', { x: cx + s * half, y: 0.031, z: cz, rx: -Math.PI / 2 });
   }
   // qizil-oq bordyurlar
@@ -769,20 +769,41 @@ function buildRaceTrack(b, trees, r) {
   for (const s of [-1, 1])
     for (const e of [-1, 1]) {
       const rad = R + e * (w / 2 + 0.4);
-      for (let k = 0; k < 40; k++) {
-        const a = (s > 0 ? -Math.PI / 2 : Math.PI / 2) + ((k + 0.5) / 40) * Math.PI;
-        b.box(k % 2 ? red : 'trimWhite', 0.8, 0.12, (Math.PI * rad) / 40, cx + s * half + Math.cos(a) * rad, 0.06, cz - Math.sin(a) * rad, a);
+      const n = Math.round((Math.PI * rad) / 4);
+      for (let k = 0; k < n; k++) {
+        const a = (s > 0 ? -Math.PI / 2 : Math.PI / 2) + ((k + 0.5) / n) * Math.PI;
+        b.box(k % 2 ? red : 'trimWhite', 0.8, 0.12, (Math.PI * rad) / n, cx + s * half + Math.cos(a) * rad, 0.06, cz - Math.sin(a) * rad, a);
       }
     }
+  // o'rta chiziq (uzuq-uzuq) — to'g'ri yo'llarda
+  for (const s of [-1, 1]) for (let x = -half + 6; x < half - 6; x += 12) b.flat('roadLine', 5, 0.22, cx + x + 2.5, 0.04, cz + s * R);
   // start/finish chizig'i (shaxmat)
-  for (let i = 0; i < 14; i++) for (let j = 0; j < 2; j++) b.flat((i + j) % 2 ? 'trimWhite' : 'metalBlack', 1, 1, cx - 0.5 + j, 0.04, cz + R - w / 2 + 0.5 + i);
+  for (let i = 0; i < w; i++) for (let j = 0; j < 2; j++) b.flat((i + j) % 2 ? 'trimWhite' : 'metalBlack', 1, 1, cx - 0.5 + j, 0.04, cz + R - w / 2 + 0.5 + i);
+  // start joylari (oq ramkalar)
+  for (const [dx, dz] of [[-4, -5], [-4, 5], [-14, -5], [-14, 5], [-24, -5], [-24, 5]]) {
+    b.flat('roadLine', 0.2, 2.6, cx + dx + 2.2, 0.04, cz + R + dz);
+    b.flat('roadLine', 4.4, 0.2, cx + dx, 0.04, cz + R + dz - 1.3);
+    b.flat('roadLine', 4.4, 0.2, cx + dx, 0.04, cz + R + dz + 1.3);
+  }
   // start darvozasi
   for (const e of [-1, 1]) b.box('towerFrame', 0.6, 7, 0.6, cx, 3.5, cz + R + e * (w / 2 + 1.2));
   b.box('frameBlack', 1.2, 1.4, w + 3, cx, 7.2, cz + R);
   b.box('lampHead', 1.25, 0.5, w, cx, 7.2, cz + R);
   // tomoshabinlar tribunasi
-  for (let k = 0; k < 6; k++) b.box('concrete', 120, 0.5, 1.2, cx, 0.5 + k * 0.6, cz - R - w / 2 - 6 - k * 1.2);
-  b.box('frameBlack', 124, 0.3, 9, cx, 5.2, cz - R - w / 2 - 9);
+  for (let k = 0; k < 6; k++) b.box('concrete', 200, 0.5, 1.2, cx, 0.5 + k * 0.6, cz - R - w / 2 - 6 - k * 1.2);
+  b.box('frameBlack', 204, 0.3, 9, cx, 5.2, cz - R - w / 2 - 9);
+  // tribunadagi rangli o'rindiqlar (har pog'onada)
+  const seatsR = [matVariant('trimWhite', 0xc62828), matVariant('trimWhite', 0x2d77b8), matVariant('trimWhite', 0xf2c230)];
+  for (let k = 0; k < 6; k++) for (let x = -96; x < 96; x += 24) b.box(seatsR[(k + x / 24 + 8) % 3], 22, 0.3, 0.5, cx + x + 12, 0.9 + k * 0.6, cz - R - w / 2 - 6.2 - k * 1.2);
+  // tashqi to'siqlar (shinalar devori) — burilishlarda
+  for (const s of [-1, 1]) {
+    const rad = R + w / 2 + 3.5;
+    const n = Math.round((Math.PI * rad) / 1.6);
+    for (let k = 0; k < n; k++) {
+      const a = (s > 0 ? -Math.PI / 2 : Math.PI / 2) + ((k + 0.5) / n) * Math.PI;
+      b.cyl(k % 2 ? 'metalBlack' : red, 0.7, 0.7, 0.9, cx + s * half + Math.cos(a) * rad, 0.45, cz - Math.sin(a) * rad, 10);
+    }
+  }
   // shahardan trassaga yo'l
   const zFrom = EDGE_N,
     zTo = cz + R + w / 2;

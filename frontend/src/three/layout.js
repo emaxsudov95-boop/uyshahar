@@ -352,7 +352,43 @@ export function towerOf(slot) {
 }
 
 // ─── Poyga trassasi (shahar shimolida) ───
-export const RACE = { cx: 0, cz: EDGE_N - 115, half: 100, r: 45, w: 14 };
+// katta trassa: ~1.7 km aylana, 20 m keng yo'l (4 raqib bilan yonma-yon sig'adi)
+export const RACE = { cx: 0, cz: EDGE_N - 150, half: 150, r: 62, w: 20 };
+/** Trassa bo'ylab nuqta: s — boshlang'ich (pastki to'g'ri yo'l chap uchidan, +x tomonga) masofa, lat — o'rtadan tashqariga siljish.
+ *  Qaytaradi { x, z, ry, curve } — curve: burilishda radius (to'g'ri yo'lda 0) */
+export function racePoint(s, lat = 0, out = {}) {
+  const { cx, cz, half: h, r } = RACE;
+  const L = 4 * h + 2 * Math.PI * r;
+  s = ((s % L) + L) % L;
+  const R = r + lat;
+  if (s < 2 * h) Object.assign(out, { x: cx - h + s, z: cz + r + lat, ry: Math.PI / 2, curve: 0 });
+  else if (s < 2 * h + Math.PI * r) {
+    const a = Math.PI / 2 - (s - 2 * h) / r;
+    Object.assign(out, { x: cx + h + Math.cos(a) * R, z: cz + Math.sin(a) * R, ry: Math.PI - a, curve: R });
+  } else if (s < 4 * h + Math.PI * r) Object.assign(out, { x: cx + h - (s - 2 * h - Math.PI * r), z: cz - r - lat, ry: -Math.PI / 2, curve: 0 });
+  else {
+    const a = -Math.PI / 2 - (s - 4 * h - Math.PI * r) / r;
+    Object.assign(out, { x: cx - h + Math.cos(a) * R, z: cz + Math.sin(a) * R, ry: Math.PI - a, curve: R });
+  }
+  return out;
+}
+export const RACE_LEN = 4 * RACE.half + 2 * Math.PI * RACE.r;
+/** Nuqtaning trassadagi o'rni: { s, lat } (lat — o'rtadan tashqariga) */
+export function raceProject(x, z) {
+  const { cx, cz, half: h, r } = RACE;
+  if (x >= cx - h && x <= cx + h) {
+    if (z > cz) return { s: x - (cx - h), lat: z - (cz + r) };
+    return { s: 2 * h + Math.PI * r + (cx + h - x), lat: cz - r - z };
+  }
+  const right = x > cx + h;
+  const ox = right ? cx + h : cx - h;
+  const a = Math.atan2(z - cz, x - ox);
+  const lat = Math.hypot(x - ox, z - cz) - r;
+  if (right) return { s: 2 * h + (Math.PI / 2 - a) * r, lat };
+  let d = -Math.PI / 2 - a; // chap yarim aylana: a = -π/2 … -3π/2
+  if (d < 0) d += Math.PI * 2;
+  return { s: 4 * h + Math.PI * r + d * r, lat };
+}
 
 /** Yurish/haydash mumkin bo'lgan dunyo chegarasi */
 export const WORLD = { x1: FIELDS_X - 380, x2: BUSINESS_AREA.x2 + 260, z1: RACE.cz - 470, z2: OFFROAD.z2 + 40 };

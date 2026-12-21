@@ -2,7 +2,7 @@
 // taksi, kuryer, ovqat yetkazish (Sensey Oshxonadan), ko'cha tozalash, baliq ovi (plyajdagi pirsda),
 // qovun terish (qishloq dalasida) va Sensey Oshxonada smena (oshxona.js).
 import * as THREE from 'three';
-import { BRIDGE, FAR_SHORE, FIELDS_X, OSHXONA, PIER, RACE, VILLAGE_ROADS_Z, groundY, raceCheckpoints, sidewalkLoops } from './layout.js';
+import { BRIDGE, FAR_SHORE, FIELDS_X, OSHXONA, PIER, RACE, RACE_LEN, VILLAGE_ROADS_Z, groundY, raceCheckpoints, racePoint, raceProject, sidewalkLoops } from './layout.js';
 import { FISH, OSH_MENU } from '../../../backend/game/rules.js';
 import { TaxiPassenger } from './passenger.js';
 
@@ -25,6 +25,24 @@ function playerXZ(street) {
 }
 
 // ─────────────────────────── Poyga ───────────────────────────
+// Raqiblar: trassa bo'ylab o'z qatorida yuradi, burilishdan oldin tormozlaydi, oldidagi mashinani
+// (o'yinchini ham) chetlab quvib o'tadi. Juda orqada qolsa — biroz tezlashadi, juda oldinda bo'lsa — sekinlashadi.
+const RIVALS = [
+  { name: 'Jasur', kind: 'sport', color: 0xd8232a, skill: 1.0 },
+  { name: 'Dilnoza', kind: 'coupe', color: 0x1f6fd6, skill: 0.965 },
+  { name: 'Bekzod', kind: 'suv', color: 0x22a05a, skill: 0.93 },
+  { name: 'Malika', kind: 'sedan', color: 0xf0f0ec, skill: 0.9 },
+];
+// start joylari: [finish chizig'idan orqaga (m), o'rtadan siljish (m)]; o'yinchi — 2-qatorda chapda
+const GRID = [
+  [4, -5],
+  [4, 5],
+  [14, 5],
+  [24, -5],
+];
+const ME_GRID = [14, -5];
+const LANE = RACE.w / 2 - 2.2;
+
 export class Race {
   constructor(street) {
     this.street = street;
@@ -34,18 +52,148 @@ export class Race {
     this.time = 0;
     this.t = 0;
     this.last = null;
+    this.rivals = [];
+  }
+
+  // ── raqiblar ──
+  _spawnRivals() {
+    const h = RACE.half;
+    this.rivals = RIVALS.map((R, i) => {
+      const [back, lat] = GRID[i];
+      const c = { ...R, s: h - back, lat, latT: lat, home: lat, speed: 0, dist: 0, goal: RACE_LEN + back, done: false, x: 0, z: 0, ry: 0, y: 0.03, spin: 0, p: {}, yawK: 0 };
+      this._placeRival(c);
+      return c;
+    });
+    this.street.world.traffic.racers = this.rivals;
+    this.finished = [];
+  }
+
+  _clearRivals() {
+    this.rivals = [];
+    this.street.world.traffic.racers = null;
+  }
+
+  _placeRival(c) {
+    racePoint(c.s, c.lat, c.p);
+    c.x = c.p.x;
+    c.z = c.p.z;
+    c.ry = c.p.ry + c.yawK;
+  }
+
+  /** Raqib uchun shu joydagi xavfsiz tezlik: burilishda — markazdan qochma kuch chegarasi, oldinda burilish bo'lsa — tormoz masofasi */
+  _vmax(c, boost) {
+    const h = RACE.half,
+      r = RACE.r;
+    const L = RACE_LEN;
+    const s = ((c.s % L) + L) % L;
+    const vS = 46 * c.skill * boost; // ~165 km/soat to'g'ri yo'lda
+    const vC = Math.sqrt(8.6 * (r + c.lat)) * Math.sqrt(c.skill * boost);
+    const arcs = [2 * h, 4 * h + Math.PI * r];
+    const inArc = (s > arcs[0] && s < arcs[0] + Math.PI * r) || s > arcs[1];
+    if (inArc) return vC;
+    const d = (s < arcs[0] ? arcs[0] : arcs[1]) - s;
+    return Math.min(vS, Math.sqrt(vC * vC + 2 * 7.5 * Math.max(0, d - 4)));
+  }
+
+  _updateRivals(dt, run) {
+    const car = this.street.driving;
+    let me = null;
+    if (car) {
+      const pr = raceProject(car.x, car.z);
+      me = { s: pr.s, lat: pr.lat, speed: car.speed, isMe: true };
+    }
+    const L = RACE_LEN;
+    const wrap = (d) => ((((d + L / 2) % L) + L) % L) - L / 2;
+    const myLeft = this.myGoal - this.myDist;
+    for (const c of this.rivals) {
+      if (!run && !c.done) {
+        this._placeRival(c);
+        continue;
+      }
+      // rezina: o'yinchidan juda orqada — tezroq, juda oldinda — sekinroq (poyga oxirigacha qiziq bo'lsin)
+      const lead = myLeft - (c.goal - c.dist); // musbat — raqib oldinda
+      const boost = c.done ? 0.5 : THREE.MathUtils.clamp(1 - lead / 900, 0.93, 1.07);
+      let vmax = c.done ? 0 : this._vmax(c, boost);
+      // oldidagi mashinalar: chetlab o'tish yoki sekinlash
+      const others = this.rivals.filter((o) => o !== c);
+      if (me) others.push(me);
+      for (const o of others) {
+        const ds = wrap(o.s - c.s);
+        const dl = o.lat - c.lat;
+        if (ds > 0 && ds < 16 && Math.abs(dl) < 3.2) {
+          // qaysi tomonda joy ko'p — o'sha tomondan o'tadi
+          const side = o.lat > 0 ? -1 : 1;
+          const want = THREE.MathUtils.clamp(o.lat + side * 4.6, -LANE, LANE);
+          if (Math.abs(want - o.lat) > 3.4) c.latT = want;
+          else if (ds < 9) vmax = Math.min(vmax, (o.speed || 0) * 0.97);
+        }
+      }
+      // asta o'z qatoriga qaytadi
+      c.latT += (c.home - c.latT) * Math.min(1, dt * 0.08);
+      const acc = c.speed < vmax ? 6.5 * c.skill : -11;
+      c.speed = c.speed < vmax ? Math.min(vmax, c.speed + acc * dt) : Math.max(vmax, c.speed + acc * dt);
+      if (c.done && c.speed < 0.3) c.speed = 0;
+      const dlat = THREE.MathUtils.clamp(c.latT - c.lat, -3 * dt, 3 * dt);
+      c.lat += dlat;
+      c.yawK = THREE.MathUtils.lerp(c.yawK, c.speed > 1 ? -Math.atan2(dlat / Math.max(dt, 1e-3), c.speed) : 0, Math.min(1, dt * 6));
+      c.s += c.speed * dt;
+      c.dist += c.speed * dt;
+      c.spin -= (c.speed * dt) / 0.34;
+      this._placeRival(c);
+      if (!c.done && c.dist >= c.goal) {
+        c.done = true;
+        this.finished.push(c);
+        if (this.mode === 'run' && this.finished.length === 1) this.street.world.hooks.onToast?.(`🏁 ${c.name} marraga birinchi keldi!`);
+      }
+    }
+    // to'qnashuv: o'yinchi mashinasi raqibga urilsa — ikkalasi bir-biridan itariladi, tezlik biroz kamayadi
+    if (car)
+      for (const c of this.rivals) {
+        const dx = car.x - c.x,
+          dz = car.z - c.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 3.3 && d > 0.01) {
+          const push = (3.3 - d) * 0.55;
+          car.x += (dx / d) * push;
+          car.z += (dz / d) * push;
+          const side = Math.sign((dx / d) * Math.cos(c.p.ry) - (dz / d) * Math.sin(c.p.ry)) || 1; // o'yinchi raqibning qaysi yonida
+          c.lat = THREE.MathUtils.clamp(c.lat + side * push * 0.6, -LANE - 1, LANE + 1);
+          car.speed *= 0.985;
+          c.speed *= 0.985;
+          this.street.crash?.bump?.(0.3);
+        }
+      }
+    // raqiblar bir-biriga kirib ketmasin
+    for (let i = 0; i < this.rivals.length; i++)
+      for (let j = i + 1; j < this.rivals.length; j++) {
+        const a = this.rivals[i],
+          b = this.rivals[j];
+        if (Math.abs(wrap(a.s - b.s)) < 4.8 && Math.abs(a.lat - b.lat) < 2.6) {
+          const k = a.lat < b.lat ? -1 : 1;
+          a.lat += k * 0.06;
+          b.lat -= k * 0.06;
+        }
+      }
+  }
+
+  /** O'yinchining poygadagi o'rni (1 — birinchi) */
+  _place() {
+    const left = this.myGoal - this.myDist;
+    let p = 1;
+    for (const c of this.rivals) if (c.done ? !this.meDone : c.goal - c.dist < left) p++;
+    return p;
   }
 
   _ensureRings() {
     if (this.group) return;
     const g = new THREE.Group();
     g.name = 'race-rings';
-    const geo = new THREE.TorusGeometry(7.6, 0.32, 10, 48);
+    const geo = new THREE.TorusGeometry(RACE.w / 2 + 1, 0.36, 10, 48);
     this.rings = this.cps.map((p, i) => {
       const prev = this.cps[(i - 1 + this.cps.length) % this.cps.length];
       const next = this.cps[(i + 1) % this.cps.length];
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x7fc8ff, transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false }));
-      m.position.set(p.x, 4.2, p.z);
+      m.position.set(p.x, RACE.w / 2 + 0.6, p.z);
       m.rotation.y = Math.atan2(next.x - prev.x, next.z - prev.z);
       g.add(m);
       return m;
@@ -67,23 +215,31 @@ export class Race {
 
   nearStart() {
     const p = playerXZ(this.street);
-    return Math.hypot(p.x - (RACE.cx - 12), p.z - (RACE.cz + RACE.r)) < 40;
+    return Math.hypot(p.x - (RACE.cx - 12), p.z - (RACE.cz + RACE.r)) < 50;
   }
 
-  /** Startga olib borish va 3-2-1 sanash */
+  /** Startga olib borish, raqiblar yonma-yon turadi va 3-2-1 sanash */
   start() {
     const s = this.street;
     if (!s.active) return;
     if (!s.world.traffic.ready) return s.world.hooks.onToast?.('Mashina modeli hali yuklanmoqda…');
     s.jobs.cancel(true);
+    s.world.cab?.reset();
     this._ensureRings();
-    s.placeCar(RACE.cx - 12, RACE.cz + RACE.r, Math.PI / 2);
+    const [back, lat] = ME_GRID;
+    s.placeCar(RACE.cx - back, RACE.cz + RACE.r + lat, Math.PI / 2);
+    this._spawnRivals();
+    this.myDist = 0;
+    this.myGoal = RACE_LEN + back;
+    this.myS = raceProject(s.driving.x, s.driving.z).s;
+    this.meDone = false;
     this.mode = 'countdown';
     this.t = 3.2;
     this.idx = 0;
     this.time = 0;
     this.group.visible = true;
     this._paint();
+    s.world.hooks.onToast?.(`🏎 Raqiblar: ${RIVALS.map((r) => r.name).join(', ')} — 1 aylana, birinchi kelgan g'olib!`);
     s.emit();
   }
 
@@ -97,6 +253,7 @@ export class Race {
     const was = this.mode;
     this.mode = 'idle';
     if (this.group) this.group.visible = false;
+    this._clearRivals();
     if (!silent && (was === 'run' || was === 'countdown')) this.street.world.hooks.onToast?.('Poyga bekor qilindi');
     this.street.emit?.();
   }
@@ -106,13 +263,14 @@ export class Race {
   }
 
   prompt() {
-    if (this.mode === 'idle' && this.street.driving && this.nearStart()) return 'R — poygani boshlash (1 aylana)';
+    if (this.mode === 'idle' && this.street.driving && this.nearStart()) return 'R — poygani boshlash (4 raqib bilan, 1 aylana)';
     return null;
   }
 
   update(dt) {
     if (this.mode === 'countdown') {
       this.t -= dt;
+      this._updateRivals(dt, false);
       if (this.t <= 0) {
         this.mode = 'run';
         this.time = 0;
@@ -121,18 +279,33 @@ export class Race {
       this.time += dt;
       const c = this.street.driving;
       if (!c) return this.cancel();
+      // o'yinchi bosib o'tgan masofa (trassa bo'ylab)
+      const ps = raceProject(c.x, c.z).s;
+      let d = ps - this.myS;
+      if (d > RACE_LEN / 2) d -= RACE_LEN;
+      if (d < -RACE_LEN / 2) d += RACE_LEN;
+      this.myDist += d;
+      this.myS = ps;
+      this._updateRivals(dt, true);
       const cp = this.cps[this.idx];
-      if (Math.hypot(c.x - cp.x, c.z - cp.z) < 13) {
+      if (Math.hypot(c.x - cp.x, c.z - cp.z) < RACE.w / 2 + 4) {
         this.idx++;
         if (this.idx >= this.cps.length) return this._finish();
         this._paint();
       }
+      const pl = this._place();
+      if (pl !== this.pl) {
+        this.pl = pl;
+        this.street.emit();
+      }
       // trassadan juda uzoqlashsa — bekor
-      if (Math.hypot(c.x - RACE.cx, c.z - RACE.cz) > 420 || this.time > 600) this.cancel();
+      if (Math.hypot(c.x - RACE.cx, c.z - RACE.cz) > 520 || this.time > 600) this.cancel();
     } else if (this.mode === 'done') {
       this.t -= dt;
+      this._updateRivals(dt, true);
       if (this.t <= 0) {
         this.mode = 'idle';
+        this._clearRivals();
         this.street.emit();
       }
     }
@@ -141,16 +314,27 @@ export class Race {
   _finish() {
     const time = Math.round(this.time * 100) / 100;
     this.last = time;
+    this.place = 1 + this.finished.length;
+    this.meDone = true;
     this.mode = 'done';
-    this.t = 7;
+    this.t = 9;
     this.group.visible = false;
-    this.street.world.hooks.onRaceFinish?.(time);
+    this.street.world.hooks.onRaceFinish?.(time, this.place);
     this.street.emit();
   }
 
   state() {
     if (this.mode === 'idle') return null;
-    return { mode: this.mode, time: this.time, cp: this.idx, total: this.cps.length, countdown: Math.ceil(this.t - 0.2), last: this.last };
+    return {
+      mode: this.mode,
+      time: this.time,
+      cp: this.idx,
+      total: this.cps.length,
+      countdown: Math.ceil(this.t - 0.2),
+      last: this.last,
+      place: this.mode === 'done' ? this.place : this.mode === 'run' ? this.pl || this._place() : null,
+      racers: this.rivals.length + 1,
+    };
   }
 }
 

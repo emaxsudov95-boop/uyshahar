@@ -385,27 +385,27 @@ router.post('/wear', async (req, res) => {
   res.json(stash(user));
 });
 
-// POST /api/game/race — poyga natijasi: { time }
+// POST /api/game/race — poyga natijasi: { time, place } (katta trassa, 4 raqib bilan)
+const RACE_PRIZE = [6000, 3000, 1500, 800, 400]; // 1-o'rin … 5-o'rin
 router.post('/race', async (req, res) => {
   const user = await User.findById(req.user._id);
   const time = Number(req.body?.time);
-  if (!(time >= 20 && time <= 600)) return fail(res, 400, "Natija noto'g'ri");
+  const place = Math.round(Number(req.body?.place));
+  if (!(time >= 30 && time <= 600) || !(place >= 1 && place <= RACE_PRIZE.length)) return fail(res, 400, "Natija noto'g'ri");
   if (user.lastRaceAt && Date.now() - user.lastRaceAt.getTime() < 15000) return fail(res, 429, 'Juda tez — biroz kuting');
-  const best = await RaceResult.findOne().sort({ time: 1 });
-  const record = !best || time < best.time;
-  const reward = Math.round(Math.max(300, 6000 - time * 120) + (record ? 3000 : 0));
-  user.balance += reward;
-  user.earned += reward;
-  user.lastRaceAt = new Date();
-  await user.save();
-  await RaceResult.create({ user: user._id, name: user.name, time: Math.round(time * 100) / 100, reward });
+  const best = await RaceResult.findOne({ track: 2 }).sort({ time: 1 });
+  const record = place === 1 && (!best || time < best.time);
+  const reward = RACE_PRIZE[place - 1] + (record ? 3000 : 0);
+  // pul atomik qo'shiladi (bir vaqtda boshqa so'rov balansni o'zgartirsa ham yo'qolmaydi)
+  const upd = await User.findByIdAndUpdate(user._id, { $inc: { balance: reward, earned: reward }, $set: { lastRaceAt: new Date() } }, { new: true });
+  await RaceResult.create({ user: user._id, name: user.name, time: Math.round(time * 100) / 100, reward, track: 2, place });
   if (record) emitAll('race:record', { name: user.name, time });
-  res.json({ reward, record, balance: user.balance });
+  res.json({ reward, record, place, balance: upd.balance });
 });
 
-// GET /api/game/races — eng tez 10 natija
+// GET /api/game/races — katta trassadagi eng tez 10 natija
 router.get('/races', async (req, res) => {
-  res.json(await RaceResult.find().sort({ time: 1 }).limit(10).select('name time createdAt'));
+  res.json(await RaceResult.find({ track: 2 }).sort({ time: 1 }).limit(10).select('name time place createdAt'));
 });
 
 // GET /api/game/leaders — eng boy o'yinchilar (pul + mulklar qiymati)

@@ -703,6 +703,7 @@ export class Traffic {
     if (this.player) this._writeCar(this.player);
     // do'stlarning mashinalari (real vaqtda)
     for (const p of this.remote || []) this._writeCar(p);
+    for (const p of this.racers || []) this._writeCar(p); // poygadagi raqiblar (missions.js)
     for (const c of this.moving) this._writeCar(c);
     if (this._rebuildStatic) {
       this._static = [];

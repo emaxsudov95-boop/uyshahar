@@ -846,14 +846,15 @@ world = new World(document.getElementById('scene'), pins, {
   onPresence: (p) => net.presence(p),
   playerId: () => store.get().user?._id || 'guest',
   canCook: (p) => isMine(p, store.get().user), // muzlatkich faqat o'z uyida
-  async onRaceFinish(time) {
+  async onRaceFinish(time, place = 1) {
     const s = store.get();
-    if (!s.user || s.offline) return toast(`🏁 Natija: ${time.toFixed(2)} s — pul olish uchun tizimga kiring`, 'warn');
+    const medal = ['🥇', '🥈', '🥉'][place - 1] || '🏁';
+    if (!s.user || s.offline) return toast(`${medal} ${place}-o'rin · ${time.toFixed(2)} s — pul olish uchun tizimga kiring`, 'warn');
     try {
-      const res = await Game.race(time);
+      const res = await Game.race(time, place);
       store.set({ game: { ...s.game, balance: res.balance } });
       topbar.flashWallet(true);
-      toast(`🏁 ${time.toFixed(2)} s${res.record ? ' — YANGI REKORD!' : ''} · +${money(res.reward)}`);
+      toast(`${medal} ${place}-o'rin · ${time.toFixed(2)} s${res.record ? ' — YANGI TRASSA REKORDI!' : ''} · +${money(res.reward)}`);
     } catch (e) {
       toast(errMsg(e), 'error');
     }

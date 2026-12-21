@@ -613,10 +613,10 @@ export function streetPanel(actions) {
           sub.textContent = 'Tayyorlaning…';
         } else if (r.mode === 'run') {
           big.textContent = fmtT(r.time);
-          sub.textContent = `Nazorat nuqtasi ${r.cp}/${r.total} · oltin halqa tomon haydang`;
+          sub.textContent = `${r.place ? `🏎 ${r.place}/${r.racers}-o'rin · ` : ''}Nazorat nuqtasi ${r.cp}/${r.total} · oltin halqa tomon haydang`;
         } else {
           big.textContent = fmtT(r.last || 0);
-          sub.textContent = '🏁 Marra! Natija saqlandi';
+          sub.textContent = r.place ? `${['🥇', '🥈', '🥉'][r.place - 1] || '🏁'} Marra! ${r.place}-o'rin` : '🏁 Marra! Natija saqlandi';
         }
       }
       // ish
