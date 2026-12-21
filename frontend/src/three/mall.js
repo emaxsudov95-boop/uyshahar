@@ -424,10 +424,98 @@ function buildShell(b, S) {
     b.box(clad, M.w + 0.6, 0.6, 0.25, 0, FH + 0.75, s * (HD + 0.18));
     b.box(clad, 0.25, 0.6, M.d + 0.6, s * (HW + 0.18), FH + 0.75, 0);
   }
-  for (const [x, z] of [[-26, 3], [-13, -2], [18, 4], [30, -3]]) {
+  for (const [x, z] of [[-31, 3], [-26, -4], [28, 4], [33, -3]]) {
     b.box('concreteDark', 3, 1.4, 2, x, FH + 1.15, z);
     b.cyl('metalRail', 0.6, 0.6, 0.2, x, FH + 1.95, z, 16);
   }
+}
+
+// ─────────────────────────── Zamonaviy tashqi ko'rinish ───────────────────────────
+// tom ustida shisha "toj" qavat (tunda ichidan yonadi), uning old tomonida LED reklama ekrani,
+// kirish ustida po'lat ramkali shisha soyabon va qirralar bo'ylab LED chiziqlar
+const LED = new THREE.MeshBasicMaterial({ color: 0x5fe3ff, toneMapped: false });
+LED.userData.noCast = true;
+const LED2 = new THREE.MeshBasicMaterial({ color: 0xff5fb0, toneMapped: false });
+LED2.userData.noCast = true;
+export const CROWN = { x1: -21, x2: 21, z1: -HD + 1.6, z2: HD - 3, y1: FH + 0.45, y2: FH + 6.2 };
+function buildModern(b, S) {
+  const C = CROWN;
+  const w = C.x2 - C.x1,
+    d = C.z2 - C.z1,
+    h = C.y2 - C.y1,
+    cx = (C.x1 + C.x2) / 2,
+    cz = (C.z1 + C.z2) / 2,
+    cy = (C.y1 + C.y2) / 2;
+  // shisha devorlar (tunda yoritilgan oynalar) va qora ustunchalar
+  b.box('glassCityLit', w, h, 0.06, cx, cy, C.z1);
+  b.box('glassCityLit', w, h, 0.06, cx, cy, C.z2);
+  b.box('glassCityLit', 0.06, h, d, C.x1, cy, cz);
+  b.box('glassCityLit', 0.06, h, d, C.x2, cy, cz);
+  for (let x = C.x1; x <= C.x2 + 0.01; x += w / 14)
+    for (const z of [C.z1, C.z2]) b.box('frameBlack', 0.14, h, 0.2, x, cy, z);
+  for (let z = C.z1; z <= C.z2 + 0.01; z += d / 6) for (const x of [C.x1, C.x2]) b.box('frameBlack', 0.2, h, 0.14, x, cy, z);
+  for (const y of [C.y1 + 0.1, C.y1 + h / 2]) {
+    b.box('frameBlack', w + 0.2, 0.12, 0.22, cx, y, C.z1);
+    b.box('frameBlack', w + 0.2, 0.12, 0.22, cx, y, C.z2);
+  }
+  // ustidagi yupqa, chiqib turgan tom va LED chiziq
+  b.box('darkClad', w + 3, 0.45, d + 3, cx, C.y2 + 0.22, cz);
+  b.box(LED, w + 3.02, 0.09, 0.04, cx, C.y2 + 0.05, C.z1 - 1.52);
+  b.box(LED, w + 3.02, 0.09, 0.04, cx, C.y2 + 0.05, C.z2 + 1.52);
+  b.box(LED, 0.04, 0.09, d + 3.02, C.x1 - 1.52, C.y2 + 0.05, cz);
+  b.box(LED, 0.04, 0.09, d + 3.02, C.x2 + 1.52, C.y2 + 0.05, cz);
+  // asosiy bino parapeti bo'ylab pushti LED
+  b.box(LED2, M.w + 0.64, 0.07, 0.04, 0, FH + 1.03, -HD - 0.32);
+  for (const s of [-1, 1]) b.box(LED2, 0.04, 0.07, M.d + 0.64, s * (HW + 0.32), FH + 1.03, 0);
+  // LED reklama ekrani — tojning shimoliy (ko'cha) tomonida
+  b.box('frameBlack', 16.6, 5.0, 0.35, cx, cy + 0.2, C.z1 - 0.3);
+  b.add(new THREE.PlaneGeometry(16, 4.5), S.led, { x: cx, y: cy + 0.2, z: C.z1 - 0.49, ry: Math.PI, ownUV: true });
+  // kirish ustidagi shisha soyabon: 4 ta ingichka po'lat ustun, qiya shisha
+  const cw = 10,
+    cd = 3,
+    ch = 4.3;
+  for (const sx of [-1, 1]) {
+    const x = (sx * cw) / 2 - sx * 0.3;
+    b.cyl('metalRail', 0.07, 0.07, ch, x, ch / 2, Z0 - cd + 0.25, 10);
+    block(x - 0.15, x + 0.15, Z0 - cd + 0.1, Z0 - cd + 0.4);
+    b.box('metalRail', 0.12, 0.12, cd, x, ch, Z0 - cd / 2);
+  }
+  b.box('metalRail', cw, 0.12, 0.12, 0, ch, Z0 - cd + 0.25);
+  b.box('glassRail', cw + 0.4, 0.04, cd + 0.2, 0, ch + 0.1, Z0 - cd / 2);
+  b.box(LED, cw + 0.4, 0.05, 0.05, 0, ch + 0.02, Z0 - cd - 0.1);
+}
+
+/** LED ekran: har bir necha soniyada almashadigan reklama kadrlari (bitta canvas) */
+const LED_ADS = [
+  { bg: ['#c62828', '#7a0f1a'], title: 'SENSEY MARKET', sub: 'Har kuni yangi meva-sabzavot · −20%', icon: '🛒' },
+  { bg: ['#1b1519', '#4a2c3c'], title: 'YANGI KOLLEKSIYA', sub: 'FASHION — kuz-qish 2026', icon: '👗' },
+  { bg: ['#0f3a5c', '#1d6fa0'], title: 'SENSEY ARENA', sub: "Bugun: futbol va bayram konserti!", icon: '⚽' },
+  { bg: ['#103b2a', '#1f7a4d'], title: 'SENSEY BOATS', sub: "Qayiq ijarasi plyajdagi pirsda", icon: '🚤' },
+  { bg: ['#2b1d5c', '#6a35c9'], title: 'SENSEY GO 🚕', sub: 'Telefoningizdan taksi chaqiring (P)', icon: '📱' },
+];
+function drawLed(g, w, h, ad, k) {
+  const grd = g.createLinearGradient(0, 0, w, h);
+  grd.addColorStop(0, ad.bg[0]);
+  grd.addColorStop(1, ad.bg[1]);
+  g.fillStyle = grd;
+  g.fillRect(0, 0, w, h);
+  // yugurib o'tuvchi yorug' chiziq
+  g.fillStyle = 'rgba(255,255,255,0.08)';
+  g.fillRect(((k * 1.7) % 1.4) * w - 0.2 * w, 0, 0.18 * w, h);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `${Math.round(h * 0.3)}px ${SANS}`;
+  g.fillText(ad.icon, w * 0.1, h * 0.5);
+  g.fillStyle = '#ffffff';
+  g.font = `900 ${Math.round(h * 0.26)}px ${SANS}`;
+  g.fillText(ad.title, w * 0.56, h * 0.38, w * 0.8);
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.font = `600 ${Math.round(h * 0.12)}px ${SANS}`;
+  g.fillText(ad.sub, w * 0.56, h * 0.7, w * 0.8);
+  // LED piksel to'ri
+  g.fillStyle = 'rgba(0,0,0,0.18)';
+  for (let x = 0; x < w; x += 6) g.fillRect(x, 0, 1, h);
+  for (let y = 0; y < h; y += 6) g.fillRect(0, y, w, 1);
 }
 
 // ─────────────────────────── Atrium ───────────────────────────
@@ -808,9 +896,23 @@ export class Mall {
       dirN: signMat(256, 512, (g, w, h) => dirBoard(g, w, h, ['FASHION', '#8a3a5a'], ['MARKET', '#c62828']), 0.4),
       dirS: signMat(256, 512, (g, w, h) => dirBoard(g, w, h, ['MARKET', '#c62828'], ['FASHION', '#8a3a5a']), 0.4),
     };
+    // LED ekran: canvas har bir necha soniyada qayta chiziladi (update)
+    const lc = document.createElement('canvas');
+    lc.width = 1024;
+    lc.height = 288;
+    this.ledCtx = lc.getContext('2d');
+    this.ledTex = new THREE.CanvasTexture(lc);
+    this.ledTex.colorSpace = THREE.SRGBColorSpace;
+    this.ledAd = 0;
+    this.ledT = 0;
+    drawLed(this.ledCtx, lc.width, lc.height, LED_ADS[0], 0);
+    this.signs.led = new THREE.MeshBasicMaterial({ map: this.ledTex, toneMapped: false });
+    this.signs.led.userData.ownUV = true;
+    this.signs.led.userData.noCast = true;
     const P = { box: [], bottle: [], can: [], ball: [] };
     b.push(M.x, 0, M.z);
     buildShell(b, this.signs);
+    buildModern(b, this.signs);
     buildAtrium(b, this.signs);
     buildMarket(b, P, r, this.signs);
     buildFashion(b, P, r, this.signs);
@@ -1075,6 +1177,14 @@ export class Mall {
     const dist = cam ? cam.distanceTo(this.center) : 0;
     this.signs.mall.emissiveIntensity = 0.7 + night * 1.6;
     this.signs.market.emissiveIntensity = this.signs.fashion.emissiveIntensity = 0.6 + night * 1.2;
+    // LED reklama: 6 soniyada bir kadr almashadi (faqat yaqinda — uzoqda canvas qayta chizilmaydi)
+    if (dist < 450 && (this.ledT += dt) > 6) {
+      this.ledT = 0;
+      this.ledAd = (this.ledAd + 1) % LED_ADS.length;
+      const c = this.ledCtx.canvas;
+      drawLed(this.ledCtx, c.width, c.height, LED_ADS[this.ledAd], this.ledAd * 0.37);
+      this.ledTex.needsUpdate = true;
+    }
     // ~10 ming mayda mahsulot (≈1 mln uchburchak): uzoqdan baribir ko'rinmaydi — chizmaymiz (telefonda katta yutuq)
     this.goods.visible = dist < 130;
     if (dist > 130) {
