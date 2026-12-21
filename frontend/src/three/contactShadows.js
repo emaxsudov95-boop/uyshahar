@@ -72,9 +72,18 @@ export class ContactShadows {
     for (const av of avatars) {
       const o = av.obj;
       const e = o.matrixWorld.elements;
-      const d = Math.hypot(e[12] - cam.x, e[14] - cam.z);
-      if (d > R_FAR || Math.abs(e[13] - cam.y) > 40) continue;
+      let d = Math.hypot(e[12] - cam.x, e[14] - cam.z);
+      if (d > R_FAR + 6 || Math.abs(e[13] - cam.y) > 40) continue;
       if (!o.parent || !visibleUp(o)) continue;
+      // matrixWorld odatda faqat chizishda yangilanadi, ya'ni bu yerda u o'tgan kadrniki. Tez ketayotgan
+      // metro/avtobusdagi odamning dog'i shu sabab ~0.3 m orqada qolib, odam "suzib" turgandek ko'rinardi.
+      // Shuning uchun ko'rinadigan odamning (va oyoq suyaklarining) joyini hozir yangilab olamiz.
+      if (d < R_NEAR + 2 && av.footL && av.footR) {
+        av.footL.updateWorldMatrix(true, false);
+        av.footR.updateWorldMatrix(true, false);
+      } else o.updateWorldMatrix(true, false);
+      d = Math.hypot(e[12] - cam.x, e[14] - cam.z);
+      if (d > R_FAR) continue;
       if (_up.setFromMatrixColumn(o.matrixWorld, 1).normalize().y < 0.8) continue; // yotgan odam
       const fade = Math.min(1, (R_FAR - d) / 25);
       const ry = Math.atan2(e[8], e[10]);
