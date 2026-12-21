@@ -2,7 +2,7 @@
 // uydagi muzlatkich va oshxona (taom pishirish, yeyish).
 import { h, money } from '../utils.js';
 import { modal } from './components.js';
-import { CLOTHES, FOODS, FUEL_PRICE, FUEL_TANK, MEALS, OSH_MENU, RECIPES, fuelCost, serviceCost } from '../../../backend/game/rules.js';
+import { BOATS, CLOTHES, FOODS, FUEL_PRICE, FUEL_TANK, MEALS, OSH_MENU, RECIPES, fuelCost, serviceCost } from '../../../backend/game/rules.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -123,6 +123,53 @@ export function fuelDialog({ liters = 0, guest = false, balance = null }, onPick
       else if (typeof ok === 'string') body.querySelector('[data-msg]').textContent = ok;
     };
     box.appendChild(b);
+  }
+  const m = modal(body, { width: 'max-w-md' });
+  return m;
+}
+
+// ─────────────────────────── SENSEY BOATS ───────────────────────────
+/** Qayiq tanlash: o'zingizniki — bepul, aks holda ijara (bir marta) yoki sotib olish. onPick(id, mode) — Promise */
+export function boatDialog({ owned = [], guest = false, balance = null }, onPick) {
+  const body = h(`<div class="p-7">
+    <div class="text-[11px] uppercase tracking-[0.22em] text-sand-300">Sensey Boats · Pirs</div>
+    <h3 class="font-serif text-[30px] leading-tight pr-8">🚤 Qayiq tanlang</h3>
+    <div class="text-[11px] text-mute mt-1">Sotib olsangiz — abadiy sizniki, har safar bepul minasiz. Ko'l o'rtasida suvdagi dachalar bor: qayiqni bog'lab, terassada dam oling 🌅</div>
+    <div data-opts class="space-y-2 mt-4"></div>
+    <div data-msg class="text-xs text-mute mt-3 min-h-4">${guest ? 'Mehmon rejimi: qayiqlar bepul (pul bilan ishlash uchun tizimga kiring)' : balance != null ? `Hisobingiz: ${money(balance)}` : ''}</div>
+  </div>`);
+  const box = body.querySelector('[data-opts]');
+  const msg = body.querySelector('[data-msg]');
+  let busy = false;
+  const run = async (id, mode) => {
+    if (busy) return;
+    busy = true;
+    msg.textContent = 'Kuting…';
+    const ok = await onPick(id, mode).catch(() => false);
+    busy = false;
+    if (ok === true) m.close();
+    else if (typeof ok === 'string') msg.textContent = ok;
+  };
+  for (const [id, b] of Object.entries(BOATS)) {
+    const mine = owned.includes(id);
+    const row = h(`<div class="glass-light rounded-2xl p-3.5 flex items-center gap-3">
+      <div class="text-3xl">${b.emoji}</div>
+      <div class="flex-1 min-w-0"><div class="font-semibold text-sm">${esc(b.name)}${mine ? ' · <span class="text-[#7fd69b]">sizniki ✓</span>' : ''}</div>
+        <div class="text-[11px] text-mute">${b.top} km/soatgacha · ${b.seats} o'rin</div></div>
+      <div data-btns class="flex flex-col gap-1.5 items-stretch"></div></div>`);
+    const btns = row.querySelector('[data-btns]');
+    const btn = (label, cls, fn) => {
+      const e = h(`<button class="px-3 py-1.5 rounded-xl text-xs font-semibold transition ${cls}"></button>`);
+      e.textContent = label;
+      e.onclick = fn;
+      btns.appendChild(e);
+    };
+    if (mine || guest) btn(mine ? 'Minish' : 'Minish (bepul)', 'bg-sand-300 text-ink hover:brightness-110', () => run(id, 'own'));
+    else {
+      btn(`Ijara · ${money(b.rent)}`, 'bg-white/10 hover:bg-white/20', () => run(id, 'rent'));
+      btn(`Sotib olish · ${money(b.price)}`, 'bg-sand-300 text-ink hover:brightness-110', () => run(id, 'buy'));
+    }
+    box.appendChild(row);
   }
   const m = modal(body, { width: 'max-w-md' });
   return m;

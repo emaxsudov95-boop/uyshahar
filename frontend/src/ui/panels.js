@@ -1,7 +1,7 @@
 // Asosiy panellar: sarlavha, uylar ro'yxati, uy tafsilotlari, interyer turi paneli, kirish ekrani
 import { store, filtered } from '../store.js';
 import { ICONS, STATUS, STYLE_NAMES, esc, fmtPrice, h, isMine, money, placeLabel, towerName } from '../utils.js';
-import { citySalePrice, holdLeft } from '../../../backend/game/rules.js';
+import { citySalePrice, holdLeft, quickLimit } from '../../../backend/game/rules.js';
 import { installApp, onInstallChange } from './install.js';
 import { IS_TOUCH } from '../device.js';
 
@@ -313,7 +313,8 @@ function economyBlock(p, s) {
       </div>
       <div class="text-[11px] text-mute mt-1.5">${left > 0 ? `Shaharga sotish ${Math.ceil(left)} daqiqadan keyin ochiladi · ` : ''}Shahar +${bonus}% foyda bilan sotib oladi</div>
       <div data-market-form class="hidden mt-2 gap-2"><input data-market-price type="number" min="1000" step="1000" class="field !py-2" value="${Math.round((city * 1.3) / 1000) * 1000}"/><button data-market-ok class="btn btn-primary !py-2">Qo'yish</button></div>
-      ${forSale ? `<div class="text-[11px] text-ok mt-1.5">Bozorda ${money(p.price)} ga sotuvda — kimdir sotib olsa, pul egalariga tushadi</div>` : ''}
+      ${!forSale ? `<div class="text-[11px] text-mute mt-1.5">Bozorda ${money(quickLimit(p))} gacha narxda qo'ysangiz, 5 daqiqa ichida xaridor topiladi</div>` : ''}
+      ${forSale ? `<div class="text-[11px] text-ok mt-1.5">Bozorda ${money(p.price)} ga sotuvda — ${p.price <= quickLimit(p) ? '5 daqiqa ichida xaridor topiladi, pul egalariga tushadi' : `qimmat: ${money(quickLimit(p))} gacha tushirsangiz, 5 daqiqada sotiladi`}</div>` : ''}
       ${isHouse && owners.length === 1 ? `<button data-demolish class="mt-2 text-[11px] text-bad/80 hover:text-bad underline-offset-2 hover:underline">Uyni buzish — uchastka bo'shaydi, yangisini qurasiz</button>` : ''}`;
   } else if (forSale) {
     const room = s.game?.room;

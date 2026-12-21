@@ -570,7 +570,8 @@ export class Metro {
         this.cur = this.stations[ridden.fr];
         this.fresh = true;
       }
-    } else if (y < -1 && !this.under) {
+    } else if (y < -1 && !this.under && !(st.swimming || st.waterDepth?.(st.pos.x, st.pos.z) > 0)) {
+      // (plyajda suvga tushgan yoki suzayotgan odam ham yer sathidan past — u metroda emas)
       this.under = true;
       this.cur = this.stations.reduce((a, s) => (Math.hypot(s.s.door.x - st.pos.x, s.s.door.z - st.pos.z) < Math.hypot(a.s.door.x - st.pos.x, a.s.door.z - st.pos.z) ? s : a));
       this.fresh = true;

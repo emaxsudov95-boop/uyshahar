@@ -25,6 +25,7 @@ import { IS_TOUCH } from '../device.js';
 import { GamepadInput } from './gamepad.js';
 import { Market } from './market.js';
 import { Beach } from './beach.js';
+import { Boats } from './boat.js';
 import { CLOTHES } from '../../../backend/game/rules.js';
 import { progress } from './assets.js';
 import { Walker } from './walker.js';
@@ -124,6 +125,8 @@ export class World {
     this.scene.add(this.oshxona.group);
     this.beach = new Beach();
     this.scene.add(this.beach.group);
+    this.boats = new Boats(this); // ko'ldagi qayiqlar (SENSEY BOATS) va suvdagi dachalar
+    this.scene.add(this.boats.group, this.boats.dyn);
     this.tower = buildTower();
     this.scene.add(this.tower.group);
     // biznes markazi va shahar markazidagi osmono'par binolar (har qavati — alohida kvartira)
@@ -156,7 +159,7 @@ export class World {
     // qo'zg'almas hamma narsa (yo'llar, binolar, do'konlar) — materiallar bo'yicha paketlarda (batch.js)
     this.batch = new StaticBatch(this.scene);
     for (const s of [this.mall, this.restaurant, this.oshxona]) innerFar(s, 110);
-    for (const g of [this.city, this.restaurant.group, this.law.group, this.carwash.group, this.mall.group, this.oshxona.group, this.gas.group, this.beach.group]) this.batch.take(g);
+    for (const g of [this.city, this.restaurant.group, this.law.group, this.carwash.group, this.mall.group, this.oshxona.group, this.gas.group, this.beach.group, this.boats.group]) this.batch.take(g);
     for (const g of [this.country.group, this.bus.group, this.metro.group, this.tower.group]) this.batch.take(g, { deep: true });
     for (const b of this.business.values()) this.batch.take(b.group, { deep: true });
     this.batch.build();
@@ -1695,6 +1698,7 @@ export class World {
     // SOHIL PLYAJI: quyoshda yotganlar, cho'milayotganlar, voleybolchilar
     if (!this.beach.spawned && this.people.ready) this.beach.spawn(this.people);
     this.beach.update(dt, cam, me && !me.car ? me : null, this.engine.nightFactor || 0);
+    this.boats.update(dt, cam);
     // radarlar va svetoforlar: qoidabuzarlikda — jarima (serverda yechiladi)
     this.law.update(dt, st.active && !st.race.locked() ? st.driving : null, {
       onFine: (kind, info) => this.hooks.onFine?.(kind, info),

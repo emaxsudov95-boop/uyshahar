@@ -91,6 +91,7 @@ export const Game = {
   fare: (kind) => api.post('/game/fare', { kind }).then(data), // avtobus, metro
   meal: (item) => api.post('/game/meal', { item }).then(data),
   wear: (outfit) => api.post('/game/wear', { outfit }).then(data),
+  boat: (id, mode) => api.post('/game/boat', { id, mode }).then(data), // qayiq: sotib olish yoki ijara
 };
 
 /** Socket.io serveri manzili: GitHub Pages'da — Render, lokal/Render'da — shu sayt (Vite proxy yoki Render rewrite emas, to'g'ridan-to'g'ri API) */

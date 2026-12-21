@@ -9,6 +9,7 @@ import User from '../models/User.js';
 import Property from '../models/Property.js';
 import Setting from '../models/Setting.js';
 import { charge, payHolders } from './economy.js';
+import { quickLimit } from './rules.js';
 import { emitAll } from '../realtime.js';
 
 const BOTS = [
@@ -27,6 +28,9 @@ const KEEP_FREE_HOUSES = 12; // shaharning bo'sh (egasiz) uylaridan kamida shunc
 const INCOME = 600; // har qadamda har botga "ijara daromadi"
 const INCOME_CAP = 1500000;
 const MIN = 60000;
+// o'yinchi bozorga qo'ygan mulk: shuncha daqiqadan keyin xaridor topiladi (bot qadami ~1 daqiqa — jami 5 daqiqadan oshmaydi)
+const QUICK_MIN = 0.75;
+const QUICK_MAX = 3;
 
 const ME = randomUUID(); // shu server nusxasi
 const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -131,10 +135,37 @@ async function manage(held) {
   }
 }
 
+/**
+ * O'yinchi bozorga insofli narxda (quickLimit dan oshmasa) qo'ygan mulkka 1–3 daqiqada xaridor topiladi — 5 daqiqadan
+ * oshmaydi. Eng boy bot oladi; puli yetmasa, bank unga yetganicha kredit beradi (o'yinchi kutib qolmasin).
+ */
+async function buyPlayerListing(ids) {
+  const now = Date.now();
+  const list = await Property.find({
+    dealType: 'sale',
+    status: 'available',
+    'holders.0': { $exists: true },
+    'holders.user': { $nin: ids },
+    listedAt: { $lte: new Date(now - QUICK_MIN * 60000) },
+  })
+    .select('title price paidPrice buildCost holders kind listedAt')
+    .sort({ listedAt: 1 })
+    .limit(40);
+  const p = list.find((x) => now - x.listedAt.getTime() >= (QUICK_MIN + hash01(x._id, 29) * (QUICK_MAX - QUICK_MIN)) * 60000 && x.price <= quickLimit(x));
+  if (!p) return false;
+  const users = await User.find({ _id: { $in: ids } }).select('balance');
+  const rich = users.sort((a, b) => b.balance - a.balance)[0];
+  const bot = rich && bots.find((b) => b._id.equals(rich._id));
+  if (!bot) return false;
+  if (rich.balance < p.price) await User.updateOne({ _id: bot._id }, { $inc: { balance: p.price - rich.balance + MIN } });
+  return buy(bot, p);
+}
+
 async function tick() {
   if (!(await lead())) return;
   const ids = bots.map((b) => b._id);
   await User.updateMany({ _id: { $in: ids }, balance: { $lt: INCOME_CAP } }, { $inc: { balance: INCOME } });
+  if (await buyPlayerListing(ids)) return;
   const held = await Property.find({ 'holders.user': { $in: ids } }).select('title price paidPrice status holders boughtAt listedAt');
   await manage(held);
   if (Math.random() < 0.45 || held.length >= MAX_TOTAL) return;

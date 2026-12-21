@@ -11,7 +11,7 @@ import {
 } from '../game/economy.js';
 import { emitRoom, emitAll, onlineInRoom } from '../realtime.js';
 import { plotInfo } from '../game/city.js';
-import { CLOTHES, FARES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, JOBS, MEALS, OSH_MENU, RECIPES, eatMinutes, fineAmount, fuelCost, jobReward, serviceCost } from '../game/rules.js';
+import { BOATS, CLOTHES, FARES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, JOBS, MEALS, OSH_MENU, RECIPES, eatMinutes, fineAmount, fuelCost, jobReward, serviceCost } from '../game/rules.js';
 
 const router = Router();
 router.use(protect);
@@ -39,6 +39,7 @@ const stash = (u) => ({
   inventory: Object.fromEntries([...(u.inventory || new Map())].filter(([, n]) => n > 0)),
   wardrobe: u.wardrobe || [],
   outfit: u.outfit || '',
+  boats: u.boats || [],
   fedUntil: u.fedUntil && u.fedUntil > new Date() ? u.fedUntil : null,
 });
 
@@ -340,6 +341,31 @@ router.post('/meal', async (req, res) => {
   user.fedUntil = new Date(Math.min(now + FED_MAX_MIN * 60000, from + MEALS[id].min * 60000));
   await user.save();
   res.json({ item: id, price, ...MEALS[id], balance: user.balance, fedUntil: user.fedUntil });
+});
+
+// POST /api/game/boat — qayiq: { id, mode: 'buy' (abadiy) | 'rent' (bir marta minish) }
+router.post('/boat', async (req, res) => {
+  const id = String(req.body?.id || '');
+  const mode = req.body?.mode === 'buy' ? 'buy' : 'rent';
+  if (!Object.hasOwn(BOATS, id)) return fail(res, 400, 'Bunday qayiq yo\'q');
+  const b = BOATS[id];
+  if (mode === 'rent') {
+    if (!(await charge(req.user._id, b.rent))) return fail(res, 400, `Pulingiz yetarli emas ($${b.rent} kerak)`);
+    const user = await User.findById(req.user._id);
+    return res.json({ id, mode, cost: b.rent, balance: user.balance, ...stash(user) });
+  }
+  // atomar: allaqachon bor bo'lsa yoki pul yetmasa — yechilmaydi
+  const user = await User.findOneAndUpdate(
+    { _id: req.user._id, boats: { $ne: id }, balance: { $gte: b.price } },
+    { $inc: { balance: -b.price }, $addToSet: { boats: id } },
+    { new: true }
+  );
+  if (!user) {
+    const u = await User.findById(req.user._id).select('boats balance');
+    if (u?.boats?.includes(id)) return fail(res, 400, 'Bu qayiq sizda allaqachon bor');
+    return fail(res, 400, `Pulingiz yetarli emas ($${b.price.toLocaleString('en-US')} kerak)`);
+  }
+  res.json({ id, mode, cost: b.price, balance: user.balance, ...stash(user) });
 });
 
 // POST /api/game/wear — kiyimni kiyish: { outfit } ('' — asl kiyim)

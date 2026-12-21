@@ -23,6 +23,11 @@ export function citySalePrice(p) {
   return Math.round(((p.paidPrice || p.price) * 1.12) / 100) * 100;
 }
 
+/** Bozorga qo'yilgan mulk shu narxdan oshmasa — 5 daqiqa ichida xaridor topiladi (shaharga sotish narxi +35%) */
+export function quickLimit(p) {
+  return Math.round((citySalePrice(p) * 1.35) / 1000) * 1000;
+}
+
 /** Shaharga sotishgacha qolgan daqiqalar (0 — sotsa bo'ladi) */
 export function holdLeft(p, now = Date.now()) {
   if (!p.boughtAt) return 0;
@@ -183,6 +188,13 @@ export const CLOTHES = {
   dress_f: { name: "Ko'ylak (libos)", emoji: '👗', price: 900, avatar: 4 },
   street_f: { name: 'Kurtka va jinsi', emoji: '🧥', price: 650, avatar: 6 },
   sport_f: { name: 'Sport kostyum', emoji: '🏃‍♀️', price: 550, avatar: 8 },
+};
+
+// Qayiqlar (pirs yonidagi SENSEY BOATS): price — sotib olish (abadiy sizniki), rent — bir marta minish, top — km/soat
+export const BOATS = {
+  jet: { name: 'Gidrotsikl', emoji: '🛵', price: 9000, rent: 90, top: 78, seats: 1 },
+  kater: { name: 'Sensey kater', emoji: '🚤', price: 18000, rent: 150, top: 64, seats: 4 },
+  yacht: { name: 'Oq yaxta', emoji: '🛥️', price: 65000, rent: 450, top: 46, seats: 8 },
 };
 
 // ─────────────── Ishlar: maosh qoidalari ───────────────

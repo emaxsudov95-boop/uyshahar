@@ -239,6 +239,10 @@ export const PIER = { x: BEACH.x2 - 100, z1: FAR_SHORE - 42, z2: FAR_SHORE + 2.5
 export const WADE = 12;
 /** Ko'l qirg'og'idagi qum qiyaligi balandligi (FAR_SHORE da 0.015 → suv ostiga) */
 export const shoreY = (z) => 0.015 + 0.0701 * (z - FAR_SHORE);
+/** Ko'l suvining sathi (city.js — seaWater) */
+export const LAKE_Y = -0.55;
+/** Plyajda suzish mumkin bo'lgan hudud: qirg'oqdan shuncha metrgacha (qalqovuchlar chizig'i) */
+export const SWIM = 50;
 
 // ─── Qishloq orti: tepaliklar, offroad yo'l va botqoqlar ───
 /** Tepalikli hudud (chegarasida yer sathi asta-sekin tekislanadi) */
@@ -376,7 +380,7 @@ export function groundY(x, z) {
   // plyaj: pirs ustida — taxta balandligi, suv bo'yida — qum qiyaligi
   if (z < FAR_SHORE + 2.5 && x > BEACH.x1 && x < BEACH.x2) {
     if (Math.abs(x - PIER.x) < PIER.w / 2 && z > PIER.z1) return PIER.y;
-    if (z < FAR_SHORE && z > FAR_SHORE - WADE - 2) return shoreY(z);
+    if (z < FAR_SHORE && z > FAR_SHORE - SWIM - 2) return shoreY(z); // suv tubi (suzish hududida ham)
   }
   const B = BRIDGE;
   if (z < B.z1 || z > B.z2 || Math.abs(x - bridgeX(z)) > B.w / 2 + 0.5) return 0;

@@ -2,7 +2,7 @@
 // sakrash, uylarga kirish, turgan mashinaga o'tirib haydash yoki mashina chaqirish.
 // Ko'prik orqali narigi viloyatdagi qishloqqa o'tish, poyga va ishlar (missions.js).
 import * as THREE from 'three';
-import { BEACH, BRIDGE, BUSINESS_AREA, CARWASH, FAR_SHORE, FIELDS_X, OFFROAD, PARK, PASTURES, PIER, RACE, SHORE_Z, SKYSCRAPERS, TOWER, WADE, WORLD, bridgeX, groundY, inHole, mahallaAt, streetAt, surfaceY, swampDepth } from './layout.js';
+import { BEACH, BRIDGE, BUSINESS_AREA, CARWASH, FAR_SHORE, FIELDS_X, LAKE_Y, OFFROAD, PARK, PASTURES, PIER, RACE, SHORE_Z, SKYSCRAPERS, SWIM, TOWER, WORLD, bridgeX, groundY, inHole, mahallaAt, shoreY, streetAt, surfaceY, swampDepth } from './layout.js';
 import { CARWASH_BOXES } from './carwash.js';
 import { towerName } from '../utils.js';
 import { SKYLINE_BOXES } from './city.js';
@@ -16,11 +16,14 @@ import { CarDoorAnim, makePlayerAvatar } from './carDoor.js';
 import { CarCrash } from './carCrash.js';
 import { TALK } from './speech.js';
 import { PlayerBody } from './playerBody.js';
+import { dachaFloor } from './boat.js';
 
 // o'yinchi modeli do'stlarda qanday ko'rinsa (friends.js), o'zida ham shunday bo'lsin
 const hashId = (id) => [...String(id ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 const EYE = 1.7;
+const SWIM_DEPTH = 1.25; // shundan chuqurda oyoq yerga tegmaydi — suziladi
+const FLOAT = 1.45; // suzayotganda oyoq suv sathidan shuncha pastda (ko'z suvdan ~25 sm yuqorida)
 const GRAVITY = 20;
 const JUMP_V = 6.8;
 const CAR_R = 1.7;
@@ -84,7 +87,7 @@ export class StreetMode {
 
   /** O'z tanasi va soyasi: piyoda yurganda ko'rinadi, mashinada/animatsiyada/dam olishda — yashirin */
   _updateBody(dt) {
-    if (!this.active || this.driving || this.anim || this.resting || this.ride) return this.body?.hide();
+    if (!this.active || this.driving || this.anim || this.resting || this.ride || this.swimming || this.boat) return this.body?.hide();
     if (!this.body) {
       if (!this.world.people?.ready) return;
       this.body = new PlayerBody(this.world.people, this._seed());
@@ -138,15 +141,55 @@ export class StreetMode {
     for (const b of this.world.oshxona?.boxes || []) boxes.push(b); // Sensey Oshxona: devorlar, peshtaxta, o'choqlar, stollar
     for (const b of this.world.gas?.boxes || []) boxes.push(b); // SENSEY OIL: kolonkalar orolchasi, narx ustuni, do'kon
     for (const b of this.world.beach?.boxes || []) boxes.push(b); // plyaj: shezlonglar, bar, minora, pirs panjarasi
+    for (const b of this.world.boats?.boxes || []) boxes.push(b); // SENSEY BOATS kioski, dachalar: uycha, shezlonglar
     for (const b of this.world.bus?.boxes || []) boxes.push(b); // avtobus bekatlari
     for (const b of this.world.metro?.boxes || []) boxes.push(b); // metro kirishlarining panjarasi
     this.boxes = boxes;
   }
 
-  /** Plyajda piyoda suvga kirib borish mumkin bo'lgan joy (sayoz suv yoki pirs ustida) */
+  /** Plyajda piyoda suvga kirib borish mumkin bo'lgan joy (suzish hududi — qalqovuchlargacha — yoki pirs ustida) */
   _onShore(x, z, r) {
     if (x < BEACH.x1 + r || x > BEACH.x2 - r) return false;
-    return z > FAR_SHORE - WADE + r || (Math.abs(x - PIER.x) < PIER.w / 2 - r && z > PIER.z1 + r);
+    return z > FAR_SHORE - SWIM + r || (Math.abs(x - PIER.x) < PIER.w / 2 - r && z > PIER.z1 + r);
+  }
+
+  _onPier(x, z, r = 0) {
+    return Math.abs(x - PIER.x) < PIER.w / 2 + r && z > PIER.z1 - r && z < FAR_SHORE + 2.5;
+  }
+
+  /** Plyaj oldidagi ko'lda suv chuqurligi (0 — quruqlik yoki pirs) */
+  waterDepth(x, z) {
+    if (this.world.metro?.under) return 0;
+    if (x < BEACH.x1 || x > BEACH.x2 || z >= FAR_SHORE || z < FAR_SHORE - SWIM - 2 || this._onPier(x, z)) return 0;
+    return Math.max(0, LAKE_Y - shoreY(z));
+  }
+
+  /** Pirs uchidagi narvon yonidami (suvdan chiqish uchun) */
+  _nearLadder() {
+    return this.swimming && Math.hypot(this.pos.x - (PIER.x + 1.2), this.pos.z - (PIER.z1 - 0.4)) < 1.8;
+  }
+
+  /** Suvga sho'ng'ish / suzish shalopi — WebAudio shovqini, fayl yuklanmaydi */
+  _splash(k = 1) {
+    if (this.audio && !this.audio.enabled) return;
+    try {
+      const ac = this.world.audioCtx();
+      const n = Math.floor(ac.sampleRate * 0.5);
+      const buf = ac.createBuffer(1, n, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.6);
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const f = ac.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 900 + 1400 * Math.min(1, k);
+      const g = ac.createGain();
+      g.gain.value = 0.12 + 0.3 * Math.min(1, k);
+      src.connect(f).connect(g).connect(ac.destination);
+      src.start();
+    } catch {
+      /* ovozsiz ham ishlayveradi */
+    }
   }
 
   /** Ko'prik ustidami (to'siqlar orasida) */
@@ -160,13 +203,19 @@ export class StreetMode {
     if (r > 1 && inHole(x, z, r - 0.4)) return true; // mashina metro zinasiga tushib ketmasin
     for (const b of this.boxes) if (x > b.x1 - r && x < b.x2 + r && z > b.z1 - r && z < b.z2 + r) return true;
     // ko'l: faqat ko'prik orqali o'tiladi (plyajda piyoda sayoz suvga va pirsga kirsa bo'ladi)
-    if (z > SHORE_Z - 2.4 - r && z < FAR_SHORE + 2 + r && !this.onBridge(x, z, r) && !(r < 0.6 && this._onShore(x, z, r))) return true;
+    if (z > SHORE_Z - 2.4 - r && z < FAR_SHORE + 2 + r && !this.onBridge(x, z, r) && !(r < 0.6 && (this._onShore(x, z, r) || this.world.boats?.onDeck(x, z, r)))) return true;
     return x < WORLD.x1 || x > WORLD.x2 || z < WORLD.z1 || z > WORLD.z2;
   }
 
   /** Piyoda oyog'i ostidagi sath: ko'chada — trotuar, yo'lak, maydon; metroda — yer osti poli va zinalar */
   floor(x, z) {
-    return this.world.metro?.floorAt(x, z) ?? surfaceY(x, z);
+    const m = this.world.metro?.floorAt(x, z);
+    if (m != null) return m;
+    const d = dachaFloor(x, z); // ko'ldagi dacha terassasi
+    if (d != null) return d;
+    const g = surfaceY(x, z);
+    // chuqur suvda odam suv ustida qalqib turadi: ko'zi suvdan biroz yuqorida
+    return this.waterDepth(x, z) > SWIM_DEPTH ? Math.max(g, LAKE_Y - FLOAT) : g;
   }
 
   _freeSpot(x, z, r) {
@@ -194,6 +243,7 @@ export class StreetMode {
     const spot = this._freeSpot(start.x, start.z, 0.4);
     this.pos.set(spot.x, this.floor(spot.x, spot.z), spot.z);
     this.vy = 0;
+    this.swimming = false;
     const dir = w.controls.target.clone().sub(w.camera.position).setY(0);
     this.yaw = dir.lengthSq() > 0.01 ? Math.atan2(-dir.x, -dir.z) : 0;
     this.pitch = 0;
@@ -229,6 +279,7 @@ export class StreetMode {
     if (this.resting) this._standUp();
     if (this.ride) this.ride.drop();
     if (this.driving) this.exitCar();
+    this.world.boats?.reset(); // qayiq ham qaytariladi
     this.audio?.setActive(false);
     this.active = false;
     this._updateBody(0);
@@ -257,6 +308,7 @@ export class StreetMode {
             active: true,
             driving: !!c,
             ride: this.ride ? this.ride.V.type : null, // avtobus yoki metro ichida
+            boat: this.world.boats?.state() || null, // qayiqda: nomi va tezligi
             under: !!this.world.metro?.under,
             speed: c ? Math.round(Math.abs(c.speed) * 3.6) : 0,
             car: c
@@ -295,6 +347,8 @@ export class StreetMode {
   areaName() {
     const { x, z } = this.pos;
     if (this.ride) return this.ride.V.area();
+    if (this.boat) return `Ko'l · ${this.world.boats.state()?.name || 'qayiq'} 🚤`;
+    if (dachaFloor(x, z) != null) return this.resting ? 'Suvdagi dacha · dam olish 🌅' : 'Suvdagi dacha';
     const sub = this.world.metro?.areaName(this.pos);
     if (sub) return sub;
     if (this.world.restaurant?.inside(x, z)) return 'SENSEY RESTAURANT';
@@ -324,6 +378,7 @@ export class StreetMode {
 
   // ─────────── boshqaruv ───────────
   look(dyaw, dpitch) {
+    if (this.boat) return this.world.boats.look(dyaw, dpitch);
     if (this.driving) {
       this.chaseYaw = THREE.MathUtils.clamp(this.chaseYaw + dyaw, -2.6, 2.6);
       return;
@@ -333,19 +388,33 @@ export class StreetMode {
   }
 
   jump() {
-    if (this.anim) return;
+    if (this.anim || this.boat) return;
     if (this.ride) return void (this.ride.seat && this.ride.interact());
     if (this.resting) return this._standUp();
     if (this.driving) {
       if (this.driving.y <= groundY(this.driving.x, this.driving.z) + 0.035) this.driving.vy = 5.5;
       return;
     }
+    if (this.swimming) return; // suvda sakrab bo'lmaydi
     if (this.pos.y <= this.floor(this.pos.x, this.pos.z) + 0.03) this.vy = JUMP_V;
+  }
+
+  /** Suvdan pirs narvoni orqali chiqish */
+  _climbLadder() {
+    this.swimming = false;
+    this.pos.set(PIER.x + 0.6, PIER.y, PIER.z1 + 1.3);
+    this.vy = 0;
+    this.yaw = Math.PI; // qirg'oqqa qarab
+    this._splash(0.35);
+    this.prompt = null;
+    this._place();
+    this.emit();
   }
 
   interact() {
     if (this.anim) return; // eshik animatsiyasi davomida — kutamiz
     if (this.ride) return this.ride.interact(); // avtobus, metro: o'tirish, turish, tushish
+    if (this.boat) return this.world.boats.leave(); // qayiqdan tushish (qirg'oq, pirs yoki dacha yonida)
     if (this.resting) return this._standUp();
     if (this.driving) {
       const c = this.driving;
@@ -369,6 +438,8 @@ export class StreetMode {
       else this.exitCar();
       return;
     }
+    if (this._nearLadder()) return this._climbLadder();
+    if (!this.swimming && this.world.boats?.interact(this.pos)) return; // qayiqqa chiqish yoki SENSEY BOATS kioski
     // ish: baliq ovida qarmoq tashlash/tortish; Sensey Oshxonada — buyurtma, pishirish, taom berish
     if (this.jobs.interact()) return;
     if (this.world.oshxona?.interact(this.pos)) return;
@@ -383,7 +454,7 @@ export class StreetMode {
     // yonidagi odam bilan gaplashish (boshqa amal taklif qilinmayotgan bo'lsa)
     if (this.prompt === TALK && this.world.speech.interact()) return;
     // Sohil plyaji: bo'sh shezlongga yotib dam olish
-    const bed = this.world.beach?.nearBed(this.pos);
+    const bed = this.world.beach?.nearBed(this.pos) || this.world.boats?.nearBed(this.pos);
     if (bed) return this._lieDown(bed);
     // Sensey Market (supermarket): aravacha, javondan mahsulot olish, kassa
     if (this.world.market?.interact()) return;
@@ -404,8 +475,8 @@ export class StreetMode {
   /** Shezlongga yotish: kamera yotgan odam ko'zi balandligiga tushadi, ko'lga qaraydi */
   _lieDown(bed) {
     bed.taken = 'player';
-    this.resting = { bed, eye: this.world.beach.bedEye(bed) };
-    this.pos.set(bed.x, 0, bed.z);
+    this.resting = { bed, eye: bed.eye || this.world.beach.bedEye(bed) };
+    this.pos.set(bed.x, bed.eye ? bed.eye.y - 1 : 0, bed.z);
     this.vy = 0;
     this.yaw = 0; // −z — ko'l tomonga
     this.pitch = -0.1;
@@ -494,6 +565,9 @@ export class StreetMode {
     if (this.driving || this.anim) return;
     if (this.ride) return this.world.hooks.onToast?.(this.ride.V.type === 'bus' ? '🚌 Avval avtobusdan tushing' : '🚇 Avval metrodan chiqing');
     if (this.world.metro?.under) return this.world.hooks.onToast?.("🚇 Metroda mashina chaqirib bo'lmaydi — avval ko'chaga chiqing");
+    if (this.swimming) return this.world.hooks.onToast?.('🏊 Avval suvdan chiqing — qirg\'oqqa suzing');
+    if (this.boat) return this.world.hooks.onToast?.("🚤 Avval qayiqdan tushing — qirg'oq yoki pirs yoniga boring (E)");
+    if (dachaFloor(this.pos.x, this.pos.z) != null) return this.world.hooks.onToast?.("🏝 Dachaga mashina kelolmaydi — qayiqda qirg'oqqa boring");
     if (this.resting) this._standUp();
     if (!this.world.traffic.ready) return this.world.hooks.onToast?.('Mashina modeli hali yuklanmoqda…');
     const rx = Math.cos(this.yaw),
@@ -657,7 +731,8 @@ export class StreetMode {
       }
       return;
     }
-    if (this.driving) this._updateCar(dt);
+    if (this.boat) this.world.boats.drive(dt, this._input()); // qayiqda: suvda suzish, kamera orqada
+    else if (this.driving) this._updateCar(dt);
     else if (!this.ride) this._updateWalk(dt); // avtobus va metroda — updateRide (transport siljigandan keyin)
     this._updateBody(dt);
     this.crash.update(dt, this.driving);
@@ -667,9 +742,9 @@ export class StreetMode {
     this.audio?.update(dt, this);
     // hayot simulyatori: to'qlik va energiya o'yin davomida kamayadi
     this.world.life?.update(dt, {
-      running: !this.driving && this._running,
-      moving: !this.driving && this._moving,
-      driving: !!this.driving,
+      running: !this.driving && !this.boat && this._running,
+      moving: !this.driving && !this.boat && this._moving,
+      driving: !!this.driving || !!this.boat,
       resting: !!this.resting || !!this.ride?.seat,
       working: !!this.world.oshxona?.shift || !!this.jobs.job,
     });
@@ -730,9 +805,25 @@ export class StreetMode {
     }
     const ground0 = this.floor(this.pos.x, this.pos.z);
     const onGround = this.pos.y <= ground0 + 0.02;
+    // plyajda: chuqur suvda suziladi (oyoq tubga tegmaydi), sayozda — suv ichida sekin yuriladi
+    const depth = this.waterDepth(this.pos.x, this.pos.z);
+    const swim = depth > SWIM_DEPTH && this.pos.y < LAKE_Y - 0.6;
+    if (swim !== !!this.swimming) {
+      this.swimming = swim;
+      if (swim) {
+        this._splash(Math.min(1, Math.max(0.3, -(this._fallV || 0) / 8)));
+        if (!this._swimTold) {
+          this._swimTold = true;
+          this.world.hooks.onToast?.("🏊 Suzyapsiz! W — oldinga, Shift — tezroq. Pirs uchidagi narvondan E bilan chiqasiz");
+        }
+      }
+    }
+    this._fallV = this.vy;
     if (f || s) {
-      // botqoqda suv ichida sekinroq yuriladi
-      const wade = 1 - 0.55 * Math.min(1, swampDepth(this.pos.x, this.pos.z) / 0.4);
+      // botqoqda va plyajning sayoz suvida sekinroq yuriladi; suzish — yurishdan sekin, Shift bilan tezroq
+      let wade = 1 - 0.55 * Math.min(1, swampDepth(this.pos.x, this.pos.z) / 0.4);
+      if (swim) wade = 0.62;
+      else if (depth > 0.25) wade *= 1 - 0.45 * Math.min(1, (depth - 0.25) / 0.9);
       // hayot simulyatori: charchaganda yugurib bo'lmaydi, butunlay holdan toyganda sekin yuriladi
       const life = this.world.life;
       const run = k.has('shift') && (!life || life.canRun());
@@ -767,10 +858,16 @@ export class StreetMode {
         !osh?.hit(x, z, this.pos.x, this.pos.z) &&
         !this.world.crowd.hit(x, z, this.pos.x, this.pos.z, this.pos.y) &&
         (inBus || !this.world.bus?.blocks(x, z)) &&
+        !(swim && this._onPier(x, z, 0.3)) && // suvdan pirsga faqat narvon bilan chiqiladi
         !this.world.market?.blocks(x, z); // aravacha javonga tiralmasin, to'lanmagan xarid bilan chiqilmasin
       if (free(this.pos.x + mx, this.pos.z)) this.pos.x += mx;
       if (free(this.pos.x, this.pos.z + mz)) this.pos.z += mz;
-      if (onGround) this.bob += dt * (this._running ? 14 : 9) * Math.max(0.5, mag);
+      if (onGround) this.bob += dt * (swim ? 3.2 : this._running ? 14 : 9) * Math.max(0.5, mag);
+      // suzayotganda vaqti-vaqti bilan qo'l bilan suvni urish shovqini
+      if (swim && (this._strokeT = (this._strokeT || 0) - dt) <= 0) {
+        this._strokeT = this._running ? 0.55 : 0.9;
+        this._splash(0.12);
+      }
     }
     // sakrash va tortishish kuchi (ko'prik qiyaligida yer sathi balandroq)
     const ground = this.floor(this.pos.x, this.pos.z);
@@ -799,6 +896,7 @@ export class StreetMode {
     const bus = sub ? null : this.world.bus?.prompt(this.pos) || null; // ochiq eshik oldida — chiqish, bekatda — vaqt
     const go = sub || (this.world.bus?._target ? bus : null);
     const prompt =
+      (this._nearLadder() ? 'E — narvondan pirsga chiqish' : null) ||
       this.jobs.prompt() ||
       this.world.oshxona?.prompt(this.pos) ||
       go ||
@@ -806,7 +904,7 @@ export class StreetMode {
         ? "E — mashinaga o'tirish"
         : this._nearDoor
           ? `E — ichkariga kirish: ${this._nearDoor.entry.property.title}`
-          : this.world.market?.prompt() || this.world.beach?.prompt(this.pos) || this.world.mall?.prompt(this.pos) || this.world.restaurant?.prompt(this.pos) || this.world.speech?.prompt() || bus);
+          : this.world.market?.prompt() || (!this.swimming && this.world.boats?.prompt(this.pos)) || this.world.beach?.prompt(this.pos) || this.world.mall?.prompt(this.pos) || this.world.restaurant?.prompt(this.pos) || this.world.speech?.prompt() || bus);
     if (prompt !== this.prompt) {
       this.prompt = prompt;
       this.emit();
@@ -825,7 +923,12 @@ export class StreetMode {
       return;
     }
     const ground = this.floor(this.pos.x, this.pos.z);
-    const bob = this.pos.y > ground + 0.06 ? 0 : Math.sin(this.bob) * 0.035;
+    // suvda: to'lqinda yengil chayqalish va qo'l urganda bosh ko'tarilib-tushishi
+    const bob = this.swimming
+      ? Math.sin(performance.now() / 620) * 0.045 + Math.sin(this.bob) * 0.05
+      : this.pos.y > ground + 0.06
+        ? 0
+        : Math.sin(this.bob) * 0.035;
     cam.position.set(this.pos.x, this.pos.y + EYE + bob, this.pos.z);
     cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
     // soya xaritasi kamera qaragan tomonga suriladi: oldinda tiniqroq va uzoqroqqacha

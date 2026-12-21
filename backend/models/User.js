@@ -32,6 +32,7 @@ const userSchema = new mongoose.Schema(
     inventory: { type: Map, of: Number, default: {} },
     wardrobe: { type: [String], default: [] },
     outfit: { type: String, default: '' },
+    boats: { type: [String], default: [] }, // sotib olingan qayiqlar (rules.js → BOATS)
     fedUntil: { type: Date },
     // jarimalar: oxirgi jarima vaqti (takroriy so'rovlardan himoya) va jami to'langan
     lastFineAt: { type: Date },

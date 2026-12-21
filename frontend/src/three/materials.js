@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { tex, texN } from './textures.js';
 import { addGroundLight, groundLit } from './groundLight.js';
+import { FAR_SHORE, SHORE_Z } from './layout.js';
 
 const lib = new Map();
 const std = (o) => new THREE.MeshStandardMaterial(o);
@@ -64,6 +65,55 @@ function macro(m, kind) {
     addGroundLight(sh); // kechasi: ko'cha chiroqlari va faralar nuri
   };
   m.customProgramCacheKey = () => 'macro-' + kind;
+  return m;
+}
+
+/**
+ * Ko'l suvi: to'lqinlar ikki qavat (katta sekin to'lqin + mayda tez jimirlash, turli yo'nalishda) — tekstura takrori
+ * ko'rinmaydi va suv "tirik" ko'rinadi. Qirg'oq yonida suv sayoz: tiniq feruza, chuqurlashgan sari to'q ko'k.
+ * Qirg'oqda — mayin ko'pik chizig'i. Hammasi bitta shader ichida, qo'shimcha chizishsiz (telefonda ham yengil).
+ */
+const WAVE_T = { value: 0 };
+function lake(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uWaveT = WAVE_T;
+    sh.uniforms.uShores = { value: new THREE.Vector2(SHORE_Z, FAR_SHORE) };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 wP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nwP = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 wP;\nuniform float uWaveT;\nuniform vec2 uShores;')
+      .replace(
+        '#include <normal_fragment_maps>',
+        THREE.ShaderChunk.normal_fragment_maps.replace(
+          'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+          `vec3 mapN = texture2D( normalMap, wP * 0.031 + vec2( uWaveT * 0.011, uWaveT * 0.006 ) ).xyz * 2.0 - 1.0;
+          vec3 mapN2 = texture2D( normalMap, wP * 0.083 + vec2( uWaveT * -0.019, uWaveT * 0.024 ) ).xyz * 2.0 - 1.0;
+          vec3 mapN3 = texture2D( normalMap, wP * 0.0067 + vec2( uWaveT * 0.0021, uWaveT * -0.0013 ) ).xyz * 2.0 - 1.0;
+          mapN = normalize( vec3( mapN.xy + mapN2.xy * 0.75 + mapN3.xy * 0.9, mapN.z * mapN2.z * mapN3.z ) );`
+        )
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float shoreD = min( abs( wP.y - uShores.x ), abs( wP.y - uShores.y ) );
+        float shallow = 1.0 - smoothstep( 2.0, 34.0, shoreD );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.16, 0.5, 0.52 ), shallow * 0.75 );
+        float foam = ( 1.0 - smoothstep( 0.0, 1.6 + 0.6 * sin( wP.x * 0.21 + uWaveT * 1.3 ), shoreD ) ) * ( 0.55 + 0.45 * sin( wP.x * 0.9 - uWaveT * 2.1 ) );`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix( roughnessFactor, 0.6, foam );`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        metalnessFactor *= 1.0 - shallow * 0.55 - foam;
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.85, 0.9, 0.9 ), foam * 0.7 );`
+      );
+  };
+  m.customProgramCacheKey = () => 'lake-v1';
   return m;
 }
 
@@ -147,15 +197,17 @@ const DEFS = {
   carLight: () => night(std({ color: 0xfff6e6, emissive: 0xfff1d6, emissiveIntensity: 0, roughness: 0.2 }), 8),
   carTail: () => night(std({ color: 0x5a0a0a, emissive: 0xff2a1a, emissiveIntensity: 0.2, roughness: 0.3 }), 4),
   seaWater: () =>
-    std({
-      color: 0x2c5d70,
-      roughness: 0.035,
-      metalness: 0.55,
-      normalMap: tex('waterNormals', 18),
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      envMapIntensity: 1.3,
-      userData: { noCast: true, scroll: 0.008 },
-    }),
+    lake(
+      std({
+        color: 0x24546a,
+        roughness: 0.035,
+        metalness: 0.55,
+        normalMap: tex('waterNormals', 18),
+        normalScale: new THREE.Vector2(0.42, 0.42),
+        envMapIntensity: 1.3,
+        userData: { noCast: true },
+      })
+    ),
   sand: () => groundLit(std({ color: 0xd7c7a6, map: tex('concrete', 5), roughness: 1 })),
   trunk: () => std({ color: 0x7d6c5b, map: tex('bark', 0.55, 0.8), normalMap: texN('bark', 0.55, 0.8), roughness: 0.95 }),
   leaves: () =>
@@ -344,12 +396,9 @@ export function setInteriorEnv(v) {
 
 /** Suv materiallarining normal xaritasini harakatlantirish */
 export function animateMaterials(t) {
-  for (const key of ['poolWater', 'seaWater']) {
-    const m = lib.get(key);
-    if (!m || !m.normalMap) continue;
-    const s = m.userData.scroll;
-    m.normalMap.offset.set(t * s, t * s * 0.6);
-  }
+  WAVE_T.value = t; // ko'l to'lqinlari (lake)
+  const m = lib.get('poolWater');
+  if (m?.normalMap) m.normalMap.offset.set(t * m.userData.scroll, t * m.userData.scroll * 0.6);
 }
 
 export function hasMat(key) {

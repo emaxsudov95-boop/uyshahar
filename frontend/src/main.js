@@ -14,10 +14,11 @@ import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
 import { setupInstall } from './ui/install.js';
 import { FISH, FOODS, MEALS, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
-import { fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
+import { boatDialog, fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
 import { touchControls } from './ui/touch.js';
 import { marketHud, receiptDialog } from './ui/market.js';
 import { coachPanel } from './ui/coach.js';
+import { fpsMeter } from './ui/fps.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
 
@@ -799,6 +800,7 @@ let minimap = null; // o'yin xaritasi (ko'chada burchakda turadi)
 let touchUI = null; // telefon/planshet uchun sensorli boshqaruv
 let marketUI = null; // Sensey Market: aravacha ro'yxati va kassa cheki
 let coachUI = null; // birinchi ko'chaga chiqishdagi 3 qadamli yo'riqnoma
+let fpsUI = null; // Tab — FPS ko'rsatkichi
 world = new World(document.getElementById('scene'), pins, {
   onSelect: (p) => actions.select(p._id),
   onHover: () => {},
@@ -878,6 +880,27 @@ world = new World(document.getElementById('scene'), pins, {
     } catch (e) {
       if (e?.response?.status !== 429) toast(errMsg(e), 'error');
     }
+  },
+  // SENSEY BOATS kioski: o'z qayig'i (bepul), ijara yoki sotib olish → qayiq pirs yonida suvga tushadi
+  onBoatShop() {
+    const s = store.get();
+    const guest = !s.user || s.offline;
+    boatDialog({ owned: s.game?.boats || [], guest, balance: s.game?.balance }, async (id, mode) => {
+      if (guest || mode === 'own') {
+        world.boats.launch(id, false);
+        return true;
+      }
+      try {
+        const res = await Game.boat(id, mode);
+        store.set({ game: { ...store.get().game, ...res } });
+        topbar.flashWallet(false);
+        if (mode === 'buy') toast(`🎉 Tabriklaymiz! Endi bu qayiq sizniki — SENSEY BOATS kioskida istalgan payt bepul minasiz`, 'success');
+        world.boats.launch(id, mode === 'rent');
+        return true;
+      } catch (e) {
+        return errMsg(e);
+      }
+    });
   },
   onService(car) {
     const s = store.get();
@@ -1043,6 +1066,8 @@ marketUI = marketHud({ removeLast: () => world.market.removeLast() });
 app.append(marketUI.el);
 coachUI = coachPanel(world);
 app.append(coachUI.el);
+fpsUI = fpsMeter(world.engine); // Tab — FPS
+document.body.append(fpsUI.el);
 
 function updateModelChip(p = progress) {
   if (p.total && p.loaded >= p.total) {

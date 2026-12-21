@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { Builder } from './builder.js';
 import { matVariant } from './materials.js';
-import { BEACH, FAR_SHORE, PIER, WADE, shoreY } from './layout.js';
+import { BEACH, FAR_SHORE, PIER, SWIM, shoreY } from './layout.js';
 import { makePlayerAvatar, poseAvatar } from './carDoor.js';
 import { attachTo, findBone } from './restaurant.js';
 import { rng } from './textures.js';
@@ -940,7 +940,7 @@ export class Beach {
   // ─────────── o'yinchi bilan aloqa ───────────
   inside(x, z) {
     if (x < BEACH.x1 || x > BEACH.x2 || z > BEACH.z2) return false;
-    if (z > FAR_SHORE - WADE - 1) return true;
+    if (z > FAR_SHORE - SWIM - 1) return true; // qalqovuchlargacha — suzish hududi
     return Math.abs(x - PIER.x) < PIER.w && z > PIER.z1;
   }
   zoneName(x, z) {
