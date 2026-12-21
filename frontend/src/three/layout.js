@@ -83,21 +83,26 @@ export const STREETS_X = ["Bobur ko'chasi", "Furqat ko'chasi", "Muqimiy ko'chasi
 // ─── Yangi shahar (g'arbda): ko'p qavatli uylar, markaziy maydon, park va stadion ───
 // Bu yerdagi uylar sotilmaydi (uchastka raqamlari bazadagi uylarga bog'langan). ROADS_X indekslari o'zgarmasin —
 // g'arbdagi yo'llar alohida ro'yxatda. Shahar bilan uchta katta yo'l bog'laydi (Amir Temur, Mustaqillik, Sohil).
-export const WEST_X = [-600, -680, -760, -840, -920];
-export const STREETS_W = ["Stadion ko'chasi", "Chilonzor ko'chasi", "Yangi shahar shoh ko'chasi", "Bunyodkor ko'chasi", "G'arbiy ko'cha"];
+export const WEST_X = [-600, -680, -760, -840, -920, -1000];
+export const STREETS_W = ["Stadion ko'chasi", "Chilonzor ko'chasi", "Yangi shahar shoh ko'chasi", "Bunyodkor ko'chasi", "G'arbiy ko'cha", "Zarafshon ko'chasi"];
 export const WEST_EDGE = { x1: WEST_X[WEST_X.length - 1] - ROAD_W / 2, x2: WEST_X[0] + ROAD_W / 2 };
 /** Shahar bilan yangi tumanni bog'laydigan yo'llar (z) */
 export const LINK_Z = [-40, 40, 120];
 // type: square — markaziy maydon (metro), park — bog', towers/flats — ko'p qavatli uylar, school — maktab, mall — savdo markazi
+// 5-ustun (x = −960, Zarafshon ko'chasi bo'yida) keyin qo'shildi: Sensey bozori, kasalxona va yangi uylar
 const WT = [
-  ['flats', 'towers', 'flats', 'towers'],
-  ['towers', 'flats', 'school', 'flats'],
-  ['flats', 'square', 'towers', 'park'],
-  ['towers', 'flats', 'plaza', 'flats'],
+  ['flats', 'towers', 'flats', 'towers', 'towers'],
+  ['towers', 'flats', 'school', 'flats', 'bazaar'],
+  ['flats', 'square', 'towers', 'park', 'hospital'],
+  ['towers', 'flats', 'plaza', 'flats', 'flats'],
 ];
 export const WEST_BLOCKS = [];
-WT.forEach((row, r) => row.forEach((type, c) => WEST_BLOCKS.push({ x: -640 - c * S, z: (r - 2) * S, type, i: r * 4 + c })));
-MAHALLAS.push({ id: 'yangishahar', name: 'Yangi shahar', color: '#7fd0d8', x1: -11.5 * S, x2: -7.5 * S, z1: -2.5 * S, z2: 1.5 * S, west: true });
+// i — bino ranglari uchun raqam: eski 16 kvartalniki o'zgarmasin
+WT.forEach((row, r) => row.forEach((type, c) => WEST_BLOCKS.push({ x: -640 - c * S, z: (r - 2) * S, type, i: c < 4 ? r * 4 + c : 16 + r })));
+MAHALLAS.push({ id: 'yangishahar', name: 'Yangi shahar', color: '#7fd0d8', x1: -12.5 * S, x2: -7.5 * S, z1: -2.5 * S, z2: 1.5 * S, west: true });
+/** Sensey bozori va kasalxona (taksi manzillari, missiyalar uchun) */
+export const BAZAAR = WEST_BLOCKS.find((b) => b.type === 'bazaar');
+export const HOSPITAL = WEST_BLOCKS.find((b) => b.type === 'hospital');
 /** Stadion (shahar va yangi tuman orasida): yarim o'qlari a×b, maydon pw×pd */
 export const STADIUM = { x: -482, z: -124, a: 66, b: 48, pw: 88, pd: 56, plaza: { x1: -556, x2: -408, z1: -74, z2: -53 } };
 
@@ -424,7 +429,7 @@ export function groundY(x, z) {
 }
 
 /** Yangi tumandagi kvartal ichining sathi (turiga qarab) */
-export const WEST_YARD = { square: 0.15, plaza: 0.15, park: 0.02, flats: 0.05, towers: 0.05, school: 0.05 };
+export const WEST_YARD = { square: 0.15, plaza: 0.15, park: 0.02, flats: 0.05, towers: 0.05, school: 0.05, bazaar: 0.15, hospital: 0.05 };
 
 /**
  * Piyoda oyog'i ostidagi haqiqiy sath: trotuar, bog' yo'lagi, tosh maydon (groundY — faqat yo'l va yer relyefi:
@@ -567,6 +572,8 @@ export function carLoops() {
     [W[4], Z[2], W[2], Z[4], 2],
     [W[2], Z[2], X[6], Z[3], 5],
     [W[3], Z[2], X[2], Z[4], 4],
+    [W[5], Z[0], W[3], Z[4], 3], // Zarafshon ko'chasi
+    [W[5], Z[1], W[4], Z[3], 2],
   ].forEach(([x1, z1, x2, z2, n], i) => {
     for (const cw of [true, false]) loops.push({ x1, z1, x2, z2, cw, lane: (i + (cw ? 0 : 1)) % 2, n });
   });

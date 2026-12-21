@@ -4,7 +4,7 @@
 // GTA'dagidek: Space — safarni o'tkazib yuborish (ekran qorayib, darhol manzilda bo'lasiz).
 import * as THREE from 'three';
 import {
-  BEACH, BUSINESS_AREA, CARWASH, EDGE_S, MALL, OSHXONA, RACE, RESTAURANT, ROADS_X, ROADS_Z, STADIUM, TOWER,
+  BAZAAR, BEACH, BUSINESS_AREA, CARWASH, HOSPITAL, EDGE_S, MALL, OSHXONA, RACE, RESTAURANT, ROADS_X, ROADS_Z, STADIUM, TOWER,
   VILLAGE_ROADS_X, VILLAGE_ROADS_Z, groundY,
 } from './layout.js';
 import { KIOSK } from './boat.js';
@@ -44,6 +44,8 @@ export function cabPlaces(world) {
     { id: 'wash', icon: '🧽', name: 'Car Wash va AZS', x: CARWASH.x, z: EDGE_S + 3 },
     { id: 'biz', icon: '🏢', name: 'Biznes markaz', x: (BUSINESS_AREA.x1 + BUSINESS_AREA.x2) / 2, z: (BUSINESS_AREA.z1 + BUSINESS_AREA.z2) / 2 },
     { id: 'arena', icon: '🏟', name: 'Sensey Arena', x: (STADIUM.plaza.x1 + STADIUM.plaza.x2) / 2, z: STADIUM.plaza.z2 + 4 },
+    { id: 'bazaar', icon: '🍉', name: 'Sensey Bozori', x: BAZAAR.x + 29, z: BAZAAR.z },
+    { id: 'hospital', icon: '🏥', name: 'Sensey Shifoxonasi', x: HOSPITAL.x + 29, z: HOSPITAL.z },
     { id: 'race', icon: '🏁', name: 'Poyga trassasi', x: RACE.cx, z: RACE.cz + RACE.r + 16 },
     { id: 'beach', icon: '🏖', name: 'Sohil plyaji', x: (BEACH.x1 + BEACH.x2) / 2, z: BEACH.z1 + 14 },
     { id: 'boats', icon: '🚤', name: 'SENSEY BOATS (pirs)', x: KIOSK.x, z: KIOSK.z - 4 },

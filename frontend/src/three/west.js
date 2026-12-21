@@ -28,7 +28,7 @@ export function buildWest(b, trees, r) {
   for (const bl of WEST_BLOCKS) {
     const y = WEST_YARD[bl.type];
     const h = PLOT_W / 2;
-    const key = bl.type === 'square' ? 'stoneSlabs' : bl.type === 'plaza' ? 'pavers' : 'lawn';
+    const key = bl.type === 'square' ? 'stoneSlabs' : bl.type === 'plaza' || bl.type === 'bazaar' ? 'pavers' : 'lawn';
     b.ground(key, bl.x - h, bl.x + h, bl.z - h, bl.z + h, y, y > 0.1 ? y : 0, HOLES);
     BLOCK[bl.type](b, trees, r, bl, y);
   }
@@ -364,6 +364,136 @@ const BLOCK = {
       trees.add('palm', X + s * 6, Z + 22, 0.8, y);
       yardLamp(b, X + s * 8, Z + 10, y);
     }
+  },
+  bazaar(b, trees, r, bl, y) {
+    // SENSEY BOZORI: o'rtada ko'k gumbazli savdo zali, atrofida soyabonli rastalar (meva, sabzavot, non, ziravor)
+    const X = bl.x,
+      Z = bl.z;
+    const sand = matVariant('panelWall', 0xead6ae);
+    const blue = matVariant('trimWhite', 0x1f78b8, { roughness: 0.35, metalness: 0.15 });
+    const teal = matVariant('trimWhite', 0x2aa198, { roughness: 0.4 });
+    const gold = matVariant('trimWhite', 0xd2a548, { roughness: 0.28, metalness: 0.8 });
+    // zal: sakkiz qirrali devor, naqshli kamar, gumbaz, chiroqcha
+    b.add(new THREE.CylinderGeometry(9, 9.3, 7, 8), sand, { x: X, y: y + 3.5, z: Z, ry: Math.PI / 8 });
+    b.add(new THREE.CylinderGeometry(9.5, 9.5, 0.6, 8), teal, { x: X, y: y + 7.1, z: Z, ry: Math.PI / 8 });
+    b.add(new THREE.CylinderGeometry(7.6, 8.2, 1.6, 24), sand, { x: X, y: y + 8.2, z: Z });
+    b.add(new THREE.SphereGeometry(7.6, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2), blue, { x: X, y: y + 9, z: Z });
+    b.cyl(teal, 0.9, 1.1, 1.6, X, y + 17.3, Z, 12);
+    b.sphere(gold, 0.7, X, y + 18.6, Z, { seg: 14, segY: 10 });
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2,
+        cx = X + Math.sin(a) * 8.7,
+        cz = Z + Math.cos(a) * 8.7;
+      // kamarli kirish: qora o'yiq, ustida ko'k ramka
+      b.box('doorDark', 3.2, 3.8, 1.2, cx, y + 1.9, cz, a);
+      b.box(blue, 4.2, 0.6, 1.3, cx, y + 4.3, cz, a);
+    }
+    box(X - 8.6, X + 8.6, Z - 8.6, Z + 8.6);
+    const sign = canvasMat(1024, 160, (g, w, h) => {
+      g.fillStyle = '#123b5c';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#d2a548';
+      g.lineWidth = 8;
+      g.strokeRect(10, 10, w - 20, h - 20);
+      g.fillStyle = '#ffe6a8';
+      g.font = '800 92px Manrope, "Segoe UI", Arial, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('SENSEY BOZORI', w / 2, h / 2 + 4, w - 60);
+    }, 0.7);
+    for (const s of [-1, 1]) b.add(new THREE.PlaneGeometry(9, 1.4), sign, { x: X, y: y + 5.6, z: Z + s * 9.05, ry: s > 0 ? 0 : Math.PI, ownUV: true });
+    // rastalar: zal atrofida halqa (to'rt yo'lakni ochiq qoldirib)
+    const AWN = [0xd83a34, 0x2f8f4e, 0xf0b429, 0x2f74c0, 0xe07a2f, 0x8a3fb0];
+    const GOODS = [
+      [0x2f9e44, 0.34, 3], // tarvuz
+      [0xf2c94c, 0.3, 4], // qovun
+      [0xc0262d, 0.1, 14], // anor
+      [0xe6492d, 0.09, 16], // pomidor
+      [0xf28c28, 0.085, 16], // apelsin
+      [0x8bc34a, 0.08, 18], // olma
+      [0xd9a066, 0.16, 6], // non
+      [0x7b3f1d, 0.05, 30], // ziravor/mayiz
+    ];
+    let n = 0;
+    // har chorakda 3 ta rasta — x va z o'qlari bo'ylab kirish yo'laklari ochiq qoladi
+    for (let k = 0; k < 12; k++) {
+      const a = Math.floor(k / 3) * (Math.PI / 2) + ((k % 3) + 1) * (Math.PI / 8);
+      const R = 17.5,
+        cx = X + Math.sin(a) * R,
+        cz = Z + Math.cos(a) * R;
+      const ry = a + Math.PI; // rasta o'rtaga qaraydi
+      const awn = matVariant('trimWhite', AWN[n % AWN.length], { roughness: 0.8 });
+      b.push(cx, y, cz, ry);
+      b.box('deckWood', 3.4, 0.9, 1.3, 0, 0.45, 0);
+      for (const sx of [-1.6, 1.6]) for (const sz of [-0.6, 1.4]) b.box('lampPole', 0.07, 2.7, 0.07, sx, 1.35, sz);
+      b.box(awn, 3.8, 0.08, 2.6, 0, 2.65, 0.4, 0, { rx: -0.22 });
+      b.box('trimWhite', 3.8, 0.24, 0.04, 0, 2.45, 1.7);
+      const [col, rad, cnt] = GOODS[n % GOODS.length];
+      const gm = matVariant('trimWhite', col, { roughness: 0.6 });
+      for (let q = 0; q < cnt; q++) {
+        const px = -1.4 + ((q * 0.618) % 1) * 2.8,
+          pz = -0.4 + ((q * 0.371) % 1) * 0.8;
+        b.sphere(gm, rad, px, 0.9 + rad + (q % 3) * rad * 0.6, pz, { seg: 8, segY: 6 });
+      }
+      b.pop();
+      box(cx - 2, cx + 2, cz - 2, cz + 2);
+      n++;
+    }
+    // chetlarda daraxt, skameyka, chiroq
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      trees.add('round', X + sx * 23.5, Z + sz * 23.5, 0.95, y);
+      bench(b, X + sx * 24, y, Z + sz * 15, (sx * Math.PI) / 2);
+      yardLamp(b, X + sx * 11, Z + sz * 11, y);
+    }
+  },
+  hospital(b, trees, r, bl, y) {
+    // SENSEY SHIFOXONASI: oq bino, qizil xoch, tez yordam kirishi va vertolyot maydonchasi
+    const X = bl.x,
+      Z = bl.z;
+    const white = matVariant('panelWall', 0xf4f6f8);
+    const red = matVariant('trimWhite', 0xd8262e, { roughness: 0.5 });
+    walls(b, white, 40, 15, 14, X, y + 0.6, Z - 12);
+    walls(b, white, 14, 9, 16, X - 13, y + 0.6, Z + 3);
+    b.box('concreteDark', 40.4, 0.7, 14.4, X, y + 0.35, Z - 12);
+    b.box('glassCityLit', 40.1, 1.2, 14.1, X, y + 4.2, Z - 12);
+    b.box('glassCityLit', 40.1, 1.2, 14.1, X, y + 10.2, Z - 12);
+    b.box(red, 40.6, 0.5, 14.6, X, y + 15.8, Z - 12);
+    b.box('roofFlat', 40, 0.2, 14, X, y + 16, Z - 12);
+    b.box('roofFlat', 14, 0.2, 16, X - 13, y + 9.7, Z + 3);
+    box(X - 20.2, X + 20.2, Z - 19.2, Z - 4.8);
+    box(X - 20.2, X - 5.8, Z - 5, Z + 11.2);
+    // qizil xoch (old va tom ustida yonadi)
+    const cross = new THREE.MeshBasicMaterial({ color: 0xff3038, toneMapped: false });
+    cross.userData.noCast = true;
+    for (const [w, h] of [[1.0, 3.4], [3.4, 1.0]]) b.box(cross, w, h, 0.12, X + 12, y + 12.5, Z - 4.9);
+    const sign = canvasMat(1024, 128, (g, w, h) => {
+      g.fillStyle = '#ffffff';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#d8262e';
+      g.font = '800 78px Manrope, "Segoe UI", Arial, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('SENSEY SHIFOXONASI', w / 2, h / 2 + 4, w - 50);
+    }, 0.5);
+    b.add(new THREE.PlaneGeometry(16, 2), sign, { x: X - 4, y: y + 13.2, z: Z - 4.88, ownUV: true });
+    // tez yordam kirishi: soyabon, eshik, ikki mashina joyi
+    b.box(red, 12, 0.4, 5, X + 8, y + 4.0, Z - 2.3);
+    for (const sx of [-5.6, 5.6]) b.box('lampPole', 0.18, 4, 0.18, X + 8 + sx, y + 2, Z + 0.1);
+    b.box('doorDark', 4, 2.8, 0.15, X + 8, y + 1.6, Z - 4.85);
+    b.box('glassCityLit', 3.8, 2.6, 0.17, X + 8, y + 1.6, Z - 4.83);
+    parkingRow(b, X + 10, Z + 6, 5, y);
+    // tomdagi vertolyot maydonchasi
+    b.add(new THREE.CylinderGeometry(5.5, 5.5, 0.25, 32), 'concreteDark', { x: X + 8, y: y + 16.2, z: Z - 12 });
+    b.add(new THREE.RingGeometry(3.6, 4.0, 32), 'roadLine', { x: X + 8, y: y + 16.34, z: Z - 12, rx: -Math.PI / 2 });
+    for (const [w, d, dx] of [[0.5, 3, -1], [0.5, 3, 1], [2, 0.5, 0]]) b.flat('roadLine', w, d, X + 8 + dx * 0.9, y + 16.35, Z - 12);
+    // bog': skameyka va daraxtlar
+    for (const s of [-1, 1]) {
+      trees.add('round', X + 2 + s * 4, Z + 18, 0.9, 0);
+      bench(b, X + 2 + s * 4, y, Z + 14.5, Math.PI);
+      trees.add('tall', X + 22, Z + s * 9, 0.8, 0);
+    }
+    yardLamp(b, X + 2, Z + 10, y);
+    yardLamp(b, X + 18, Z + 14, y);
   },
 };
 
