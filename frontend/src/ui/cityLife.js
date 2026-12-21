@@ -175,6 +175,28 @@ export function boatDialog({ owned = [], guest = false, balance = null }, onPick
   return m;
 }
 
+// ─────────────────────────── Sensey Arena: kirish ───────────────────────────
+/** Stadion eshigi: tomoshabin bo'lish yoki maydonga tushib o'ynash. onPick('watch' | 'play') */
+export function arenaDialog(onPick) {
+  const body = h(`<div class="p-7">
+    <div class="text-[11px] uppercase tracking-[0.22em] text-sand-300">Sensey Arena · Kirish</div>
+    <h3 class="font-serif text-[30px] leading-tight pr-8">⚽ Bugun o'yin bor!</h3>
+    <div class="text-[11px] text-mute mt-1">Ko'klar 🆚 Qizillar · 5 daqiqalik o'yin, tribunalar to'la</div>
+    <div class="space-y-2 mt-4">
+      <button data-w class="w-full glass-light rounded-2xl p-3.5 flex items-center gap-3 text-left hover:bg-white/10 transition">
+        <div class="text-3xl">🎟</div><div><div class="font-semibold text-sm">Tribunada tomosha qilish</div>
+        <div class="text-[11px] text-mute">O'rindiqqa o'tirasiz, kamera to'pni kuzatadi · sichqoncha — atrofga qarash</div></div></button>
+      <button data-p class="w-full glass-light rounded-2xl p-3.5 flex items-center gap-3 text-left hover:bg-white/10 transition">
+        <div class="text-3xl">👟</div><div><div class="font-semibold text-sm">Maydonga tushib o'ynash</div>
+        <div class="text-[11px] text-mute">Ko'klar jamoasida: yugurib to'pni olib yurasiz, E — tepish (qaragan tomonga), Shift — kuchli zarba</div></div></button>
+    </div>
+  </div>`);
+  const m = modal(body, { width: 'max-w-md' });
+  body.querySelector('[data-w]').onclick = () => (m.close(), onPick('watch'));
+  body.querySelector('[data-p]').onclick = () => (m.close(), onPick('play'));
+  return m;
+}
+
 // ─────────────────────────── Sensey Oshxona: olib ketish ───────────────────────────
 /** Tayyor ovqat sotib olib yeyish (to'qlik va energiya). onPick(id) — Promise (true bo'lsa yopiladi) */
 export function mealDialog({ guest = false, balance = null, life = null }, onPick) {

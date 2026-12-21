@@ -91,7 +91,7 @@ export class StreetMode {
 
   /** O'z tanasi va soyasi: piyoda yurganda ko'rinadi, mashinada/animatsiyada/dam olishda — yashirin */
   _updateBody(dt) {
-    if (!this.active || this.driving || this.anim || this.resting || this.ride || this.swimming || this.boat || this.cab) return this.body?.hide();
+    if (!this.active || this.driving || this.anim || this.resting || this.ride || this.swimming || this.boat || this.cab || this.arena) return this.body?.hide();
     if (!this.body) {
       if (!this.world.people?.ready) return;
       this.body = new PlayerBody(this.world.people, this._seed());
@@ -204,6 +204,7 @@ export class StreetMode {
 
   blocked(x, z, r) {
     if (this.world.metro?.under) return this.world.metro.solid(x, z, r); // yer ostida — faqat metro devorlari
+    if (this.world.arena?.mode === 'play') return this.world.arena.solid(x, z, r); // stadion ichida — maydon chegarasi
     if (r > 1 && inHole(x, z, r - 0.4)) return true; // mashina metro zinasiga tushib ketmasin
     for (const b of this.boxes) if (x > b.x1 - r && x < b.x2 + r && z > b.z1 - r && z < b.z2 + r) return true;
     // ko'l: faqat ko'prik orqali o'tiladi (plyajda piyoda sayoz suvga va pirsga kirsa bo'ladi)
@@ -285,6 +286,7 @@ export class StreetMode {
     if (this.driving) this.exitCar();
     this.world.boats?.reset(); // qayiq ham qaytariladi
     this.world.cab?.reset(); // Sensey Go taksi
+    this.world.arena?.reset(); // stadion
     this.audio?.setActive(false);
     this.active = false;
     this._updateBody(0);
@@ -315,6 +317,7 @@ export class StreetMode {
             ride: this.ride ? this.ride.V.type : null, // avtobus yoki metro ichida
             boat: this.world.boats?.state() || null, // qayiqda: nomi va tezligi
             cab: this.world.cab?.info() || null, // Sensey Go taksi: kelmoqda / kutmoqda / yo'lda
+            arena: this.world.arena?.mode || null, // stadionda: 'watch' | 'play'
             under: !!this.world.metro?.under,
             speed: c ? Math.round(Math.abs(c.speed) * 3.6) : 0,
             car: c
@@ -355,6 +358,7 @@ export class StreetMode {
     if (this.ride) return this.ride.V.area();
     if (this.boat) return `Ko'l · ${this.world.boats.state()?.name || 'qayiq'} 🚤`;
     if (this.cab) return `Sensey Go taksi → ${this.cab.dest?.name || ''}`;
+    if (this.world.arena?.mode) return this.world.arena.label();
     if (dachaFloor(x, z) != null) return this.resting ? 'Suvdagi dacha · dam olish 🌅' : 'Suvdagi dacha';
     const sub = this.world.metro?.areaName(this.pos);
     if (sub) return sub;
@@ -387,6 +391,7 @@ export class StreetMode {
   look(dyaw, dpitch) {
     if (this.boat) return this.world.boats.look(dyaw, dpitch);
     if (this.cab) return this.cab.look(dyaw);
+    if (this.arena) return this.arena.look(dyaw); // tribunada
     if (this.driving) {
       this.chaseYaw = THREE.MathUtils.clamp(this.chaseYaw + dyaw, -2.6, 2.6);
       return;
@@ -398,6 +403,7 @@ export class StreetMode {
   jump() {
     if (this.anim || this.boat) return;
     if (this.cab) return this.cab.skip(); // taksida: safarni o'tkazib yuborish
+    if (this.arena) return; // tribunada sakralmaydi
     if (this.ride) return void (this.ride.seat && this.ride.interact());
     if (this.resting) return this._standUp();
     if (this.driving) {
@@ -425,6 +431,8 @@ export class StreetMode {
     if (this.ride) return this.ride.interact(); // avtobus, metro: o'tirish, turish, tushish
     if (this.boat) return this.world.boats.leave(); // qayiqdan tushish (qirg'oq, pirs yoki dacha yonida)
     if (this.cab) return this.cab.stopHere(); // taksini to'xtatib tushish
+    if (this.arena) return this.arena.leave(); // tribunadan chiqish
+    if (this.world.arena?.interact(this.pos)) return; // stadion eshigi, to'pni tepish, tunnel
     if (this.world.cab?.interact(this.pos)) return; // kelgan taksiga o'tirish
     if (this.resting) return this._standUp();
     if (this.driving) {
@@ -601,6 +609,7 @@ export class StreetMode {
     if (this.world.metro?.under) return this.world.hooks.onToast?.("🚇 Metroda mashina chaqirib bo'lmaydi — avval ko'chaga chiqing");
     if (this.swimming) return this.world.hooks.onToast?.('🏊 Avval suvdan chiqing — qirg\'oqqa suzing');
     if (this.cab) return this.world.hooks.onToast?.('🚕 Siz taksidasiz — E bilan tushing');
+    if (this.world.arena?.mode) return this.world.hooks.onToast?.('🏟 Stadion ichiga mashina kirmaydi');
     if (this.boat) return this.world.hooks.onToast?.("🚤 Avval qayiqdan tushing — qirg'oq yoki pirs yoniga boring (E)");
     if (dachaFloor(this.pos.x, this.pos.z) != null) return this.world.hooks.onToast?.("🏝 Dachaga mashina kelolmaydi — qayiqda qirg'oqqa boring");
     if (this.resting) this._standUp();
@@ -768,6 +777,7 @@ export class StreetMode {
     }
     if (this.boat) this.world.boats.drive(dt, this._input()); // qayiqda: suvda suzish, kamera orqada
     else if (this.cab) this.cab.ride(dt); // taksida yo'lovchi
+    else if (this.arena) this.arena.watch(dt); // stadion tribunasida tomoshabin
     else if (this.driving) this._updateCar(dt);
     else if (!this.ride) this._updateWalk(dt);
     // tortib olingan mashina: haydovchi tushib bo'lgach (yoki 7 soniyadan keyin) — yo'lga chiqish mumkin
@@ -941,6 +951,7 @@ export class StreetMode {
     const prompt =
       (this._nearLadder() ? 'E — narvondan pirsga chiqish' : null) ||
       this.world.cab?.prompt(this.pos) ||
+      this.world.arena?.prompt(this.pos) ||
       this.jobs.prompt() ||
       this.world.oshxona?.prompt(this.pos) ||
       go ||

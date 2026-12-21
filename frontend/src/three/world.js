@@ -27,6 +27,7 @@ import { Market } from './market.js';
 import { Beach } from './beach.js';
 import { Boats } from './boat.js';
 import { Cab } from './cab.js';
+import { Arena } from './arena.js';
 import { CLOTHES } from '../../../backend/game/rules.js';
 import { progress } from './assets.js';
 import { Walker } from './walker.js';
@@ -129,6 +130,8 @@ export class World {
     this.boats = new Boats(this); // ko'ldagi qayiqlar (SENSEY BOATS) va suvdagi dachalar
     this.scene.add(this.boats.group, this.boats.dyn);
     this.cab = new Cab(this); // Sensey Go: telefondan chaqiriladigan taksi
+    this.arena = new Arena(this); // SENSEY ARENA ichkarisi: futbol o'yini, muxlislar
+    this.scene.add(this.arena.group);
     this.tower = buildTower();
     this.scene.add(this.tower.group);
     // biznes markazi va shahar markazidagi osmono'par binolar (har qavati — alohida kvartira)
@@ -1702,6 +1705,7 @@ export class World {
     this.beach.update(dt, cam, me && !me.car ? me : null, this.engine.nightFactor || 0);
     this.boats.update(dt, cam);
     this.cab.update(dt);
+    this.arena.update(dt);
     // radarlar va svetoforlar: qoidabuzarlikda — jarima (serverda yechiladi)
     this.law.update(dt, st.active && !st.race.locked() ? st.driving : null, {
       onFine: (kind, info) => this.hooks.onFine?.(kind, info),

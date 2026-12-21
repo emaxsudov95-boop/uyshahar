@@ -552,7 +552,7 @@ export function streetPanel(actions) {
       el.style.display = s ? '' : 'none';
       if (!s) return showPop(false), cc.classList.remove('on');
       const cabOn = s.cab?.state === 'riding';
-      el.querySelector('[data-mode]').textContent = cabOn ? `🚕 Taksida · ${s.cab.speed} km/soat` : s.boat ? `${s.boat.emoji} ${s.boat.name} · ${s.boat.speed} km/soat` : s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : s.ride ? (s.ride === 'bus' ? '🚌 Avtobusda' : '🚇 Metroda') : s.under ? '🚇 Metro bekatida' : '🚶 Ko\'chada';
+      el.querySelector('[data-mode]').textContent = cabOn ? `🚕 Taksida · ${s.cab.speed} km/soat` : s.arena ? (s.arena === 'watch' ? '🎟 Tribunada' : "⚽ Maydonda") : s.boat ? `${s.boat.emoji} ${s.boat.name} · ${s.boat.speed} km/soat` : s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : s.ride ? (s.ride === 'bus' ? '🚌 Avtobusda' : '🚇 Metroda') : s.under ? '🚇 Metro bekatida' : '🚶 Ko\'chada';
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       el.classList.toggle('is-driving', !!s.driving);
       // radar: oldinda bo'lsa — cheklov, masofa va hozirgi tezlik holati
@@ -572,6 +572,10 @@ export function streetPanel(actions) {
         ? s.driving
           ? `🎮 ${key('RT')} gaz · ${key('LT')} tormoz · ${key('Chap stik')} rul · ${key('RB')} nitro · ${pb('A')} sakrash · ${key('LB')} signal · ${pb('Y')} tushish · ${key("O'ng stik")} kamera`
           : `🎮 ${key('Chap stik')} yurish · ${key("O'ng stik")} qarash · ${key('RB')} yugurish · ${pb('A')} sakrash · ${pb('Y')} amal (mashina/uy) · ${pb('X')} mashina chaqirish`
+        : s.arena === 'watch'
+        ? `sichqoncha — atrofga qarash · ${key('E')} stadiondan chiqish`
+        : s.arena === 'play'
+        ? `${key('W A S D')} yugurish (to'p oyog'ingizda yuradi) · ${key('Shift')} tezroq · ${key('E')} to'pni tepish (qaragan tomonga, yuqoriga qarasangiz — baland) · tunnelda ${key('E')} — chiqish`
         : cabOn
         ? `🚕 ${s.cab.dest} gacha ${s.cab.left} m · ${key('Space')} safarni o'tkazib yuborish · ${key('E')} shu yerda tushish · sichqoncha — atrofga qarash`
         : s.boat
@@ -579,7 +583,7 @@ export function streetPanel(actions) {
         : s.driving
         ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} nitro · ${key('Space')} sakrash · ${key('H')} signal · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
         : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina`;
-      el.querySelector('[data-car]').style.display = s.driving || s.boat || cabOn ? 'none' : '';
+      el.querySelector('[data-car]').style.display = s.driving || s.boat || cabOn || s.arena ? 'none' : '';
       el.querySelector('[data-sound]').textContent = s.sound ? '🔊' : '🔇';
       el.querySelector('[data-sound]').title = s.sound ? "Ovozni o'chirish" : 'Ovozni yoqish';
       el.querySelector('[data-game]').style.display = s.driving ? 'none' : '';

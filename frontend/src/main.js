@@ -14,7 +14,7 @@ import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
 import { setupInstall } from './ui/install.js';
 import { FISH, FOODS, MEALS, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
-import { boatDialog, fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
+import { arenaDialog, boatDialog, fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
 import { touchControls } from './ui/touch.js';
 import { marketHud, receiptDialog } from './ui/market.js';
 import { coachPanel } from './ui/coach.js';
@@ -899,6 +899,9 @@ world = new World(document.getElementById('scene'), pins, {
     }
   },
   // SENSEY BOATS kioski: o'z qayig'i (bepul), ijara yoki sotib olish → qayiq pirs yonida suvga tushadi
+  onArena() {
+    arenaDialog((mode) => world.arena.enter(mode));
+  },
   onBoatShop() {
     const s = store.get();
     const guest = !s.user || s.offline;
