@@ -6,6 +6,7 @@ import { groundLit } from './groundLight.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Builder } from './builder.js';
+import { buildTeahouse } from './teahouse.js';
 import { matVariant } from './materials.js';
 import { rng, tex } from './textures.js';
 import { OFFROAD, PASTURES, SWAMPS, SWAMP_LEVEL, TRAIL_SPUR, groundY, swampDepth, terrainH, trailPoints } from './layout.js';
@@ -1091,6 +1092,7 @@ export function buildCountryside(trees) {
   const b = new Builder();
   const sw = buildSwamps(group, b);
   const farms = buildFarms(b);
+  buildTeahouse(b, trees, (x1, x2, z1, z2) => COUNTRY_BOXES.push({ x1, x2, z1, z2 }));
   // tepaliklardagi o'rmon va butalar (yo'l, botqoq va yaylovlardan tashqari)
   const r = rng(808);
   const O = OFFROAD;

@@ -240,6 +240,8 @@ export const FIELDS_X = VX - 515;
 export const BEACH = { x1: VX - 330, x2: VX - 16, z1: FAR_SHORE - 1, z2: FAR_SHORE + 44 };
 /** Suvga kirib boriladigan yog'och pirs (ustida yurish mumkin) */
 export const PIER = { x: BEACH.x2 - 100, z1: FAR_SHORE - 42, z2: FAR_SHORE + 2.5, w: 3.2, y: 0.32 };
+/** Qishloq choyxonasi: ko'prikning qishloq tomondagi uchidan sharqda, ko'l bo'yida (h — tosh supa balandligi) */
+export const TEAHOUSE = { x: BRIDGE.x + 46, z: FAR_SHORE + 34, w: 24, d: 15, h: 0.35 };
 /** Plyajda suvga kirib borish mumkin bo'lgan chuqurlik (qirg'oqdan shuncha metr) */
 export const WADE = 12;
 /** Ko'l qirg'og'idagi qum qiyaligi balandligi (FAR_SHORE da 0.015 → suv ostiga) */
@@ -439,6 +441,9 @@ export function surfaceY(x, z) {
   const g = groundY(x, z);
   if (z >= FAR_SHORE) {
     if (g > 0.05 || z > OFFROAD.z1) return g;
+    const T = TEAHOUSE;
+    if (Math.abs(x - T.x) < T.w / 2 && Math.abs(z - T.z) < T.d / 2) return T.h; // choyxona supasi
+    if (Math.abs(x - T.x) < 1.5 && z > T.z && z < T.z + T.d / 2 + 1) return T.h / 2; // zinapoya
     for (const b of VILLAGE_BLOCKS) {
       const m = Math.max(Math.abs(x - b.x), Math.abs(z - b.z));
       if (m < PLOT_W / 2 + 2.2) return m > PLOT_W / 2 ? 0.1 : 0.03;

@@ -8,6 +8,7 @@ import {
   VILLAGE_ROADS_X, VILLAGE_ROADS_Z, groundY,
 } from './layout.js';
 import { KIOSK } from './boat.js';
+import { TEAHOUSE } from './teahouse.js';
 import { taxiFare } from '../../../backend/game/rules.js';
 
 const LANE = 4.6; // yo'l o'rtasidan o'ng qatorgacha
@@ -50,6 +51,7 @@ export function cabPlaces(world) {
     { id: 'beach', icon: '🏖', name: 'Sohil plyaji', x: (BEACH.x1 + BEACH.x2) / 2, z: BEACH.z1 + 14 },
     { id: 'boats', icon: '🚤', name: 'SENSEY BOATS (pirs)', x: KIOSK.x, z: KIOSK.z - 4 },
     { id: 'village', icon: '🌾', name: 'Qishloq', x: VILLAGE_ROADS_X[3], z: VILLAGE_ROADS_Z[1] },
+    { id: 'choyxona', icon: '🫖', name: 'Qishloq choyxonasi', x: TEAHOUSE.x, z: TEAHOUSE.z + TEAHOUSE.d / 2 + 4 },
   ];
   // tanlangan uy (xaritada belgilangan)
   const sel = world.entries?.get(world.selected);
