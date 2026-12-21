@@ -62,6 +62,12 @@ export function fuelCost(liters) {
 // ─────────────── Jamoat transporti: bitta yo'l haqi ($) ───────────────
 export const FARES = { bus: 2, metro: 3 };
 
+// Sensey Go taksi: chaqiruv $8 + har 100 m uchun $3 (eng ko'pi bilan $130)
+export function taxiFare(meters) {
+  const m = Math.min(4000, Math.max(0, Number(meters) || 0));
+  return Math.round(8 + m * 0.03);
+}
+
 // ─────────────── Hayot simulyatori: Sensey Oshxonadan ovqat ───────────────
 // food — to'qlik (%), energy — choydan kuch (%), min — to'q yurish (ish haqi +15%) daqiqalari
 export const MEALS = {

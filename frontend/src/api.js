@@ -91,6 +91,7 @@ export const Game = {
   fare: (kind) => api.post('/game/fare', { kind }).then(data), // avtobus, metro
   meal: (item) => api.post('/game/meal', { item }).then(data),
   wear: (outfit) => api.post('/game/wear', { outfit }).then(data),
+  taxi: (meters) => api.post('/game/taxi', { meters }).then(data), // Sensey Go taksi
   boat: (id, mode) => api.post('/game/boat', { id, mode }).then(data), // qayiq: sotib olish yoki ijara
 };
 

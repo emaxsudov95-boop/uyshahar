@@ -19,6 +19,7 @@ import { touchControls } from './ui/touch.js';
 import { marketHud, receiptDialog } from './ui/market.js';
 import { coachPanel } from './ui/coach.js';
 import { fpsMeter } from './ui/fps.js';
+import { phoneUI as phoneUIFactory } from './ui/phone.js';
 import demoBase from './demo.json';
 import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../../backend/seed/extra.js';
 
@@ -116,6 +117,7 @@ const actions = {
   liftCall: () => world.liftCall(),
   openKitchen: () => world.openKitchen(),
   toggleSound: () => world.street.toggleSound(),
+  phone: () => phoneUI?.toggle(), // 📱 telefon (P)
   liftCloseDoors: () => world.liftClose(),
   liftFloor: (f) => world.liftToFloor(f),
   /** Shu binodagi barcha kvartiralar (lift tugmalari uchun), yuqoridan pastga */
@@ -801,6 +803,7 @@ let touchUI = null; // telefon/planshet uchun sensorli boshqaruv
 let marketUI = null; // Sensey Market: aravacha ro'yxati va kassa cheki
 let coachUI = null; // birinchi ko'chaga chiqishdagi 3 qadamli yo'riqnoma
 let fpsUI = null; // Tab — FPS ko'rsatkichi
+let phoneUI = null; // o'yinchining telefoni
 world = new World(document.getElementById('scene'), pins, {
   onSelect: (p) => actions.select(p._id),
   onHover: () => {},
@@ -829,6 +832,7 @@ world = new World(document.getElementById('scene'), pins, {
     touchUI?.render(s);
     marketUI?.render(s);
     coachUI?.render(s);
+    phoneUI?.render(s);
     minimap?.setActive(!!s);
     for (const el of [topbar.el, list.el, list.openBtn, offlineChip, walletUI.el, friendsUI.el]) el.style.visibility = s ? 'hidden' : '';
   },
@@ -879,6 +883,19 @@ world = new World(document.getElementById('scene'), pins, {
       fineBanner(title, sub, res.charged);
     } catch (e) {
       if (e?.response?.status !== 429) toast(errMsg(e), 'error');
+    }
+  },
+  // Sensey Go taksi: o'tirganda yo'l haqi to'lanadi (mehmon — bepul). Natija: true yoki xato matni
+  async onTaxiPay(meters) {
+    const s = store.get();
+    if (!s.user || s.offline) return true;
+    try {
+      const res = await Game.taxi(meters);
+      store.set({ game: { ...store.get().game, balance: res.balance } });
+      topbar.flashWallet(false);
+      return true;
+    } catch (e) {
+      return errMsg(e);
     }
   },
   // SENSEY BOATS kioski: o'z qayig'i (bepul), ijara yoki sotib olish → qayiq pirs yonida suvga tushadi
@@ -1068,6 +1085,14 @@ coachUI = coachPanel(world);
 app.append(coachUI.el);
 fpsUI = fpsMeter(world.engine); // Tab — FPS
 document.body.append(fpsUI.el);
+// telefon (P yoki 📱): Sensey Go taksi, hamyon, qayiqlar, sozlamalar
+phoneUI = phoneUIFactory(world, {
+  fps: fpsUI,
+  toast,
+  toggleSound: () => world.street.toggleSound(),
+  openJobs: () => streetUI.el.querySelector('[data-jobs]')?.click(),
+});
+document.body.append(phoneUI.el);
 
 function updateModelChip(p = progress) {
   if (p.total && p.loaded >= p.total) {

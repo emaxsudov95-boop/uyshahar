@@ -985,3 +985,61 @@ html.touch .toast-wrap .toast > span:first-child { flex-shrink: 0; }
 #fps[data-level='ok'] b { color: #f2cf63; }
 #fps[data-level='bad'] b { color: #ff7a6b; }
 #fps i { font-style: normal; flex-basis: 100%; text-align: right; opacity: 0.75; font-weight: 500; }
+
+/* ─── O'yinchining telefoni (P / 📱) ─── */
+.phone {
+  position: fixed; right: 22px; bottom: 120px; z-index: 55; width: 292px; height: 590px; max-height: calc(100vh - 150px);
+  border-radius: 46px; padding: 11px; background: linear-gradient(160deg, #2b2f36, #0b0d10); box-shadow: 0 30px 70px rgba(0,0,0,.55), inset 0 0 0 2px #3d434c;
+  transform: translateY(40px) rotate(2deg); opacity: 0; transition: transform .28s cubic-bezier(.2,.9,.3,1.2), opacity .2s; color: #f3f4f6; font-family: inherit;
+}
+.phone.on { transform: none; opacity: 1; }
+.phone-notch { position: absolute; left: 50%; top: 18px; width: 92px; height: 24px; margin-left: -46px; border-radius: 14px; background: #000; z-index: 3; }
+.phone-status { position: absolute; left: 30px; right: 30px; top: 20px; z-index: 2; display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; }
+.phone-screen { width: 100%; height: 100%; border-radius: 36px; overflow: hidden auto; background: #0f1115; scrollbar-width: none; }
+.phone-screen::-webkit-scrollbar { display: none; }
+.phone-home { position: absolute; left: 50%; bottom: 18px; width: 110px; height: 5px; margin-left: -55px; border-radius: 3px; background: #ffffffcc; z-index: 3; }
+.ph-wall { min-height: 100%; padding: 70px 16px 40px; background: radial-gradient(120% 70% at 20% 0%, #3b5bdb 0%, transparent 60%), radial-gradient(120% 80% at 100% 100%, #e8590c 0%, transparent 55%), #12141a; }
+.ph-time { text-align: center; font-size: 54px; font-weight: 300; letter-spacing: -1px; line-height: 1; }
+.ph-date { text-align: center; font-size: 12px; opacity: .75; margin: 6px 0 26px; }
+.ph-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 6px; }
+.ph-app { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; color: #fff; }
+.ph-ico { width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; font-size: 25px; box-shadow: 0 6px 14px rgba(0,0,0,.35); transition: transform .12s; }
+.ph-app:active .ph-ico { transform: scale(.9); }
+.ph-head { display: flex; align-items: center; gap: 8px; padding: 52px 14px 10px; background: #16191f; position: sticky; top: 0; z-index: 1; }
+.ph-back { width: 30px; height: 30px; border-radius: 50%; background: #ffffff14; font-size: 22px; line-height: 1; }
+.ph-title { font-weight: 800; font-size: 16px; }
+.ph-sub { font-size: 11px; opacity: .65; }
+.ph-body { padding: 12px 12px 40px; }
+.ph-list { display: flex; flex-direction: column; gap: 6px; }
+.ph-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 14px; background: #1c2027; text-align: left; width: 100%; }
+button.ph-item:hover { background: #252a33; }
+.ph-item-ico { font-size: 22px; width: 28px; text-align: center; }
+.ph-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ph-item-main b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-item-main small { font-size: 10.5px; opacity: .6; }
+.ph-price { font-weight: 800; font-size: 13px; color: #ffd43b; }
+.ph-msg { font-size: 11.5px; color: #ffa8a8; min-height: 16px; margin-top: 8px; text-align: center; }
+.ph-btn { display: block; width: 100%; margin-top: 10px; padding: 11px; border-radius: 14px; background: #ffd43b; color: #1a1a1a; font-weight: 800; font-size: 13px; text-align: center; }
+.ph-btn-red { background: #ff6b6b; color: #fff; }
+.go-hero { display: flex; gap: 10px; align-items: center; font-size: 30px; padding: 12px; border-radius: 16px; background: linear-gradient(120deg, #ffd43b, #fab005); color: #1a1a1a; margin-bottom: 10px; }
+.go-hero b { font-size: 14px; } .go-hero .ph-sub { color: #1a1a1a; opacity: .7; }
+.go-card { padding: 14px; border-radius: 18px; background: #1c2027; }
+.go-car { font-size: 46px; text-align: center; animation: go-bob 1.4s ease-in-out infinite; }
+@keyframes go-bob { 50% { transform: translateY(-4px); } }
+.go-stage { text-align: center; font-weight: 800; font-size: 14px; margin: 4px 0 12px; color: #ffd43b; }
+.go-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 7px 2px; border-bottom: 1px solid #ffffff10; }
+.go-row span { opacity: .65; }
+.bank-card { padding: 16px; border-radius: 18px; margin-bottom: 10px; background: linear-gradient(135deg, #1971c2, #5f3dc4); box-shadow: 0 10px 24px rgba(25,113,194,.35); }
+.bank-sum { font-size: 28px; font-weight: 800; margin: 2px 0 14px; }
+.bank-num { font-size: 11px; letter-spacing: 2px; opacity: .75; }
+.ph-sec { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; opacity: .55; margin: 4px 2px 6px; }
+.ph-seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #1c2027; }
+.ph-seg button { flex: 1; padding: 8px 0; border-radius: 9px; font-size: 12px; font-weight: 700; opacity: .7; }
+.ph-seg button.on { background: #ffd43b; color: #1a1a1a; opacity: 1; }
+.ph-toggle { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 12px; margin-top: 6px; border-radius: 14px; background: #1c2027; font-size: 12.5px; }
+.ph-toggle i { width: 38px; height: 22px; border-radius: 11px; background: #495057; position: relative; transition: background .15s; }
+.ph-toggle i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .15s; }
+.ph-toggle i.on { background: #51cf66; } .ph-toggle i.on::after { left: 19px; }
+.ph-photo { width: 100%; border-radius: 14px; }
+html.touch .phone { right: 50%; margin-right: -146px; bottom: calc(20px + env(safe-area-inset-bottom)); max-height: calc(100vh - 40px); }
+@media (max-height: 640px) { .phone { width: 250px; height: 500px; bottom: 80px; } }

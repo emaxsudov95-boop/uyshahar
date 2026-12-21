@@ -13,6 +13,7 @@ export function touchControls(world) {
     <div data-stick class="t-stick pe"><div data-knob class="t-knob"></div></div>
     <div class="t-right">
       <div class="t-col">
+        <button data-phone class="t-btn pe" aria-label="Telefon">📱</button>
         <button data-car class="t-btn pe" aria-label="Mashina chaqirish">🚗</button>
         <button data-horn class="t-btn pe" aria-label="Signal">📯</button>
         <button data-run class="t-btn pe" aria-label="Yugurish">🏃</button>
@@ -101,6 +102,8 @@ export function touchControls(world) {
   hold('[data-act]', () => world.street.interact());
   hold('[data-jump]', () => world.jump());
   hold('[data-car]', () => world.street.summonCar());
+  // telefon (Sensey Go taksi, hamyon…) — P tugmasi bilan bir xil
+  hold('[data-phone]', () => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP', key: 'p' })));
   hold(
     '[data-horn]',
     () => world.street.horn(true),

@@ -386,6 +386,7 @@ export function streetPanel(actions) {
       </div>
       <div data-keys class="flex-1 min-w-[240px] text-[11px] text-sand-100/75 leading-relaxed"></div>
       <div class="sb-btns pe flex gap-1.5 flex-wrap">
+        <button data-phone class="btn btn-ghost !py-2.5" title="Telefon: Sensey Go taksi, hamyon, qayiqlar, sozlamalar (P)">📱 Telefon</button>
         <button data-jobs class="btn btn-ghost !py-2.5" title="Oshxona, yetkazish, taksi, baliq ovi va boshqa ishlar">💼 Ishlar</button>
         <button data-racebtn class="btn btn-ghost !py-2.5" title="Poyga trassasiga borish va vaqtga yugurish">🏁 Poyga</button>
         <button data-sound class="btn btn-ghost !py-2.5" title="Mashina va shahar ovozlari">🔊</button>
@@ -396,6 +397,7 @@ export function streetPanel(actions) {
     </div>
   </div>`);
   el.querySelector('[data-game]').onclick = () => actions.gameMode();
+  el.querySelector('[data-phone]').onclick = () => actions.phone?.();
   el.querySelector('[data-sound]').onclick = () => actions.toggleSound();
   el.querySelector('[data-car]').onclick = () => actions.streetCar();
   el.querySelector('[data-exit]').onclick = () => actions.exitStreet();
@@ -549,7 +551,8 @@ export function streetPanel(actions) {
     render(s) {
       el.style.display = s ? '' : 'none';
       if (!s) return showPop(false), cc.classList.remove('on');
-      el.querySelector('[data-mode]').textContent = s.boat ? `${s.boat.emoji} ${s.boat.name} · ${s.boat.speed} km/soat` : s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : s.ride ? (s.ride === 'bus' ? '🚌 Avtobusda' : '🚇 Metroda') : s.under ? '🚇 Metro bekatida' : '🚶 Ko\'chada';
+      const cabOn = s.cab?.state === 'riding';
+      el.querySelector('[data-mode]').textContent = cabOn ? `🚕 Taksida · ${s.cab.speed} km/soat` : s.boat ? `${s.boat.emoji} ${s.boat.name} · ${s.boat.speed} km/soat` : s.driving ? `🚗 ${s.car?.name || 'Mashinada'}` : s.ride ? (s.ride === 'bus' ? '🚌 Avtobusda' : '🚇 Metroda') : s.under ? '🚇 Metro bekatida' : '🚶 Ko\'chada';
       el.querySelector('[data-sub]').textContent = s.area || (s.driving ? "Sensey City yo'llari" : 'Piyoda sayr');
       el.classList.toggle('is-driving', !!s.driving);
       // radar: oldinda bo'lsa — cheklov, masofa va hozirgi tezlik holati
@@ -569,12 +572,14 @@ export function streetPanel(actions) {
         ? s.driving
           ? `🎮 ${key('RT')} gaz · ${key('LT')} tormoz · ${key('Chap stik')} rul · ${key('RB')} nitro · ${pb('A')} sakrash · ${key('LB')} signal · ${pb('Y')} tushish · ${key("O'ng stik")} kamera`
           : `🎮 ${key('Chap stik')} yurish · ${key("O'ng stik")} qarash · ${key('RB')} yugurish · ${pb('A')} sakrash · ${pb('Y')} amal (mashina/uy) · ${pb('X')} mashina chaqirish`
+        : cabOn
+        ? `🚕 ${s.cab.dest} gacha ${s.cab.left} m · ${key('Space')} safarni o'tkazib yuborish · ${key('E')} shu yerda tushish · sichqoncha — atrofga qarash`
         : s.boat
         ? `${key('W')} gaz · ${key('S')} orqaga · ${key('A')}${key('D')} rul · ${key('Shift')} tezroq · sichqoncha — kamera · ${key('E')} qirg'oq/pirs/dacha yonida tushish`
         : s.driving
         ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} nitro · ${key('Space')} sakrash · ${key('H')} signal · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
         : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina`;
-      el.querySelector('[data-car]').style.display = s.driving || s.boat ? 'none' : '';
+      el.querySelector('[data-car]').style.display = s.driving || s.boat || cabOn ? 'none' : '';
       el.querySelector('[data-sound]').textContent = s.sound ? '🔊' : '🔇';
       el.querySelector('[data-sound]').title = s.sound ? "Ovozni o'chirish" : 'Ovozni yoqish';
       el.querySelector('[data-game]').style.display = s.driving ? 'none' : '';

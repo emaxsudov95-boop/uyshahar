@@ -11,7 +11,7 @@ import {
 } from '../game/economy.js';
 import { emitRoom, emitAll, onlineInRoom } from '../realtime.js';
 import { plotInfo } from '../game/city.js';
-import { BOATS, CLOTHES, FARES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, JOBS, MEALS, OSH_MENU, RECIPES, eatMinutes, fineAmount, fuelCost, jobReward, serviceCost } from '../game/rules.js';
+import { BOATS, CLOTHES, FARES, FED_BONUS, FED_MAX_MIN, FINE_NAMES, FOODS, JOBS, MEALS, OSH_MENU, RECIPES, eatMinutes, fineAmount, fuelCost, jobReward, serviceCost, taxiFare } from '../game/rules.js';
 
 const router = Router();
 router.use(protect);
@@ -262,6 +262,13 @@ router.post('/fare', async (req, res) => {
   const cost = FARES[kind];
   if (!(await charge(req.user._id, cost))) return fail(res, 400, `Yo'l haqi uchun pulingiz yetmaydi ($${cost} kerak)`);
   res.json({ kind, cost, balance: (await User.findById(req.user._id)).balance });
+});
+
+// POST /api/game/taxi — Sensey Go taksi yo'l haqi: { meters } (narx qoidasi: rules.js → taxiFare, eng ko'pi $130)
+router.post('/taxi', async (req, res) => {
+  const cost = taxiFare(req.body?.meters);
+  if (!(await charge(req.user._id, cost))) return fail(res, 400, `Taksi uchun pulingiz yetmaydi ($${cost} kerak)`);
+  res.json({ cost, balance: (await User.findById(req.user._id)).balance });
 });
 
 // POST /api/game/shop — City Mall'dan xarid: { items: [{ id, qty }] } (oziq-ovqat → muzlatkichga, kiyim → shkafga)
