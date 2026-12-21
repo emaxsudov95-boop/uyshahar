@@ -577,6 +577,51 @@ export class Traffic {
     return car;
   }
 
+  /** Yonidan o'tayotgan (yoki to'xtagan) mashina — GTA'dagidek tortib olish uchun. Avtobuslar olinmaydi */
+  nearestMoving(x, z, maxDist = 3.4) {
+    let best = null,
+      bd = maxDist;
+    for (const c of this.moving) {
+      if (c.kind === 'bus' || c.hold !== undefined || c.speed > 7) continue;
+      // mashina o'rtasidan emas, eng yaqin yon tomonidan o'lchanadi
+      const fx = Math.sin(c.ry),
+        fz = Math.cos(c.ry);
+      const dx = x - c.pos.x,
+        dz = z - c.pos.z;
+      const along = THREE.MathUtils.clamp(dx * fx + dz * fz, -c.half, c.half);
+      const d = Math.hypot(dx - fx * along, dz - fz * along);
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /** Mashinani oqimdan olish (o'yinchi tortib oldi); 50 soniyadan keyin yo'lning boshqa joyida yangisi chiqadi */
+  stealMoving(c) {
+    const i = this.moving.indexOf(c);
+    if (i < 0) return null;
+    this.moving.splice(i, 1);
+    (this._respawn ||= []).push({ c, t: 50 });
+    return { x: c.pos.x, z: c.pos.z, y: c.pos.y, ry: c.ry, pitch: c.pitch || 0, roll: c.roll || 0, kind: c.kind, color: c.color };
+  }
+
+  _respawnCars(dt) {
+    if (!this._respawn?.length) return;
+    for (const r of this._respawn) r.t -= dt;
+    const ready = this._respawn.filter((r) => r.t <= 0);
+    if (!ready.length) return;
+    this._respawn = this._respawn.filter((r) => r.t > 0);
+    for (const { c } of ready) {
+      c.s += c.path.total * 0.5;
+      c.speed = 0;
+      c.stun = 0;
+      c.kx = c.kz = c.kr = 0;
+      this.moving.push(c);
+    }
+  }
+
   /** O'yinchi boshqaradigan mashina: { x, z, y, ry, speed, color, kind, spin } yoki null */
   setPlayer(car) {
     this.player = car;
@@ -585,6 +630,7 @@ export class Traffic {
   update(dt, cam) {
     if (!this.ready) return;
     this._cam = cam;
+    this._respawnCars(dt);
     // mashinalar o'yinchi mashinasi va ko'chada yurgan o'yinchi oldida ham to'xtaydi
     const obstacles = [...this.moving];
     if (this.player) obstacles.push({ pos: this.player });

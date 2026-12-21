@@ -17,6 +17,10 @@ import { CarCrash } from './carCrash.js';
 import { TALK } from './speech.js';
 import { PlayerBody } from './playerBody.js';
 import { dachaFloor } from './boat.js';
+import { TaxiPassenger } from './passenger.js';
+
+// mashinasi tortib olingan haydovchining gaplari
+const JACKED = ["Ey! Mashinam! To'xta, o'g'ri!", 'Voy, yordam beringlar! Mashinamni olib ketishdi!', "Hoy, nima qilyapsan?! Militsiya chaqiraman!", "Mashinamni qaytar! Hali kredit to'lab bo'lmaganman!"];
 
 // o'yinchi modeli do'stlarda qanday ko'rinsa (friends.js), o'zida ham shunday bo'lsin
 const hashId = (id) => [...String(id ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -450,6 +454,7 @@ export class StreetMode {
       const taken = this.world.traffic.takeParked(this._nearCar.key, this._nearCar.index);
       if (taken) return this.enterCar({ ...taken });
     }
+    if (this._jack && this.world.traffic.moving.includes(this._jack)) return this._carjack(this._jack);
     if (this._nearDoor) return this.enterHouse(this._nearDoor.entry);
     // yonidagi odam bilan gaplashish (boshqa amal taklif qilinmayotgan bo'lsa)
     if (this.prompt === TALK && this.world.speech.interact()) return;
@@ -506,6 +511,28 @@ export class StreetMode {
     if (!this.avatar && this.world.people?.ready)
       this.avatar = makePlayerAvatar(this.world.people, this._seed());
     return !!this.avatar;
+  }
+
+  /** GTA'dagidek: yo'ldagi mashina to'xtaydi, haydovchi eshikdan tushirib yuboriladi va qochadi, o'yinchi rulga o'tiradi */
+  _carjack(mv) {
+    const car = this.world.traffic.stealMoving(mv);
+    if (!car) return;
+    this.enterCar(car);
+    const c = this.driving;
+    // haydovchi eshigi — mashinaning chap tomonida; u yo'ldan chetga, trotuar tomonga qochadi
+    const lx = Math.cos(c.ry),
+      lz = -Math.sin(c.ry);
+    const spot = { x: c.x + lx * 5, z: c.z + lz * 5, nx: -lx, nz: -lz, far: Math.random() < 0.5 ? 1 : -1 };
+    const p = new TaxiPassenger(this, spot);
+    p.bye = JACKED;
+    p.pace = 3.4; // yugurib qochadi
+    if (p.av) {
+      c.boarding = true; // haydovchi tushguncha mashina joyidan qo'zg'almaydi
+      p.leave(c, spot, 1);
+      this._jacked = { p, t: 0 };
+      this.jobs.leaving.push(p);
+    } else p.dispose();
+    this.world.hooks.onToast?.("😈 Mashinani tortib oldingiz! Haydovchi qochib ketdi — 50 soniyadan keyin u yangi mashinada qaytadi");
   }
 
   _startEnter(key, car) {
@@ -733,7 +760,12 @@ export class StreetMode {
     }
     if (this.boat) this.world.boats.drive(dt, this._input()); // qayiqda: suvda suzish, kamera orqada
     else if (this.driving) this._updateCar(dt);
-    else if (!this.ride) this._updateWalk(dt); // avtobus va metroda — updateRide (transport siljigandan keyin)
+    else if (!this.ride) this._updateWalk(dt);
+    // tortib olingan mashina: haydovchi tushib bo'lgach (yoki 7 soniyadan keyin) — yo'lga chiqish mumkin
+    if (this._jacked && (!this._jacked.p.busy || (this._jacked.t += dt) > 7 || !this.driving)) {
+      if (this.driving) this.driving.boarding = false;
+      this._jacked = null;
+    } // avtobus va metroda — updateRide (transport siljigandan keyin)
     this._updateBody(dt);
     this.crash.update(dt, this.driving);
     this.race.update(dt);
@@ -885,6 +917,8 @@ export class StreetMode {
 
     // yaqin atrofda nima bor: mashina yoki uy eshigi
     this._nearCar = this.world.traffic.nearestParked(this.pos.x, this.pos.z, 3.6);
+    // yonidan o'tayotgan begona mashina (GTA: tortib olish)
+    this._jack = !this._nearCar && !swim && !this.world.metro?.under && this.race.mode === 'idle' ? this.world.traffic.nearestMoving(this.pos.x, this.pos.z) : null;
     this._nearDoor = null;
     if (!this._nearCar)
       for (const b of this.boxes)
@@ -902,7 +936,9 @@ export class StreetMode {
       go ||
       (this._nearCar
         ? "E — mashinaga o'tirish"
-        : this._nearDoor
+        : this._jack
+          ? 'E — haydovchini tushirib, mashinani tortib olish 😈'
+          : this._nearDoor
           ? `E — ichkariga kirish: ${this._nearDoor.entry.property.title}`
           : this.world.market?.prompt() || (!this.swimming && this.world.boats?.prompt(this.pos)) || this.world.beach?.prompt(this.pos) || this.world.mall?.prompt(this.pos) || this.world.restaurant?.prompt(this.pos) || this.world.speech?.prompt() || bus);
     if (prompt !== this.prompt) {
@@ -1119,7 +1155,9 @@ export class StreetMode {
     const prompt = c.exitReq
       ? "To'xtayapti…"
       : c.boarding
-        ? "🚕 Yo'lovchini kuting…"
+        ? this._jacked
+          ? '😈 Haydovchi tushyapti…'
+          : "🚕 Yo'lovchini kuting…"
       : c.fueling
         ? '⛽ Benzin quyilmoqda…'
         : this.world.gas?.inZone(c.x, c.z) && Math.abs(c.speed) < 6

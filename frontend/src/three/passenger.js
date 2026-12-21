@@ -48,7 +48,7 @@ export class TaxiPassenger {
   }
 
   /** Manzil: eshikni ochib tushadi. spot — trotuardagi nuqta */
-  leave(car, spot) {
+  leave(car, spot, side = -1) {
     this.spot = spot;
     this._make();
     if (!this.av) return (this.state = 'gone');
@@ -59,7 +59,7 @@ export class TaxiPassenger {
       return this._walkAway();
     }
     this.state = 'alight';
-    this.anim = new CarDoorAnim(this.street, 'exit', car, { av: this.av, side: -1, cam: false, arms: 0.45 });
+    this.anim = new CarDoorAnim(this.street, 'exit', car, { av: this.av, side, cam: false, arms: 0.45 });
   }
 
   get busy() {
@@ -110,7 +110,7 @@ export class TaxiPassenger {
         if (was === 'board') this._hide('ride');
         else {
           av.obj.visible = true;
-          this._say(pick(BYE));
+          this._say(pick(this.bye || BYE));
           this._walkAway();
           this.pause = 1.5; // mashinaga qarab minnatdorchilik bildiradi
         }
@@ -143,7 +143,7 @@ export class TaxiPassenger {
         if (l < 0.3) this.path.shift();
         else {
           face = Math.atan2(dx, dz);
-          want = 1.25;
+          want = this.pace || 1.25;
         }
       }
     }
@@ -174,6 +174,7 @@ export class TaxiPassenger {
 
   dispose() {
     this.state = 'gone';
+    if (this.bye) this.street.world.hooks.onSubtitle?.(null);
     clearTimeout(this._cc);
     if (this.anim) {
       this.anim.dispose();
