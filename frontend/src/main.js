@@ -13,7 +13,7 @@ import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
 import { setupInstall } from './ui/install.js';
-import { FISH, FOODS, MEALS, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
+import { FISH, FOODS, MEALS, MISSIONS, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
 import { arenaDialog, boatDialog, fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
 import { touchControls } from './ui/touch.js';
 import { marketHud, receiptDialog } from './ui/market.js';
@@ -763,6 +763,7 @@ function jobLabel(kind, info) {
   if (kind === 'delivery') return info.late ? '🛵 Kechikib yetkazildi' : '🛵 Vaqtida yetkazildi!';
   if (kind === 'clean') return info.all ? "🧹 Ko'cha top-toza!" : `🧹 ${info.count} ta axlat terildi`;
   if (kind === 'melon') return `🍉 ${info.count} ta qovun bozorga topshirildi`;
+  if (kind === 'mission') return `${MISSIONS[info.id]?.emoji || '🎯'} Missiya bajarildi: ${MISSIONS[info.id]?.name || ''}`;
   return `${JOB_ICON[kind] || '💼'} Ish bajarildi`;
 }
 const payQ = [];

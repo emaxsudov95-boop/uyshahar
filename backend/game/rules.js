@@ -234,6 +234,15 @@ export const JOBS = {
   melon: { name: 'Qovun terish', gap: 15000 },
   fish: { name: 'Baliq ovi', gap: 3000 },
   oshxona: { name: 'Sensey Oshxona', gap: 2500 },
+  mission: { name: 'Missiya', gap: 20000 },
+};
+
+/** GTA uslubidagi missiyalar (shahar va qishloqda): bajarilganda qat'iy mukofot */
+export const MISSIONS = {
+  chase: { name: 'Qochoq mashina', emoji: '🚨', reward: 2200 },
+  vip: { name: 'VIP mehmon', emoji: '🕴', reward: 2000 },
+  parcel: { name: 'Maxfiy posilka', emoji: '🎒', reward: 1600 },
+  treasure: { name: "Ko'l xazinasi", emoji: '💰', reward: 1800 },
 };
 
 const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
@@ -261,6 +270,7 @@ export function jobReward(job, p = {}) {
   }
   // kalit faqat ro'yxatdagi o'z kalitlaridan bo'lsin ("constructor" kabi meros nomlar emas)
   if (job === 'fish') return Object.hasOwn(FISH, p.fish) ? FISH[p.fish].price : 0;
+  if (job === 'mission') return Object.hasOwn(MISSIONS, p.id) ? MISSIONS[p.id].reward : 0;
   if (job === 'oshxona') {
     const d = Object.hasOwn(OSH_MENU, p.dish) ? OSH_MENU[p.dish] : null;
     if (!d) return 0;

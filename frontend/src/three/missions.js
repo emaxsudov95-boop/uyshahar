@@ -2,8 +2,9 @@
 // taksi, kuryer, ovqat yetkazish (Sensey Oshxonadan), ko'cha tozalash, baliq ovi (plyajdagi pirsda),
 // qovun terish (qishloq dalasida) va Sensey Oshxonada smena (oshxona.js).
 import * as THREE from 'three';
-import { BRIDGE, FAR_SHORE, FIELDS_X, OSHXONA, PIER, RACE, RACE_LEN, VILLAGE_ROADS_Z, groundY, raceCheckpoints, racePoint, raceProject, sidewalkLoops } from './layout.js';
-import { FISH, OSH_MENU } from '../../../backend/game/rules.js';
+import { BRIDGE, ELYOR_TOWER, FAR_SHORE, FIELDS_X, LAKE_Y, LINK_Z, ROAD_W, OSHXONA, PIER, RACE, RACE_LEN, STADIUM, VILLAGE_ROADS_Z, groundY, raceCheckpoints, racePoint, raceProject, sidewalkLoops } from './layout.js';
+import { FISH, MISSIONS, OSH_MENU } from '../../../backend/game/rules.js';
+import { DACHAS } from './boat.js';
 import { TaxiPassenger } from './passenger.js';
 
 /** Ko'rsatkich strelkasi burchagi (ekranda, soat mili bo'yicha): maqsad qaysi tomonda */
@@ -358,6 +359,41 @@ export const JOB_LIST = [
 ];
 export const JOB_NAME = Object.fromEntries(JOB_LIST.map((j) => [j.kind, j.title]));
 
+/** GTA uslubidagi missiyalar (Ishlar menyusida alohida bo'lim) */
+export const MISSION_LIST = [
+  { kind: 'm:chase', icon: '🚨', title: MISSIONS.chase.name, sub: `Shaharda qochayotgan mashinani quvib yetib, to'xtating · $${MISSIONS.chase.reward.toLocaleString('en-US')}` },
+  { kind: 'm:vip', icon: '🕴', title: MISSIONS.vip.name, sub: `Elyor Tower'dan VIP mehmonni Sensey Arena'ga olib boring · $${MISSIONS.vip.reward.toLocaleString('en-US')}` },
+  { kind: 'm:parcel', icon: '🎒', title: MISSIONS.parcel.name, sub: `Posilkani olib, vaqt tugamasdan qishloq bozoriga yetkazing · $${MISSIONS.parcel.reward.toLocaleString('en-US')}` },
+  { kind: 'm:treasure', icon: '💰', title: MISSIONS.treasure.name, sub: `Ko'ldagi eng uzoq dachadan sandiqni topib, pirsga olib keling · $${MISSIONS.treasure.reward.toLocaleString('en-US')}` },
+];
+const ELYOR_DOOR = { x: ELYOR_TOWER.x, z: ELYOR_TOWER.z + ELYOR_TOWER.d / 2 + 8 };
+// arena maydoni oldidagi trotuar (janubda — shaharlararo yo'l): VIP shu yerda tushib, kirish tomonga yuradi
+const ARENA_GATE = { x: STADIUM.x, z: LINK_Z[0] - ROAD_W / 2 - 1.5, nx: 0, nz: 1, far: 1, name: 'Sensey Arena' };
+const FAR_DACHA = DACHAS.reduce((a, b) => (Math.hypot(b.x - PIER.x, b.z - PIER.z1) > Math.hypot(a.x - PIER.x, a.z - PIER.z1) ? b : a));
+let CHEST = null;
+function chestMesh() {
+  if (CHEST) return CHEST.clone();
+  const g = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.75 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe8b830, roughness: 0.3, metalness: 0.85, emissive: 0x5a3c00, emissiveIntensity: 0.4 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.6), wood);
+  box.position.y = 0.25;
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 16, 1, false, 0, Math.PI), wood);
+  lid.rotation.z = Math.PI / 2;
+  lid.position.y = 0.5;
+  for (const x of [-0.3, 0.3]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.62), gold);
+    band.position.set(x, 0.26, 0);
+    g.add(band);
+  }
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.04), gold);
+  lock.position.set(0, 0.42, 0.31);
+  for (const m of [box, lid]) m.castShadow = true;
+  g.add(box, lid, lock, groundRing(0.8, 0.95, RING_Y));
+  CHEST = g;
+  return g.clone();
+}
+
 // ── teriladigan narsalar va baliq ovi uchun modellar (bir marta yaratiladi) ──
 const ringMat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false });
 const RING_Y = ringMat(0xffc857);
@@ -544,6 +580,9 @@ export class Jobs {
     } else if (kind === 'oshxona') {
       j = { kind, stage: 'goto', target: OSH_DOOR, from: null, to: OSH_DOOR, out: 0, pin: '🥘' };
       if (s.driving || !s.world.oshxona?.inside(me.x, me.z)) this._toast("👨‍🍳 Sensey Oshxonaga boring — Sensey Tower'ning sharqidagi ko'k gumbazli bino");
+    } else if (kind.startsWith('m:')) {
+      j = this._startMission(kind.slice(2), me);
+      if (!j) return;
     } else return;
     this.job = j;
     this._moveMarker();
@@ -555,6 +594,142 @@ export class Jobs {
     this.start(kind);
   }
 
+  // ─────────── missiyalar ───────────
+  _nearSpot(x, z) {
+    let best = null,
+      bd = Infinity;
+    for (const p of this.spots) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bd) (bd = d), (best = p);
+    }
+    return best;
+  }
+
+  _startMission(id, me) {
+    const s = this.street;
+    const say = (name, text) => {
+      s.world.hooks.onSubtitle?.({ name, text });
+      clearTimeout(this._subT);
+      this._subT = setTimeout(() => s.world.hooks.onSubtitle?.(null), 6000);
+    };
+    if (id === 'chase' || id === 'vip') {
+      if (!s.driving) s.summonCar(false);
+      if (!s.driving) return null;
+    }
+    if (id === 'chase') {
+      // atrofdagi (60–300 m) oddiy mashinalardan biri — qochoq
+      const cand = s.world.traffic.moving
+        .filter((c) => !c.hold && c.kind !== 'bus' && !c.path.noLights)
+        .map((c) => ({ c, d: Math.hypot(c.pos.x - me.x, c.pos.z - me.z) }))
+        .filter((o) => o.d > 50 && o.d < 320)
+        .sort((a, b) => a.d - b.d);
+      const pick = cand[0]?.c || s.world.traffic.moving.find((c) => !c.hold && c.kind !== 'bus');
+      if (!pick) return this._toast("Hozir qochoq topilmadi — birozdan keyin urinib ko'ring"), null;
+      pick.fugitive = { target: pick.target, color: pick.color };
+      pick.target *= 1.75;
+      pick.color = 0x111316;
+      say('Dispetcher', "Diqqat! Qora mashina o'g'irlangan pul bilan qochyapti — yetib oling va yonida turib to'xtating!");
+      return { kind: 'mission', mid: 'chase', stage: 'chase', car: pick, t: 0, hold: 0, limit: 150, target: { x: pick.pos.x, z: pick.pos.z, name: 'Qochoq' } };
+    }
+    if (id === 'vip') {
+      const from = this._nearSpot(ELYOR_DOOR.x, ELYOR_DOOR.z),
+        to = ARENA_GATE;
+      const pax = new TaxiPassenger(s, from);
+      pax.bye = "Ajoyib haydadingiz — o'yinga o'z vaqtida yetdim!";
+      say('VIP menejeri', "Mehmonimiz Elyor Tower oldida kutyapti. Uni Sensey Arena'ga olib boring — o'yin boshlanay deb qoldi!");
+      return { kind: 'taxi', mission: 'vip', stage: 'pickup', target: from, from, to: { ...to, name: 'Sensey Arena' }, pax };
+    }
+    if (id === 'parcel') {
+      const from = this._pick(me, 60, 260);
+      say("Noma'lum qo'ng'iroq", "Trotuarda qora sumka turibdi. Uni oling va qishloq bozoridagi Rustam akaga yetkazing. Kechiksangiz — kelishuv bekor!");
+      return { kind: 'mission', mid: 'parcel', stage: 'pickup', target: { ...from, name: 'Qora sumka' }, from, to: BAZAAR, t: 0, limit: 0 };
+    }
+    if (id === 'treasure') {
+      const at = { x: FAR_DACHA.x - 4, z: FAR_DACHA.z, name: 'Eng uzoq dacha' };
+      const mesh = chestMesh();
+      mesh.position.set(at.x, LAKE_Y + 1.17, at.z);
+      this._itemsGroup().add(mesh);
+      say('Baliqchi bobo', "Ko'l o'rtasidagi eng uzoq dachada eski sandiq bor deyishadi… Qayiqda boring, topib pirsga olib keling!");
+      return { kind: 'mission', mid: 'treasure', stage: 'goto', target: at, items: [{ mesh }], to: PIER_END };
+    }
+    return null;
+  }
+
+  _endMission(j, ok, msg) {
+    this.job = null;
+    if (this.marker) this.marker.visible = false;
+    this._clearItems(j);
+    if (j.car?.fugitive) {
+      j.car.target = j.car.fugitive.target;
+      j.car.color = j.car.fugitive.color;
+      j.car.fugitive = null;
+    }
+    if (ok) this._done('mission', { id: j.mid });
+    else this._toast(msg);
+    this.street.emit();
+  }
+
+  _mission(j, me, car, dt) {
+    const s = this.street;
+    j.t = (j.t || 0) + dt;
+    const at = (t, r = 3) => {
+      const d = Math.hypot(me.x - t.x, me.z - t.z);
+      return car ? d < r + 6 && Math.abs(car.speed) < 4.5 : d < r;
+    };
+    if (j.mid === 'chase') {
+      const c = j.car;
+      if (!s.world.traffic.moving.includes(c)) return this._endMission(j, false, '🚨 Qochoq yo\'qoldi — missiya bekor');
+      j.target = { x: c.pos.x, z: c.pos.z, name: 'Qochoq' };
+      this.marker.position.set(c.pos.x, groundY(c.pos.x, c.pos.z), c.pos.z);
+      const d = Math.hypot(me.x - c.pos.x, me.z - c.pos.z);
+      j.dist = d;
+      if (car && d < 7.5) j.hold += dt;
+      else j.hold = Math.max(0, j.hold - dt * 0.5);
+      if (j.hold >= 2.5) {
+        c.stun = 8; // to'xtaydi
+        this._toast("🚨 Qochoq to'xtatildi! Politsiya yetib keldi 👮");
+        return this._endMission(j, true);
+      }
+      if (j.t > j.limit) return this._endMission(j, false, "🚨 Vaqt tugadi — qochoq qochib ketdi");
+      if (d > 500) return this._endMission(j, false, '🚨 Qochoq juda uzoqlashdi — missiya bekor');
+      return;
+    }
+    if (j.mid === 'parcel') {
+      if (j.stage === 'pickup' && at(j.target)) {
+        j.stage = 'drop';
+        j.target = j.to;
+        const dist = Math.hypot(j.to.x - me.x, j.to.z - me.z);
+        j.limit = Math.round(45 + dist * 0.11);
+        j.t = 0;
+        this._moveMarker();
+        this._toast(`🎒 Sumka olindi! ${j.limit} soniyada qishloq bozoriga yetkazing — ko'prik orqali`);
+        s.emit();
+      } else if (j.stage === 'drop') {
+        if (j.t > j.limit) return this._endMission(j, false, '🎒 Kechikdingiz — Rustam aka ketib qoldi. Missiya bajarilmadi');
+        if (at(j.target, 3.5)) {
+          this._ensureBazaar();
+          this._toast('🎒 Rustam aka: «Barakalla, o\'z vaqtida!»');
+          return this._endMission(j, true);
+        }
+      }
+      return;
+    }
+    if (j.mid === 'treasure') {
+      if (j.stage === 'goto' && !car && !s.boat && Math.hypot(me.x - j.target.x, me.z - j.target.z) < 2.2) {
+        j.stage = 'back';
+        this._clearItems(j);
+        j.items = [];
+        j.target = j.to;
+        this._moveMarker();
+        this._toast('💰 Sandiq topildi! Endi uni plyajdagi pirsga olib boring (qayiqda)');
+        s.emit();
+      } else if (j.stage === 'back' && !s.boat && !car && Math.hypot(me.x - j.to.x, me.z - j.to.z) < 5) {
+        this._toast('💰 Baliqchi bobo: «Oltin tangalar! Mana sizning ulushingiz»');
+        return this._endMission(j, true);
+      }
+    }
+  }
+
   cancel(silent = false) {
     const j = this.job;
     if (!j) return;
@@ -562,6 +737,12 @@ export class Jobs {
     if (this.marker) this.marker.visible = false;
     this._clearItems(j);
     this._fishOff();
+    if (j.car?.fugitive) {
+      // qochoq mashina oddiy holiga qaytadi
+      j.car.target = j.car.fugitive.target;
+      j.car.color = j.car.fugitive.color;
+      j.car.fugitive = null;
+    }
     if (j.kind === 'taxi') this._freeTaxi(j, true);
     if (j.kind === 'oshxona') {
       this.street.world.oshxona?.stopShift(); // smena yakuni haqida o'zi xabar beradi
@@ -667,7 +848,8 @@ export class Jobs {
       const distance = Math.round(Math.hypot(j.to.x - j.from.x, j.to.z - j.from.z));
       this.leaving.push(pax);
       this.job = null;
-      this._done('taxi', { distance });
+      if (j.mission) this._done('mission', { id: j.mission });
+      else this._done('taxi', { distance });
       s.emit();
     }
   }
@@ -686,6 +868,7 @@ export class Jobs {
     else if (j.kind === 'clean' || j.kind === 'melon') this._collect(j, me, car);
     else if (j.kind === 'fish') this._fish(j, me, car, dt);
     else if (j.kind === 'oshxona') this._osh(j, me, car, dt);
+    else if (j.kind === 'mission') this._mission(j, me, car, dt);
   }
 
   // ── kuryer, ovqat yetkazish: A nuqtadan B nuqtaga ──
@@ -1073,7 +1256,22 @@ export class Jobs {
     const dist = t ? Math.round(Math.hypot(me.x - t.x, me.z - t.z)) : 0;
     let text = '',
       sub = '';
-    if (j.kind === 'taxi')
+    if (j.kind === 'mission') {
+      if (j.mid === 'chase') {
+        text = "🚨 Qochoqni quvib yeting";
+        sub = j.hold > 0 ? `To'xtatilmoqda… ${Math.min(100, Math.round((j.hold / 2.5) * 100))}%` : `⏱ ${fmtSec(j.limit - j.t)} · yonida turing${s.driving ? '' : ' · mashinaga o\'tiring'}`;
+      } else if (j.mid === 'parcel') {
+        text = j.stage === 'pickup' ? '🎒 Qora sumkani oling' : '🎒 Qishloq bozoriga yetkazing';
+        if (j.stage === 'drop') sub = `⏱ ${fmtSec(j.limit - j.t)} qoldi`;
+      } else if (j.mid === 'treasure') {
+        text = j.stage === 'goto' ? "💰 Ko'ldagi eng uzoq dachaga boring" : '💰 Sandiqni pirsga olib boring';
+        sub = j.stage === 'goto' ? "Pirsdagi SENSEY BOATS'dan qayiq oling" : '';
+      }
+    } else if (j.kind === 'taxi' && j.mission)
+      text = !s.driving
+        ? "🕴 Mashinaga o'tiring"
+        : { pickup: "🕴 VIP mehmonni Elyor Tower oldidan oling", stopping: "🕴 To'xtayapmiz…", boarding: '🕴 Mehmon o\'tiryapti…', arriving: "🕴 To'xtayapmiz…", alighting: '🕴 Mehmon tushyapti…' }[j.stage] || "🕴 Sensey Arena'ga olib boring";
+    else if (j.kind === 'taxi')
       text = !s.driving
         ? "🚕 Mashinaga o'tiring"
         : { pickup: "🚕 Yo'lovchini oling", stopping: "🚕 To'xtayapmiz…", boarding: "🚕 Yo'lovchi o'tiryapti…", arriving: "🚕 To'xtayapmiz…", alighting: "🚕 Yo'lovchi tushyapti…" }[j.stage] || "🚕 Yo'lovchini manzilga olib boring";
@@ -1091,6 +1289,6 @@ export class Jobs {
       text = j.stage === 'goto' ? "🎣 Plyajdagi pirs uchiga boring" : '🎣 Baliq ovi';
       if (j.caught) sub = `Tutildi: ${j.caught} ta`;
     } else if (j.kind === 'oshxona') text = j.stage === 'goto' ? '👨‍🍳 Sensey Oshxonaga boring' : '👨‍🍳 Sensey Oshxonada smena';
-    return { kind: j.kind, stage: j.stage, text, sub, dist, angle: t ? arrowAngle(s, t.x, t.z) : 0, hideArrow: !!j.noRoute };
+    return { kind: j.kind, mission: j.mid || j.mission || null, stage: j.stage, text, sub, dist, angle: t ? arrowAngle(s, t.x, t.z) : 0, hideArrow: !!j.noRoute };
   }
 }

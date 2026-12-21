@@ -3,7 +3,7 @@ import { store } from '../store.js';
 import { ICONS, STATUS, STYLE_NAMES, esc, fmtPricePlain, h, isMine, money, towerName } from '../utils.js';
 import { CATALOG } from '../three/catalog.js';
 import { towerOf } from '../three/layout.js';
-import { JOB_LIST, JOB_NAME } from '../three/missions.js';
+import { JOB_LIST, JOB_NAME, MISSION_LIST } from '../three/missions.js';
 import { buildCost } from '../../../backend/game/rules.js';
 import { IS_TOUCH } from '../device.js';
 
@@ -359,8 +359,10 @@ export function streetPanel(actions) {
           <div><div class="text-[11px] uppercase tracking-[0.22em] text-sand-300">Pul ishlash</div><div class="font-serif text-[22px] leading-tight">Ish tanlang</div></div>
           <button data-pop-close class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center">${ICONS.close}</button>
         </div>
-        <div class="space-y-1">${JOB_LIST.map(
-          (j) => `<button data-pick="${j.kind}" class="w-full text-left rounded-2xl px-3 py-2.5 flex items-center gap-3 bg-white/[.04] border border-white/5 hover:bg-white/[.09] transition">
+        <div class="space-y-1 max-h-[min(62vh,560px)] overflow-y-auto pr-0.5">${[...JOB_LIST, null, ...MISSION_LIST].map((j) =>
+          !j
+            ? `<div class="px-1 pt-2.5 pb-1 text-[11px] uppercase tracking-[0.22em] text-sand-300">🎯 Missiyalar</div>`
+            : `<button data-pick="${j.kind}" class="w-full text-left rounded-2xl px-3 py-2.5 flex items-center gap-3 bg-white/[.04] border border-white/5 hover:bg-white/[.09] transition">
             <span class="text-2xl leading-none w-8 text-center">${j.icon}</span>
             <span class="min-w-0"><span class="block font-semibold text-[13px]">${esc(j.title)}</span><span class="block text-[11px] text-mute leading-snug">${esc(j.sub)}</span></span></button>`
         ).join('')}</div>
@@ -593,7 +595,7 @@ export function streetPanel(actions) {
       const job = s.job;
       curJob = job?.kind || null;
       const jbtn = el.querySelector('[data-jobs]');
-      jbtn.textContent = job ? `✕ Ishni tugatish (${JOB_NAME[job.kind] || job.kind})` : '💼 Ishlar';
+      jbtn.textContent = job ? (job.mission ? '✕ Missiyani tugatish' : `✕ Ishni tugatish (${JOB_NAME[job.kind] || job.kind})`) : '💼 Ishlar';
       jbtn.title = job ? 'Joriy ishni tugatish' : 'Oshxona, yetkazish, taksi, baliq ovi va boshqa ishlar';
       if (job) showPop(false);
       el.querySelector('[data-racebtn]').textContent = s.race && s.race.mode !== 'done' ? '✕ Poygani to\'xtatish' : '🏁 Poyga';
