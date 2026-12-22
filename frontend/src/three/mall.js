@@ -970,8 +970,8 @@ export class Mall {
     this.spawned = true;
     const n = people.types.length;
     const r = rng(1313);
-    const mk = (i) => {
-      const av = makePlayerAvatar(people, i % n);
+    const mk = (i, look = null) => {
+      const av = makePlayerAvatar(people, i % n, 0, look);
       if (!av) return null;
       av.obj.visible = true;
       av.walk.setEffectiveWeight(0);
@@ -1000,7 +1000,7 @@ export class Mall {
     // xaridorlar: supermarketda 5, kiyim do'konida 4 (ba'zilarining qo'lida savat yoki sumka)
     const types = [0, 1, 3, 5, 6, 8, 9, 2, 4];
     for (let i = 0; i < 9; i++) {
-      const av = mk(types[i]);
+      const av = mk(types[i], i * 19 + 4);
       if (!av) continue;
       const shop = i < 5 ? 'market' : 'fashion';
       const free = SPOTS[shop].filter((p) => !p.pay && !this.taken.has(p));

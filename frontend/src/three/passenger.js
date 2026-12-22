@@ -31,7 +31,7 @@ export class TaxiPassenger {
   _make() {
     const ppl = this.world.people;
     if (this.av || !ppl?.ready) return;
-    this.av = makePlayerAvatar(ppl, Math.floor(Math.random() * ppl.types.length), 1);
+    this.av = makePlayerAvatar(ppl, Math.floor(Math.random() * ppl.types.length), 1, Math.floor(Math.random() * 900));
     if (!this.av) return;
     ppl.group.add(this.av.obj);
     this.name = pick(this.av.type.gender === 'f' ? NAMES_F : NAMES_M);

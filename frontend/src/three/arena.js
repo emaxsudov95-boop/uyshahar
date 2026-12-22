@@ -126,7 +126,7 @@ export class Arena {
     this.dancers = [];
     if (ppl?.ready)
       for (let i = 0; i < 16; i++) {
-        const av = makePlayerAvatar(ppl, 101 + i * 7, 1);
+        const av = makePlayerAvatar(ppl, 101 + i * 7, 1, i * 23 + 5);
         if (!av) continue;
         ppl.group.add(av.obj);
         av.obj.visible = true;

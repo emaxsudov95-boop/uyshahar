@@ -6,6 +6,8 @@ import { Builder } from './builder.js';
 import { mat, matVariant } from './materials.js';
 import { BASE_Y, EXT_T, FLOOR_H, INT_T, SLAB_T, WALL_H, floorY, stairVoid } from './plan.js';
 import { rng } from './textures.js';
+import { windowPane } from './facade.js';
+import { houseDetails } from './houseDetails.js';
 
 // Har bir uy o'ziga xos ko'rinishi uchun: rang palitralari (uslub bo'yicha)
 const DOORS = [0x1f2f4a, 0x24412f, 0x7a2323, 0x1a1a1a, 0x5b3a29];
@@ -146,12 +148,15 @@ function windowFill(b, w, o, fy, kit, opts, r, outward) {
   const y1 = fy + o.sill,
     y2 = fy + o.top;
   const h = y2 - y1;
-  const glass = opts.city ? (r() < 0.5 ? 'glassCityLit' : 'glassCity') : 'glassInterior';
+  const id = 1 + Math.floor(r() * 58); // xona ko'rinishi (rasm, parda, chiroq) shu songa bog'liq
   const fr = kit.frame;
   const fw = 0.055,
     fd = 0.1;
   // shisha
-  piece(b, glass, w, s, e, y1, y2, 0.02, outward * 0.02);
+  if (opts.city) {
+    const p = at(w, o.c, outward * 0.04);
+    b.add(windowPane(o.w, h, o.sill, id), 'winRoom', { x: p.x, y: (y1 + y2) / 2, z: p.z, ry: w.axis === 'x' ? (outward > 0 ? 0 : Math.PI) : (outward * Math.PI) / 2 });
+  } else piece(b, 'glassInterior', w, s, e, y1, y2, 0.02, outward * 0.02);
   // rom
   piece(b, fr, w, s, e, y1, y1 + fw, fd, outward * 0.02);
   piece(b, fr, w, s, e, y2 - fw, y2, fd, outward * 0.02);
@@ -300,7 +305,10 @@ export function buildShell(plan, property, opts = {}) {
   }
 
   if (!city) buildFloorsAndCeilings(plan, floorsB, ceilB, kit);
-  else buildCityExtras(b, plan, kit);
+  else {
+    buildCityExtras(b, plan, kit);
+    houseDetails(b, plan, kit, property.plot || plan.seed || 1);
+  }
   // 2-qavat balkoni (ba'zi zamonaviy uylarda) — shaharda ham, ichkaridan ham ko'rinadi
   if (kit.balcony && plan.floors === 2 && !plan.apartment) buildBalcony(city ? b : floorsB[1], plan, kit);
 

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { tex, texN } from './textures.js';
 import { addGroundLight, groundLit } from './groundLight.js';
 import { snowTop } from './weather.js';
+import { facade, roomGlass } from './facade.js';
 import { FAR_SHORE, SHORE_Z } from './layout.js';
 
 const lib = new Map();
@@ -120,16 +121,16 @@ function lake(m) {
 
 const DEFS = {
   // ───── Fasad ─────
-  stuccoWhite: () => std({ color: 0xe6e2da, map: tex('stucco', 3), roughness: 0.93 }),
-  stuccoCream: () => std({ color: 0xecdcbf, map: tex('stucco', 3), roughness: 0.93 }),
-  stuccoGrey: () => std({ color: 0xc9c6c0, map: tex('stucco', 3), roughness: 0.93 }),
-  brick: () => std({ map: tex('brick', 1.3), bumpMap: tex('brickBump', 1.3), bumpScale: 1.2, roughness: 0.92 }),
-  woodClad: () => std({ color: 0xd9b48c, map: tex('woodVertical', 1.6), roughness: 0.78 }),
-  darkClad: () => std({ map: tex('woodDarkVertical', 1.8), roughness: 0.7, metalness: 0.15 }),
+  stuccoWhite: () => facade(std({ color: 0xe6e2da, map: tex('stucco', 3), bumpMap: tex('stucco', 3), bumpScale: 2.2, roughness: 0.93 }), 'plaster'),
+  stuccoCream: () => facade(std({ color: 0xecdcbf, map: tex('stucco', 3), bumpMap: tex('stucco', 3), bumpScale: 2.2, roughness: 0.93 }), 'plaster'),
+  stuccoGrey: () => facade(std({ color: 0xc9c6c0, map: tex('stucco', 3), bumpMap: tex('stucco', 3), bumpScale: 2.2, roughness: 0.93 }), 'plaster'),
+  brick: () => facade(std({ map: tex('brick', 1.3), bumpMap: tex('brickBump', 1.3), bumpScale: 2, roughness: 0.92 }), 'brick'),
+  woodClad: () => facade(std({ color: 0xd9b48c, map: tex('woodVertical', 1.6), bumpMap: tex('woodVertical', 1.6), bumpScale: 1.6, roughness: 0.78 }), 'wood'),
+  darkClad: () => facade(std({ map: tex('woodDarkVertical', 1.8), bumpMap: tex('woodDarkVertical', 1.8), bumpScale: 1.8, roughness: 0.7, metalness: 0.15 }), 'wood'),
   concrete: () => std({ color: 0xd2cfca, map: tex('concrete', 3), roughness: 0.95 }),
   concreteDark: () => std({ color: 0x8e8b86, map: tex('concrete', 3), roughness: 0.95 }),
-  roofTiles: () => std({ map: tex('roofTiles', 2.4), roughness: 0.82 }),
-  roofSlate: () => std({ map: tex('slate', 2.2), roughness: 0.65, metalness: 0.1 }),
+  roofTiles: () => facade(std({ map: tex('roofTiles', 2.4), bumpMap: tex('roofTiles', 2.4), bumpScale: 4, roughness: 0.82 }), 'roof'),
+  roofSlate: () => facade(std({ map: tex('slate', 2.2), bumpMap: tex('slate', 2.2), bumpScale: 2.5, roughness: 0.65, metalness: 0.1 }), 'roof'),
   roofFlat: () => std({ color: 0x7c7a76, map: tex('concrete', 4), roughness: 1 }),
   trimWhite: () => std({ color: 0xf4f2ee, roughness: 0.5 }),
   frameBlack: () => std({ color: 0x1c1d1f, roughness: 0.42, metalness: 0.6 }),
@@ -151,6 +152,8 @@ const DEFS = {
       }),
       1.5
     ),
+  // uylar derazasi: ortida xona, parda va kechqurun chiroq ko'rinadi (facade.js)
+  winRoom: () => night(roomGlass(std({ color: 0x05070a, roughness: 0.05, metalness: 0, envMapIntensity: 1.3, emissive: 0xffffff, emissiveIntensity: 0, userData: { noCast: true, ownUV: true } })), 1),
   glassInterior: () =>
     std({
       color: 0xdbe6ee,
@@ -354,7 +357,10 @@ export function matVariant(key, color, extra = {}) {
     m.userData = { ...base.userData };
     if (base.userData.macro) macro(m, base.userData.macro);
     else if (base.userData.ground) groundLit(m, ...base.userData.ground);
-    else if (base.userData.snowTop) snowTop(m, base.userData.snowTop);
+    else {
+      if (base.userData.facade) facade(m, base.userData.facade);
+      if (base.userData.snowTop) snowTop(m, base.userData.snowTop);
+    }
     if (interiorMats.includes(base)) interiorMats.push(m);
     if (nightMats.includes(base)) nightMats.push(m); // tunda derazalari yonsin (minoralar)
     variants.set(k, m);

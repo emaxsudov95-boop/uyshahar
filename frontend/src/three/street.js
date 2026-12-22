@@ -2,7 +2,7 @@
 // sakrash, uylarga kirish, turgan mashinaga o'tirib haydash yoki mashina chaqirish.
 // Ko'prik orqali narigi viloyatdagi qishloqqa o'tish, poyga va ishlar (missions.js).
 import * as THREE from 'three';
-import { BEACH, BRIDGE, BUSINESS_AREA, CARWASH, FAR_SHORE, FIELDS_X, LAKE_Y, OFFROAD, PARK, PASTURES, PIER, RACE, SHORE_Z, SKYSCRAPERS, SWIM, TOWER, WORLD, bridgeX, groundY, inHole, mahallaAt, shoreY, streetAt, surfaceY, swampDepth } from './layout.js';
+import { BEACH, BRIDGE, BUSINESS_AREA, CARWASH, FAR_SHORE, FIELDS_X, LAKE_Y, OFFROAD, PARK, PASTURES, PIER, RACE, SHORE_Z, SKYSCRAPERS, SWIM, TOWER, VILLAGE_PUBLIC, WORLD, bridgeX, groundY, inHole, mahallaAt, shoreY, streetAt, surfaceY, swampDepth } from './layout.js';
 import { CARWASH_BOXES } from './carwash.js';
 import { towerName } from '../utils.js';
 import { SKYLINE_BOXES } from './city.js';
@@ -91,7 +91,7 @@ export class StreetMode {
 
   /** O'z tanasi va soyasi: piyoda yurganda ko'rinadi, mashinada/animatsiyada/dam olishda — yashirin */
   _updateBody(dt) {
-    if (!this.active || this.driving || this.anim || this.resting || this.ride || this.swimming || this.boat || this.cab || this.arena) return this.body?.hide();
+    if (!this.active || this.driving || this.anim || this.resting || this.ride || this.swimming || this.boat || this.cab || this.arena || this.game) return this.body?.hide();
     if (!this.body) {
       if (!this.world.people?.ready) return;
       this.body = new PlayerBody(this.world.people, this._seed());
@@ -286,6 +286,8 @@ export class StreetMode {
     this.world.boats?.reset(); // qayiq ham qaytariladi
     this.world.cab?.reset(); // Sensey Go taksi
     this.world.arena?.reset(); // stadion
+    this.world.beachGames?.reset(); // plyaj o'yinlari
+    this.world.village?.reset(); // ot, arg'imchoq
     this.audio?.setActive(false);
     this.active = false;
     this._updateBody(0);
@@ -373,6 +375,8 @@ export class StreetMode {
       const p = PASTURES.find((q) => x > q.x1 && x < q.x2 && z > q.z1 && z < q.z2);
       if (p) return { cows: 'Ferma · sigirlar', horses: 'Otxona', sheep: "Qo'ylar yaylovi", goats: 'Echkilar yaylovi' }[p.id];
       if (x < FIELDS_X + 55 && x > FIELDS_X - 240) return 'Dalalar';
+      const pub = VILLAGE_PUBLIC.find((q) => Math.abs(x - q.x) < 28 && Math.abs(z - q.z) < 28);
+      if (pub) return { bazaar: 'Qishloq bozori', square: 'Charxpalak maydoni', school: 'Qishloq maktabi', pitch: 'Mini futbol maydoni' }[pub.type];
       return x < BRIDGE.x + 135 ? "Bog'li qishloq" : "Narigi qirg'oq";
     }
     if (z < RACE.cz + RACE.r + 15) return 'Poyga trassasi';
@@ -391,6 +395,7 @@ export class StreetMode {
     if (this.boat) return this.world.boats.look(dyaw, dpitch);
     if (this.cab) return this.cab.look(dyaw);
     if (this.arena) return this.arena.look(dyaw, dpitch); // tribunada
+    if (this.game) return this.game.look(dyaw, dpitch); // voleybol, tir
     if (this.driving) {
       this.chaseYaw = THREE.MathUtils.clamp(this.chaseYaw + dyaw, -2.6, 2.6);
       return;
@@ -403,6 +408,7 @@ export class StreetMode {
     if (this.anim || this.boat) return;
     if (this.cab) return this.cab.skip(); // taksida: safarni o'tkazib yuborish
     if (this.arena) return; // tribunada sakralmaydi
+    if (this.game) return this.game.action(); // to'pni urish / otish
     if (this.ride) return void (this.ride.seat && this.ride.interact());
     if (this.resting) return this._standUp();
     if (this.driving) {
@@ -431,7 +437,9 @@ export class StreetMode {
     if (this.boat) return this.world.boats.leave(); // qayiqdan tushish (qirg'oq, pirs yoki dacha yonida)
     if (this.cab) return this.cab.stopHere(); // taksini to'xtatib tushish
     if (this.arena) return this.arena.leave(); // tribunadan chiqish
-    if (this.world.arena?.interact(this.pos)) return; // stadion eshigi, to'pni tepish, tunnel
+    if (this.game) return this.game.leave(); // plyaj o'yinidan chiqish
+    if (this.world.arena?.interact(this.pos)) return; // stadion eshigi
+    if (!this.driving && !this.resting && (this.world.beachGames?.interact(this.pos) || this.world.village?.interact(this.pos))) return; // plyaj o'yinlari, ot, arg'imchoq, bozor
     if (this.world.cab?.interact(this.pos)) return; // kelgan taksiga o'tirish
     if (this.resting) return this._standUp();
     if (this.driving) {
@@ -441,7 +449,7 @@ export class StreetMode {
       if (this.world.gas?.inZone(c.x, c.z) && Math.abs(c.speed) < 2) {
         c.speed = 0;
         this.world.releaseInput?.();
-        this.world.hooks.onFuel?.(c);
+        this.world.hooks.onFuel?.(c, this.world.gas.inZone(c.x, c.z));
         return;
       }
       // avtomoyka tunnelida: xizmat tanlash oynasi
@@ -603,7 +611,7 @@ export class StreetMode {
   }
 
   summonCar(animate = true) {
-    if (this.driving || this.anim) return;
+    if (this.driving || this.anim || this.game) return; // otda, voleybolda mashina chaqirilmaydi
     if (this.ride) return this.world.hooks.onToast?.(this.ride.V.type === 'bus' ? '🚌 Avval avtobusdan tushing' : '🚇 Avval metrodan chiqing');
     if (this.world.metro?.under) return this.world.hooks.onToast?.("🚇 Metroda mashina chaqirib bo'lmaydi — avval ko'chaga chiqing");
     if (this.swimming) return this.world.hooks.onToast?.('🏊 Avval suvdan chiqing — qirg\'oqqa suzing');
@@ -777,6 +785,7 @@ export class StreetMode {
     if (this.boat) this.world.boats.drive(dt, this._input()); // qayiqda: suvda suzish, kamera orqada
     else if (this.cab) this.cab.ride(dt); // taksida yo'lovchi
     else if (this.arena) this.arena.watch(dt); // stadion tribunasida tomoshabin
+    else if (this.game) this.game.update(dt, this._input()); // plyajda voleybol yoki tir
     else if (this.driving) this._updateCar(dt);
     else if (!this.ride) this._updateWalk(dt);
     // tortib olingan mashina: haydovchi tushib bo'lgach (yoki 7 soniyadan keyin) — yo'lga chiqish mumkin
@@ -951,6 +960,8 @@ export class StreetMode {
       (this._nearLadder() ? 'E — narvondan pirsga chiqish' : null) ||
       this.world.cab?.prompt(this.pos) ||
       this.world.arena?.prompt(this.pos) ||
+      this.world.beachGames?.prompt(this.pos) ||
+      this.world.village?.prompt(this.pos) ||
       this.jobs.prompt() ||
       this.world.oshxona?.prompt(this.pos) ||
       go ||
@@ -1179,9 +1190,13 @@ export class StreetMode {
           ? '😈 Haydovchi tushyapti…'
           : "🚕 Yo'lovchini kuting…"
       : c.fueling
-        ? '⛽ Benzin quyilmoqda…'
+        ? this.world.gas?.inZone(c.x, c.z) === 'ev'
+          ? '⚡ Quvvatlanmoqda…'
+          : '⛽ Benzin quyilmoqda…'
         : this.world.gas?.inZone(c.x, c.z) && Math.abs(c.speed) < 6
-          ? 'E — ⛽ benzin quyish (SENSEY OIL)'
+          ? this.world.gas.inZone(c.x, c.z) === 'ev'
+            ? 'E — ⚡ elektr quvvatlash (SENSEY OIL)'
+            : 'E — ⛽ benzin quyish (SENSEY OIL)'
           : c.washing
         ? wash.job?.wash
           ? '🧽 Yuvilmoqda… (konveyer)'

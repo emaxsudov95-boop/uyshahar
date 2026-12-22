@@ -2,6 +2,7 @@ import './style.css';
 import './hud.css';
 import './football.css';
 import { footballUI } from './ui/football.js';
+import { beachDialog, beachHud, beachResult } from './ui/beachUI.js';
 import { World } from './three/world.js';
 import { progress } from './three/assets.js';
 import { store } from './store.js';
@@ -38,7 +39,7 @@ const demo = [
   ...demoBase,
   ...extraHouses().map((p) => ({ _id: 'demo-h' + p.plot, views: 0, ...p })),
   ...extraApartments(demoBase.filter((p) => p.kind === 'apartment').map((p) => p.towerFloor)).map((p) => ({ _id: 'demo-a' + p.towerFloor, views: 0, ...p })),
-  ...extraVillage().map((p) => ({ _id: 'demo-v' + p.plot, views: 0, ...p })),
+  ...extraVillage(101, 156).map((p) => ({ _id: 'demo-v' + p.plot, views: 0, ...p })),
   ...extraTowerUnits().map((p) => ({ _id: `demo-t${p.slot}-${p.towerFloor}`, views: 0, ...p })),
 ];
 
@@ -826,6 +827,7 @@ let marketUI = null; // Sensey Market: aravacha ro'yxati va kassa cheki
 let coachUI = null; // birinchi ko'chaga chiqishdagi 3 qadamli yo'riqnoma
 let fpsUI = null; // Tab — FPS ko'rsatkichi
 let phoneUI = null; // o'yinchining telefoni
+let beachUI = null; // plyaj o'yinlari hisobi
 let football = null; // Sensey Futbol menyusi va o'yin interfeysi
 world = new World(document.getElementById('scene'), pins, {
   onSelect: (p) => actions.select(p._id),
@@ -925,6 +927,15 @@ world = new World(document.getElementById('scene'), pins, {
   // SENSEY BOATS kioski: o'z qayig'i (bepul), ijara yoki sotib olish → qayiq pirs yonida suvga tushadi
   onArena() {
     arenaDialog(world.arena.fest, (mode) => (mode === 'fest' ? world.arena.enter() : mode === 'watch' ? football.watch() : football.open()));
+  },
+  onFootball: () => football.open(), // qishloqdagi mini futbol maydoni
+  // plyaj o'yinlari: tanlash oynasi, hisob, natija va mukofot
+  onBeachGames: (only) => beachDialog(only, (g, d) => world.beachGames.start(g, d)),
+  onBeach: (s) => beachUI?.render(s),
+  onBeachEnd(r) {
+    const diff = localStorage.getItem('uys-beach-diff') || 'easy';
+    world.releaseInput?.();
+    beachResult(r, gameReward('beach', r), () => world.beachGames.start(r.game, diff));
   },
   onBoatShop() {
     const s = store.get();
@@ -1039,10 +1050,10 @@ world = new World(document.getElementById('scene'), pins, {
     });
   },
   // ─── haydash simulyatori: AZS (Sensey Oil) ───
-  onFuel(car) {
+  onFuel(car, zone) {
     const s = store.get();
     const guest = !s.user || s.offline;
-    fuelDialog({ liters: car.fuel ?? 0, guest, balance: s.game?.balance }, async (liters) => {
+    fuelDialog({ liters: car.fuel ?? 0, guest, balance: s.game?.balance, ev: zone === 'ev' }, async (liters) => {
       if (guest) {
         world.street.refuel(liters);
         return true;
@@ -1121,22 +1132,23 @@ phoneUI = phoneUIFactory(world, {
   openJobs: () => streetUI.el.querySelector('[data-jobs]')?.click(),
 });
 document.body.append(phoneUI.el);
-// futbol: mukofot o'yin tugagach serverdan olinadi (mehmonga - faqat eslatma)
-football = footballUI(world, {
-  toast,
-  async reward(info) {
+beachUI = beachHud(); // plyaj o'yinlari hisobi
+document.body.append(beachUI.el);
+football = footballUI(world, { toast, reward: (info) => gameReward('football', info) });
+
+/** Futbol va plyaj o'yinlari mukofoti: serverdan olinadi (mehmonga - faqat eslatma). Natija: { sum } yoki { text } */
+async function gameReward(job, info) {
     const s = store.get();
-    if (!s.user || s.offline) return { text: `Mukofot (~${money(jobReward('football', info))}) olish uchun tizimga kiring` };
+    if (!s.user || s.offline) return { text: `Mukofot (~${money(jobReward(job, info))}) olish uchun tizimga kiring` };
     try {
-      const res = await Game.work('football', info);
+      const res = await Game.work(job, info);
       if (s.game) store.set({ game: { ...store.get().game, balance: res.balance } });
       topbar.flashWallet(true);
       return { sum: res.reward };
     } catch (e) {
       return { text: e?.response?.status === 429 ? '' : errMsg(e) };
     }
-  },
-});
+}
 
 function updateModelChip(p = progress) {
   if (p.total && p.loaded >= p.total) {

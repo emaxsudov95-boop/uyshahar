@@ -41,6 +41,10 @@ const KEEP_OUT = [
   [CABINS.u - 6, CABINS.u + 18, 29, 37],
   [VB.u - 12, VB.u + 12, VB.v - 7, VB.v + 7],
   [CASTLE.u - 4, CASTLE.u + 4, 3, 10],
+  [-96, -86, 23, 37], // tir (beachGames.js)
+  [-216, -208, 29, 38], // o'yinlar kioski
+  [-254, -245, 14, 26], // voleybol belgisi
+  [-191, -180, -2, 9], // suzish poygasi starti
 ];
 const kept = (u, v, m = 0) => KEEP_OUT.some(([a, b, c, d]) => u > a - m && u < b + m && v > c - m && v < d + m);
 const block = (u1, u2, v1, v2) =>
@@ -1014,7 +1018,8 @@ export class Beach {
     const near = dist < 70;
     const pu = player ? player.x - OX : 1e9,
       pv = player ? player.z - OZ : 1e9;
-    this._updateVolley(dt);
+    if (!this.volleyOff) this._updateVolley(dt); // o'yinchi voleybol o'ynayotganda maydon unga bo'shatiladi
+    this.ball.visible = !this.volleyOff && !!this.flight;
     for (const s of this.npcs) {
       switch (s.kind) {
         case 'swim': {
@@ -1063,6 +1068,10 @@ export class Beach {
       }
       this._place(s);
       const was = s.av.obj.visible;
+      if (s.kind === 'volley' && this.volleyOff) {
+        s.av.obj.visible = false;
+        continue;
+      }
       if (!(s.av.obj.visible = this.view.person(OX + s.u, s.y, OZ + s.v, 130))) continue;
       s.acc += dt;
       if (!was || near || s.acc > 0.12) {

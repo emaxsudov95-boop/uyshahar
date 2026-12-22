@@ -870,7 +870,7 @@ export class Restaurant {
     let ti = 0;
     for (const s of [...pick(inside, 10), ...pick(out, 4)]) {
       const types = [0, 2, 6, 9, 8, 5, 1, 4, 3, 7];
-      const av = makePlayerAvatar(people, types[ti++ % types.length] % n);
+      const av = makePlayerAvatar(people, types[ti++ % types.length] % n, 0, ti * 17 + 3);
       if (!av) continue;
       av.obj.visible = true;
       av.sitW = 1;

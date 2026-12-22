@@ -236,6 +236,7 @@ export const JOBS = {
   oshxona: { name: 'Sensey Oshxona', gap: 2500 },
   mission: { name: 'Missiya', gap: 20000 },
   football: { name: 'Futbol', gap: 60000 },
+  beach: { name: 'Plyaj o\'yini', gap: 25000 },
 };
 
 /** GTA uslubidagi missiyalar (shahar va qishloqda): bajarilganda qat'iy mukofot */
@@ -275,6 +276,13 @@ export function jobReward(job, p = {}) {
   // kalit faqat ro'yxatdagi o'z kalitlaridan bo'lsin ("constructor" kabi meros nomlar emas)
   if (job === 'fish') return Object.hasOwn(FISH, p.fish) ? FISH[p.fish].price : 0;
   if (job === 'mission') return Object.hasOwn(MISSIONS, p.id) ? MISSIONS[p.id].reward : 0;
+  if (job === 'beach') {
+    if (p.game === 'volley') return p.win ? 350 : 80;
+    if (p.game === 'cans') return Math.min(500, int(p.score, 400) + (p.all ? 100 : 0));
+    if (p.game === 'jet') return [600, 400, 250][p.medal] ?? 100;
+    if (p.game === 'swim') return [350, 200, 120][int(p.place, 4) - 1] ?? 50;
+    return 0;
+  }
   if (job === 'football') {
     const k = Object.hasOwn(FOOTBALL, p.diff) && p.diff !== 'cup' ? FOOTBALL[p.diff] : FOOTBALL.easy;
     if (p.champ) return FOOTBALL.cup + k;

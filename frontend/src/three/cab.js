@@ -4,7 +4,7 @@
 // GTA'dagidek: Space — safarni o'tkazib yuborish (ekran qorayib, darhol manzilda bo'lasiz).
 import * as THREE from 'three';
 import {
-  BAZAAR, BEACH, BUSINESS_AREA, CARWASH, HOSPITAL, EDGE_S, MALL, OSHXONA, RACE, RESTAURANT, ROADS_X, ROADS_Z, STADIUM, TOWER,
+  BAZAAR, BEACH, BRIDGE, BUSINESS_AREA, CARWASH, HOSPITAL, EDGE_S, MALL, OSHXONA, RACE, RESTAURANT, ROADS_X, ROADS_Z, STADIUM, TOWER,
   VILLAGE_ROADS_X, VILLAGE_ROADS_Z, groundY,
 } from './layout.js';
 import { KIOSK } from './boat.js';
@@ -42,7 +42,7 @@ export function cabPlaces(world) {
     { id: 'mall', icon: '🛍', name: 'City Mall', x: MALL.x, z: EDGE_S + 3 },
     { id: 'rest', icon: '🍽', name: 'Sensey Restaurant', x: RESTAURANT.x, z: EDGE_S + 3 },
     { id: 'osh', icon: '🥘', name: 'Sensey Oshxona', x: OSHXONA.x, z: EDGE_S + 3 },
-    { id: 'wash', icon: '🧽', name: 'Car Wash va AZS', x: CARWASH.x, z: EDGE_S + 3 },
+    { id: 'wash', icon: '🧽', name: 'Avtomoyka', x: CARWASH.x, z: EDGE_S + 3 },
     { id: 'biz', icon: '🏢', name: 'Biznes markaz', x: (BUSINESS_AREA.x1 + BUSINESS_AREA.x2) / 2, z: (BUSINESS_AREA.z1 + BUSINESS_AREA.z2) / 2 },
     { id: 'arena', icon: '🏟', name: 'Sensey Arena', x: (STADIUM.plaza.x1 + STADIUM.plaza.x2) / 2, z: STADIUM.plaza.z2 + 4 },
     { id: 'bazaar', icon: '🍉', name: 'Sensey Bozori', x: BAZAAR.x + 29, z: BAZAAR.z },
@@ -50,7 +50,9 @@ export function cabPlaces(world) {
     { id: 'race', icon: '🏁', name: 'Poyga trassasi', x: RACE.cx, z: RACE.cz + RACE.r + 16 },
     { id: 'beach', icon: '🏖', name: 'Sohil plyaji', x: (BEACH.x1 + BEACH.x2) / 2, z: BEACH.z1 + 14 },
     { id: 'boats', icon: '🚤', name: 'SENSEY BOATS (pirs)', x: KIOSK.x, z: KIOSK.z - 4 },
-    { id: 'village', icon: '🌾', name: 'Qishloq', x: VILLAGE_ROADS_X[3], z: VILLAGE_ROADS_Z[1] },
+    { id: 'village', icon: '🌾', name: 'Qishloq', x: VILLAGE_ROADS_X[5], z: VILLAGE_ROADS_Z[1] },
+    { id: 'vbazaar', icon: '🧺', name: 'Qishloq bozori', x: VILLAGE_ROADS_X[1], z: VILLAGE_ROADS_Z[0] + 35 },
+    { id: 'horse', icon: '🐎', name: 'Otda sayr (otxona)', x: BRIDGE.x, z: VILLAGE_ROADS_Z[2] + 5 },
     { id: 'choyxona', icon: '🫖', name: 'Qishloq choyxonasi', x: TEAHOUSE.x, z: TEAHOUSE.z + TEAHOUSE.d / 2 + 4 },
   ];
   // tanlangan uy (xaritada belgilangan)

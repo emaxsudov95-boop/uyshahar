@@ -44,8 +44,26 @@ export const MALL = { x: -160, z: EDGE_S + 20.75, w: 78, d: 23.5, h: 8 };
 /** SENSEY OSHXONA — milliy taomlar oshxonasi (Sensey Tower va avtomoyka orasida): o'yinchi shu yerda ishlaydi.
  *  Eshigi shimolda (ko'cha tomonda), zal — oldinda, oshxona (qozon, tandir, mangal…) — orqa devor bo'ylab */
 export const OSHXONA = { x: 54, z: EDGE_S + 19.5, w: 24, d: 17 };
-/** SENSEY OIL — yoqilg'i quyish shoxobchasi (avtomoykaning sharqida): soyabon w×d, mashinalar g'arb–sharq yo'nalishida kiradi */
-export const AZS = { x: 150, z: EDGE_S + 16, w: 22, d: 12 };
+/** SENSEY OIL — yoqilg'i quyish shoxobchalari: soyabon w×d; front — markazdan yo'l chetigacha; rot — old tomoni (−z) qayoqqa qaragan */
+export const AZS_LIST = [
+  { id: 'sohil', name: 'Sohil', x: 150, z: EDGE_S + 17.5, y: 0.15, rot: 0 },
+  { id: 'sharq', name: 'Sharqiy', x: 300, z: EDGE_S + 17.5, y: 0.15, rot: 0 },
+  { id: 'garb', name: 'Yangi shahar', x: -545, z: EDGE_S + 17.5, y: 0.035, rot: 0 },
+  { id: 'poyga', name: 'Poyga trassasi', x: ROADS_X[5] + ROAD_W / 2 + 17.5, z: EDGE_N - 48, y: 0.02, rot: Math.PI / 2 },
+  { id: 'qishloq', name: 'Qishloq', x: -(EDGE_X + 95) - 581, z: EDGE_S + 41 + 412 + 63 + 105, y: 0.02, rot: -Math.PI / 2 },
+].map((a) => ({ w: 24, d: 15, front: 17.5, ...a }));
+export const AZS = AZS_LIST[0];
+/** Nuqta shoxobcha hududidami (daraxt, palma, uy tushmasin) */
+export const nearAzs = (x, z, pad = 4) =>
+  AZS_LIST.some((a) => {
+    const c = Math.round(Math.cos(a.rot)),
+      s = Math.round(Math.sin(a.rot)),
+      dx = x - a.x,
+      dz = z - a.z,
+      lx = dx * c - dz * s,
+      lz = dx * s + dz * c;
+    return lx > -16 - pad && lx < 27 + pad && lz > -17.5 - pad && lz < 15.5 + pad;
+  });
 
 const S = SPACING;
 // Asl 8 ta kvartal (1–16 uchastkalar) — tartibi o'zgarmasin
@@ -224,7 +242,7 @@ export function bridgeDeck(z) {
 // qishloq — ko'prikning narigi uchida (tor tuproq yo'llar, 70 m qadam)
 const VX = BRIDGE.x,
   VZ = FAR_SHORE + 63;
-export const VILLAGE_ROADS_X = [VX - 420, VX - 350, VX - 280, VX - 210, VX - 140, VX - 70, VX];
+export const VILLAGE_ROADS_X = [VX - 560, VX - 490, VX - 420, VX - 350, VX - 280, VX - 210, VX - 140, VX - 70, VX];
 export const VILLAGE_ROADS_Z = [VZ, VZ + 70, VZ + 140, VZ + 210, VZ + 280];
 export const VILLAGE_BLOCKS = [];
 for (const z of [VZ + 35, VZ + 105, VZ + 175]) for (const x of [VX - 245, VX - 175, VX - 105, VX - 35]) VILLAGE_BLOCKS.push({ x, z });
@@ -233,8 +251,13 @@ for (const x of [VX - 245, VX - 175, VX - 105, VX - 35]) VILLAGE_BLOCKS.push({ x
 for (const z of [VZ + 35, VZ + 105, VZ + 175, VZ + 245]) VILLAGE_BLOCKS.push({ x: VX - 315, z });
 // yana kengaytirildi: g'arbda 6-ustun (141–148)
 for (const z of [VZ + 35, VZ + 105, VZ + 175, VZ + 245]) VILLAGE_BLOCKS.push({ x: VX - 385, z });
+// eng g'arbda: 7-ustun (149–156) va jamoat joylari — bozor, maydon, maktab, futbol (village.js)
+for (const z of [VZ + 35, VZ + 105, VZ + 175, VZ + 245]) VILLAGE_BLOCKS.push({ x: VX - 455, z });
+export const VILLAGE_PUBLIC = ['bazaar', 'square', 'school', 'pitch'].map((type, i) => ({ x: VX - 525, z: VZ + 35 + i * 70, type }));
+/** Uylar va jamoat kvartallari birga (yo'laklar, daraxtlar uchun) */
+export const VILLAGE_ALL = [...VILLAGE_BLOCKS, ...VILLAGE_PUBLIC];
 /** Qishloq dalalari (g'arbda) */
-export const FIELDS_X = VX - 515;
+export const FIELDS_X = VX - 660;
 
 // ─── Sohil plyaji: qishloq oldida, ko'l bo'yida (ko'prikdan g'arbda) ───
 export const BEACH = { x1: VX - 330, x2: VX - 16, z1: FAR_SHORE - 1, z2: FAR_SHORE + 44 };
@@ -444,7 +467,7 @@ export function surfaceY(x, z) {
     const T = TEAHOUSE;
     if (Math.abs(x - T.x) < T.w / 2 && Math.abs(z - T.z) < T.d / 2) return T.h; // choyxona supasi
     if (Math.abs(x - T.x) < 1.5 && z > T.z && z < T.z + T.d / 2 + 1) return T.h / 2; // zinapoya
-    for (const b of VILLAGE_BLOCKS) {
+    for (const b of VILLAGE_ALL) {
       const m = Math.max(Math.abs(x - b.x), Math.abs(z - b.z));
       if (m < PLOT_W / 2 + 2.2) return m > PLOT_W / 2 ? 0.1 : 0.03;
     }
@@ -531,7 +554,7 @@ export function towerFloorY(floor, spec = TOWER) {
 // (qishloqda trotuar yo'q — 2.2 m plitka yo'lak; chiziq uchastkadan 1.5 m da)
 export function sidewalkLoops() {
   const loops = [];
-  for (const b of [...BLOCKS, PARK, ...WEST_BLOCKS, ...VILLAGE_BLOCKS]) {
+  for (const b of [...BLOCKS, PARK, ...WEST_BLOCKS, ...VILLAGE_ALL]) {
     const o = PLOT_W / 2 + (b.z > FAR_SHORE ? 1.5 : SIDEWALK_W / 2);
     loops.push([
       [b.x - o, b.z - o],

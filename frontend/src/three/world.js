@@ -21,13 +21,15 @@ import { Mall } from './mall.js';
 import { Oshxona } from './oshxona.js';
 import { GasStation } from './gasStation.js';
 import { Life } from './life.js';
-import { IS_TOUCH } from '../device.js';
+import { IS_MOBILE, IS_TOUCH } from '../device.js';
 import { GamepadInput } from './gamepad.js';
 import { Market } from './market.js';
 import { Beach } from './beach.js';
 import { Boats } from './boat.js';
 import { Cab } from './cab.js';
 import { Arena } from './arena.js';
+import { BeachGames } from './beachGames.js';
+import { Village } from './village.js';
 import { Football } from './football/game.js';
 import { CLOTHES } from '../../../backend/game/rules.js';
 import { progress } from './assets.js';
@@ -108,6 +110,7 @@ export class World {
     this.country = buildCountryside(this.trees);
     this.scene.add(this.country.group);
     this.animals = this.country.animals;
+    this.village = new Village(this, this.trees); // qishloq bozori, charxpalak, maktab, mini futbol, otda sayr
     // sohil bo'yidagi SENSEY RESTAURANT (oshxona, bar, terassa)
     this.restaurant = new Restaurant(this.trees);
     this.scene.add(this.restaurant.group);
@@ -133,6 +136,7 @@ export class World {
     this.cab = new Cab(this); // Sensey Go: telefondan chaqiriladigan taksi
     this.arena = new Arena(this); // SENSEY ARENA ichkarisi: futbol o'yini, muxlislar
     this.scene.add(this.arena.group);
+    this.beachGames = new BeachGames(this); // plyajda voleybol, tir, slalom, suzish
     this.football = new Football(this); // 11 x 11 futbol o'yini (stadion birinchi o'yinda quriladi)
     this.tower = buildTower();
     this.scene.add(this.tower.group);
@@ -148,8 +152,9 @@ export class World {
     this.traffic = new Traffic();
     this.scene.add(this.traffic.group);
     // do'konlar va plyaj oldidagi turargohlarda turgan mashinalar
-    for (const { key, list } of parkingCars()) if (list.length) this.traffic.setParked(key, list);
-    this.people = new People(80);
+    for (const { key, list } of [...parkingCars(), ...this.gas.parked]) if (list.length) this.traffic.setParked(key, list);
+    this.people = new People(IS_MOBILE ? 70 : 110);
+    this.people.fine = this.engine.quality !== 'low';
     this.scene.add(this.people.group);
     this.contact = new ContactShadows(); // odamlar oyog'i ostidagi yumshoq soya
     this.scene.add(this.contact.mesh);
@@ -166,7 +171,7 @@ export class World {
     // qo'zg'almas hamma narsa (yo'llar, binolar, do'konlar) — materiallar bo'yicha paketlarda (batch.js)
     this.batch = new StaticBatch(this.scene);
     for (const s of [this.mall, this.restaurant, this.oshxona]) innerFar(s, 110);
-    for (const g of [this.city, this.restaurant.group, this.law.group, this.carwash.group, this.mall.group, this.oshxona.group, this.gas.group, this.beach.group, this.boats.group]) this.batch.take(g);
+    for (const g of [this.city, this.restaurant.group, this.law.group, this.carwash.group, this.mall.group, this.oshxona.group, this.gas.group, this.beach.group, this.boats.group, this.beachGames.group, this.village.group]) this.batch.take(g);
     for (const g of [this.country.group, this.bus.group, this.metro.group, this.tower.group]) this.batch.take(g, { deep: true });
     for (const b of this.business.values()) this.batch.take(b.group, { deep: true });
     this.batch.build();
@@ -1170,7 +1175,10 @@ export class World {
       this.hooks.onLockChange?.(this.locked);
     });
     el.addEventListener('pointerdown', (e) => {
-      if (this.locked) return;
+      if (this.locked) {
+        if (e.button === 0) this.street.game?.action(); // tirda otish, voleybolda urish
+        return;
+      }
       down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0, id: e.pointerId };
       this.pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
       if (e.button === 0 && this.editor?.pointerDown(e)) {
@@ -1389,6 +1397,8 @@ export class World {
   }
 
   _click(e) {
+    // tir va voleybol: ekranga teginish - otish / urish
+    if (this.street.game) return this.street.game.tap((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     if (this.street.active) return;
     this.pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     const t = this.tour;
@@ -1687,6 +1697,7 @@ export class World {
     this.traffic.update(dt, cam);
     this.bus.sync(dt);
     this.people.lowPower = this.engine.lowPower;
+    this.people.rain = Math.max(this.engine._curTime?.rain || 0, (this.engine._curTime?.flakes || 0) * 0.6);
     this.people.view = this.restaurant.view = this.mall.view = this.oshxona.view = this.beach.view = this.view;
     this.view.k = dk;
     this.people.update(dt, cam, this.traffic.pedestrian); // piyoda o'yinchini odamlar aylanib o'tadi
@@ -1704,7 +1715,7 @@ export class World {
     // SENSEY OSHXONA: mijozlar, o'choqlar va o'yinchining smenasi
     if (!this.oshxona.spawned && this.people.ready) this.oshxona.spawn(this.people);
     this.oshxona.update(dt, this.camera, me && !me.car ? me : null, this.engine.nightFactor || 0);
-    this.gas.update(this.engine.nightFactor || 0);
+    this.gas.update(this.engine.nightFactor || 0, dt, cam);
     // ko'chada (kamera past) kunduzi ochiq osmon va suv bloom'da oqarib ketmasin; kechasi neon yozuvlar porlaydi
     if (!this.engine.interiorMode && this.engine.bloom) {
       const d = 1 - (this.engine.nightFactor || 0) ** 2; // oqshomda quyoshga qarasa ham tuman bosmasin
@@ -1717,6 +1728,8 @@ export class World {
     this.boats.update(dt, cam);
     this.cab.update(dt);
     this.arena.update(dt);
+    this.beachGames.tick(dt);
+    this.village.tick(dt, cam);
     // radarlar va svetoforlar: qoidabuzarlikda — jarima (serverda yechiladi)
     this.law.update(dt, st.active && !st.race.locked() ? st.driving : null, {
       onFine: (kind, info) => this.hooks.onFine?.(kind, info),

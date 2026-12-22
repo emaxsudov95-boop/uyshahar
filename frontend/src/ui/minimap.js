@@ -4,7 +4,7 @@
 // Taksi/kuryer ishida — Yandex navigatoridagidek yo'llar bo'ylab marshrut chizig'i, A (olish) va B (yetkazish) nuqtalari.
 import {
   BRIDGE, BUSINESS_AREA, CENTER_TOWER, ELYOR_TOWER, FAR_SHORE, PARK, RACE, RACE_ROAD_X, ROADS_X, ROADS_Z, ROAD_W,
-  SHORE_Z, TOWER, RESTAURANT, MALL, CARWASH, OSHXONA, AZS, BEACH, PIER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
+  SHORE_Z, TOWER, RESTAURANT, MALL, CARWASH, OSHXONA, AZS_LIST, BEACH, PIER, VILLAGE_ALL, VILLAGE_PUBLIC, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, WORLD, EDGE_X, EDGE_N, EDGE_S, MAHALLAS, FIELDS_X,
   OFFROAD, PASTURES, SWAMPS, SWAMP_LEVEL, TRAIL_SPUR, terrainH, trailPoints,
   BUS_STOPS, LINK_Z, METRO_LINE, STADIUM, STATIONS, WEST_BLOCKS, WEST_EDGE, WEST_X,
 } from '../three/layout.js';
@@ -291,7 +291,7 @@ export class Minimap {
     // qishloq dalalari
     g.fillStyle = C.field;
     for (let i = 0; i < 6; i++) g.fillRect(FIELDS_X - 40 - (i % 3) * 95, FAR_SHORE + 13 + Math.floor(i / 3) * 210, 82, 200);
-    for (const bl of VILLAGE_BLOCKS) {
+    for (const bl of VILLAGE_ALL) {
       g.fillStyle = '#26301f';
       g.fillRect(bl.x - 29, bl.z - 29, 58, 58);
     }
@@ -400,10 +400,13 @@ export class Minimap {
     g.fillStyle = '#3d7fb8';
     g.fillRect(OSHXONA.x - OSHXONA.w / 2, OSHXONA.z - OSHXONA.d / 2, OSHXONA.w, OSHXONA.d);
     // SENSEY OIL (AZS) — qizil soyabon va orqadagi do'kon
-    g.fillStyle = '#d23a2e';
-    g.fillRect(AZS.x - AZS.w / 2, AZS.z - AZS.d / 2, AZS.w, AZS.d);
-    g.fillStyle = C.tower;
-    g.fillRect(AZS.x - 4.5, AZS.z + AZS.d / 2 + 1.2, 9, 4);
+    for (const a of AZS_LIST) {
+      const side = Math.abs(Math.sin(a.rot)) > 0.5,
+        w = side ? a.d : a.w,
+        d = side ? a.w : a.d;
+      g.fillStyle = '#d23a2e';
+      g.fillRect(a.x - w / 2, a.z - d / 2, w, d);
+    }
     for (const b of boxes) {
       if (b.rest || b.mall || b.wash || b.beach || b.osh || b.gas || b.metro || b.stadium) continue;
       const big = b.entry?.towerSlot !== undefined || b.entry?.kind === 'building' || towers.some((t) => Math.abs(t.x - (b.x1 + b.x2) / 2) < 2 && Math.abs(t.z - (b.z1 + b.z2) / 2) < 2);
@@ -685,7 +688,7 @@ export class Minimap {
           [MALL.x, MALL.z, '🛍 CITY MALL'],
           [CARWASH.x, CARWASH.z - 9, '🧽 Avtomoyka'],
           [OSHXONA.x, OSHXONA.z, '🥘 SENSEY OSHXONA'],
-          [AZS.x, AZS.z + 10, '⛽ SENSEY OIL'],
+          ...AZS_LIST.map((a) => [a.x, a.z + 10, '⛽ SENSEY OIL']),
           [(BEACH.x1 + BEACH.x2) / 2, FAR_SHORE + 18, '🏖 Sohil plyaji'],
           [CENTER_TOWER.x, CENTER_TOWER.z - 14, 'Markaz Tower'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z + 14, 'Elyor Tower'],
@@ -694,6 +697,8 @@ export class Minimap {
           [STADIUM.x, STADIUM.z, '⚽ SENSEY ARENA'],
           [BRIDGE.x + 60, (SHORE_Z + FAR_SHORE) / 2, "Ko'prik"],
           [VILLAGE_C.x, VILLAGE_C.z, "Bog'li qishloq"],
+          ...VILLAGE_PUBLIC.map((q) => [q.x, q.z, { bazaar: '🧺 Qishloq bozori', square: '🎡 Charxpalak', school: '🏫 Maktab', pitch: '⚽ Mini futbol' }[q.type]]),
+          [BRIDGE.x + 9, VILLAGE_ROADS_Z[2] + 5, '🐎 Otda sayr'],
           [250, (SHORE_Z + FAR_SHORE) / 2, "Ko'l"],
           [(OFFROAD.x1 + OFFROAD.x2) / 2, OFFROAD.z1 + 40, '⛰ Offroad tepaliklar'],
           [SWAMPS[2].x, SWAMPS[2].z, 'Botqoq'],
@@ -706,7 +711,7 @@ export class Minimap {
           [MALL.x, MALL.z, '🛍 Mall'],
           [CARWASH.x, CARWASH.z, '🧽 Moyka'],
           [OSHXONA.x, OSHXONA.z, '🥘 Oshxona'],
-          [AZS.x, AZS.z + 8, '⛽ AZS'],
+          ...AZS_LIST.map((a) => [a.x, a.z + 8, '⛽']),
           [(BEACH.x1 + BEACH.x2) / 2, FAR_SHORE + 18, '🏖 Plyaj'],
           [CENTER_TOWER.x, CENTER_TOWER.z, 'Markaz'],
           [ELYOR_TOWER.x, ELYOR_TOWER.z, 'Elyor Tower'],

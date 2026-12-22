@@ -87,7 +87,7 @@ export function serviceDialog({ dirt = 0, dmg = 0, guest = false, balance = null
 
 // ─────────────────────────── AZS (SENSEY OIL) ───────────────────────────
 /** Benzin quyish: bakni to'ldirish yoki bir necha litr. onPick(liters) — Promise (true bo'lsa yopiladi) */
-export function fuelDialog({ liters = 0, guest = false, balance = null }, onPick) {
+export function fuelDialog({ liters = 0, guest = false, balance = null, ev = false }, onPick) {
   const free = Math.max(0, Math.floor(FUEL_TANK - liters));
   const pct = Math.round((liters / FUEL_TANK) * 100);
   const opts = [
@@ -97,7 +97,7 @@ export function fuelDialog({ liters = 0, guest = false, balance = null }, onPick
   ].filter((o, i, a) => o.l > 0 && a.findIndex((x) => x.l === o.l) === i);
   const body = h(`<div class="p-7">
     <div class="text-[11px] uppercase tracking-[0.22em] text-sand-300">Sensey Oil · AZS</div>
-    <h3 class="font-serif text-[30px] leading-tight pr-8">⛽ Benzin quyish</h3>
+    <h3 class="font-serif text-[30px] leading-tight pr-8">${ev ? '⚡ Tez quvvatlash · 150 kW' : '⛽ Benzin quyish'}</h3>
     <div class="glass-light rounded-xl p-3 mt-4">
       <div class="flex justify-between text-xs"><span class="text-mute">Bakda</span><span class="font-semibold tabular-nums">${Math.round(liters)} / ${FUEL_TANK} L</span></div>
       <div class="h-2.5 rounded-full bg-white/10 overflow-hidden mt-2"><div class="h-full rounded-full" style="width:${pct}%;background:${pct < 15 ? '#f0706a' : pct < 35 ? '#f3c45a' : '#7fd69b'}"></div></div>
@@ -110,7 +110,7 @@ export function fuelDialog({ liters = 0, guest = false, balance = null }, onPick
   let busy = false;
   for (const o of opts) {
     const b = h(`<button class="w-full glass-light rounded-2xl p-3.5 flex items-center gap-3 text-left hover:bg-white/10 transition">
-      <div class="text-2xl">⛽</div>
+      <div class="text-2xl">${ev ? '⚡' : '⛽'}</div>
       <div class="flex-1"><div class="font-semibold text-sm">${o.title}</div><div class="text-[11px] text-mute">${o.text}</div></div>
       <div class="font-serif text-xl tabular-nums">${guest ? 'bepul' : money(fuelCost(o.l))}</div></button>`);
     b.onclick = async () => {

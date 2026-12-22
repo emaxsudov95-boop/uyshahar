@@ -6,8 +6,8 @@ import { mat } from './materials.js';
 import { rng } from './textures.js';
 import {
   BLOCKS, BRIDGE, BUSINESS, BUSINESS_AREA, EDGE, EDGE_N, EDGE_X, FAR_SHORE, PARK, PLOT_W, RACE, ROADS_X, ROADS_Z, ROAD_W,
-  SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_BLOCKS, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER, bridgeX, bridgeDeck,
-  LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X, OFFROAD, PASTURES, WORLD, RESTAURANT, MALL, CARWASH, BEACH, OSHXONA, AZS,
+  SHORE_Z, SIDEWALK_W, TOWER, VILLAGE_ALL, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, RACE_ROAD_X, ELYOR_TOWER, bridgeX, bridgeDeck,
+  LANES, SPACING, MAHALLAS, STREETS_X, STREETS_Z, FIELDS_X, OFFROAD, PASTURES, WORLD, RESTAURANT, MALL, CARWASH, BEACH, OSHXONA, nearAzs,
   HOLES, LINK_Z, STADIUM, STREETS_W, WEST_BLOCKS, WEST_EDGE, WEST_X, inHole,
 } from './layout.js';
 import { buildWest } from './west.js';
@@ -501,7 +501,7 @@ function buildWaterfront(b, trees, r) {
     if (Math.abs(x - TOWER.x) < TOWER.w / 2 + 6) continue;
     if (free(x)) trees.add('palm', x, z2 - 3, 1, SW_H);
     // restoran va oshxona eshigi, AZS kirish yo'li oldida emas
-    if (Math.abs(x + 8 - RESTAURANT.x) > RESTAURANT.w / 2 && Math.abs(x + 8 - OSHXONA.x) > OSHXONA.w / 2 && Math.abs(x + 8 - AZS.x) > AZS.w / 2 + 3 && free(x + 8))
+    if (Math.abs(x + 8 - RESTAURANT.x) > RESTAURANT.w / 2 && Math.abs(x + 8 - OSHXONA.x) > OSHXONA.w / 2 && !nearAzs(x + 8, z1 + 3, 1) && free(x + 8))
       trees.add('palm', x + 8, z1 + 3, 0.9, SW_H);
     bench(b, x + 4, SW_H, z2 - 1.2, Math.PI);
   }
@@ -526,6 +526,7 @@ function buildOutskirts(trees, r) {
     if (x < -EDGE_X && x > W.x1 && LINK_Z.some((l) => Math.abs(z - l) < 18)) continue; // bog'lovchi yo'llar
     if (((x - S.x) / (S.a + 18)) ** 2 + ((z - S.z) / (S.b + 18)) ** 2 < 1 || (x > S.plaza.x1 - 4 && x < S.plaza.x2 + 4 && z > S.plaza.z1 - 4 && z < -40)) continue; // stadion
     if (z > EDGE + SIDEWALK_W - 2) continue;
+    if (nearAzs(x, z, 5)) continue; // yoqilg'i shoxobchalari
     if (x > BUSINESS_AREA.x1 - 6 && x < BUSINESS_AREA.x2 + 6 && z > BUSINESS_AREA.z1 - 6 && z < BUSINESS_AREA.z2 + 6) continue;
     if (x > RA.x1 && x < RA.x2 && z > RA.z1 && z < RA.z2) continue;
     if (Math.abs(x - BRIDGE.x) < 16 && z > EDGE - 20) continue;
@@ -679,7 +680,7 @@ function buildVillage(b, trees, r) {
   for (const x of VILLAGE_ROADS_X) b.flat(dirt, 8, z1 - z0 + 8, x, 0.045, (z0 + z1) / 2);
   const inner = PLOT_W / 2,
     outer = inner + 2.2;
-  for (const bl of VILLAGE_BLOCKS) {
+  for (const bl of VILLAGE_ALL) {
     const w = outer - inner,
       o = (inner + outer) / 2;
     for (const [dx, dz, bw, bd] of [
@@ -707,10 +708,10 @@ function buildVillage(b, trees, r) {
     const inVillage = x > x0 - 12 && x < x1 + 12 && z > z0 - 12 && z < z1 + 12;
     const inFields = x < FIELDS_X + 55 && x > FIELDS_X - 240 && z < FAR_SHORE + 448;
     const onBeach = x > BEACH.x1 - 6 && x < BEACH.x2 + 6 && z < BEACH.z2 + 18; // plyaj va qishloqqa yo'lakchalar
-    if (inVillage || inFields || onBeach || inPasture(x, z) || inOffroad(x, z) || Math.abs(x - BRIDGE.x) < 12) continue;
+    if (inVillage || inFields || onBeach || inPasture(x, z) || inOffroad(x, z) || nearAzs(x, z, 5) || Math.abs(x - BRIDGE.x) < 12) continue;
     trees.add(r() < 0.3 ? 'tall' : 'round', x, z, 0.85 + r() * 0.5);
   }
-  for (const bl of VILLAGE_BLOCKS) {
+  for (const bl of VILLAGE_ALL) {
     const o = PLOT_W / 2 + 1.5;
     for (let s = -20; s <= 20; s += 20) trees.add('round', bl.x + s, bl.z - o, 0.7, 0.1);
   }

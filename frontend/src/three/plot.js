@@ -6,6 +6,7 @@ import { PLOT_D, PLOT_W } from './layout.js';
 import { makePlotSign } from './city.js';
 import { rng } from './textures.js';
 import { matVariant } from './materials.js';
+import { yardDetails } from './houseDetails.js';
 
 /** Hovlidagi mashina turargohi (lokal: o'ng old burchakda, uy hech qachon bu yerga yetmaydi — eng keng uy ham x < 10.1) */
 const PAD = { x1: PLOT_W / 2 - 9.6, x2: PLOT_W / 2 - 2.2, z1: PLOT_D / 2 - 6.6, z2: PLOT_D / 2 - 0.3 };
@@ -138,6 +139,8 @@ export function buildLot(lot, trees, plot, property, plan) {
     lot.boxB('pavers', gx2 - gx1 + 0.6, 0.05, hd - front, (gx1 + gx2) / 2, 0, (front + hd) / 2);
   }
   for (let x = hx - plan.W / 2 + 0.8; x < hx + fd.x - 1.4; x += 1.6) tree('bush', x, front + 0.9, 0.6);
+
+  yardDetails(lot, plan, { hx, front, hd, id: plot.id });
 
   // mashinalar uchun ochiq turargoh: plitka, oq chiziqlar, g'ildirak to'xtatgichlar va kichik "P" belgisi
   {

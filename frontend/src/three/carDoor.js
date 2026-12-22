@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { SPECS } from './carModels.js';
 import { groundY, strideY, surfaceY } from './layout.js';
 import { plantFoot, poseAvatar, rigAvatar, setHip } from './avatarPose.js';
+import { dress } from './outfit.js';
 
 export { poseAvatar };
 
@@ -99,9 +100,10 @@ function buildDoor(g, color, sport) {
 }
 
 /** O'yinchining odam modeli (bitta, qayta ishlatiladi). idle — turish holati klipi (people.js CLIPS) */
-export function makePlayerAvatar(people, seed = 0, idle = 0) {
+export function makePlayerAvatar(people, seed = 0, idle = 0, look = null) {
   const av = people?.makeAvatar?.(seed, idle);
   if (!av) return null;
+  if (look !== null) dress(people, av, look, { fine: people.fine, plain: true }); // look - kiyim ranglari uchun son
   av.obj.visible = false;
   av.obj.traverse((o) => {
     if (o.isMesh) {

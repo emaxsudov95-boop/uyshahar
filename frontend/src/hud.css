@@ -174,3 +174,25 @@ html.touch .sb-info { max-width: 46vw; }
 @media (prefers-reduced-motion: reduce) {
   .dock, .jobs-pop, .t-wheel, .t-arrows, .i3, .i3 * { animation: none !important; }
 }
+
+/* plyaj o'yinlari hisobi (ui/beachUI.js) */
+.bg-hud { position: fixed; inset: 0; z-index: 26; pointer-events: none; color: #fff; font-family: 'Exo 2', Manrope, sans-serif; }
+.bg-top { position: absolute; left: 50%; top: calc(104px + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; gap: 8px; }
+.bg-box { display: flex; align-items: baseline; gap: 9px; padding: 8px 18px; border-radius: 14px; background: linear-gradient(135deg, rgba(255, 61, 154, 0.92), rgba(91, 61, 240, 0.92)); font-weight: 700; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+.bg-box.alt { background: rgba(14, 14, 36, 0.8); font-size: 16px; align-items: center; }
+.bg-box b { font-size: 28px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bg-box i { font-style: normal; font-size: 11px; opacity: 0.85; letter-spacing: 0.08em; }
+.bg-box u { text-decoration: none; font-size: 22px; }
+.bg-count { position: absolute; left: 0; right: 0; top: 36%; text-align: center; font-size: 150px; line-height: 1; font-weight: 800; font-style: italic; text-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); color: #ffe23d; }
+.bg-msg { position: absolute; left: 50%; top: 27%; transform: translate(-50%, 12px) skewX(-6deg); opacity: 0; transition: 0.2s; font-size: clamp(22px, 4vw, 42px); font-weight: 800; font-style: italic; padding: 8px 28px; border-radius: 12px; background: linear-gradient(90deg, #ff3d9a, #5b3df0); white-space: nowrap; }
+.bg-msg.on { opacity: 1; transform: translate(-50%, 0) skewX(-6deg); }
+.bg-hint { position: absolute; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 9px 20px; border-radius: 12px; background: rgba(10, 10, 28, 0.76); font-size: 15px; font-weight: 700; text-align: center; max-width: 86vw; }
+.bg-hint:empty { display: none; }
+.bg-hint.hot { background: rgba(255, 200, 30, 0.95); color: #221500; }
+.bg-aim { position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, 0.92); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.bg-aim::after { content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #ff2f8f; }
+.bg-arr { position: absolute; left: 50%; top: calc(158px + env(safe-area-inset-top)); width: 46px; height: 46px; transform: translateX(-50%); filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4)); }
+html.touch .bg-top { top: calc(64px + env(safe-area-inset-top)); }
+html.touch .bg-arr { top: calc(108px + env(safe-area-inset-top)); }
+html.touch .bg-hint { bottom: calc(18px + env(safe-area-inset-bottom)); max-width: 44vw; font-size: 13px; }
+html.touch .bg-count { font-size: 96px; }
