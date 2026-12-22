@@ -103,6 +103,12 @@ function house(b, i, x, z, w, d, n, y, { s = 1, shops = false } = {}) {
   b.box('roofFlat', w, 0.12, d, x, top + 0.06, z);
   b.box('concrete', 5, 2.6, 4, x - w * 0.18, top + 1.3, z);
   b.box('metalBlack', 0.08, 4.5, 0.08, x + w * 0.28, top + 2.2, z);
+  // baland uylarda bitta burchak bo'ylab neon chiziq va tom hoshiyasi
+  if (n > 12) {
+    const c = ['neonPink', 'neonCyan', 'neonViolet', 'neonAmber'][i % 4];
+    for (const e of [-1, 1]) b.box(c, 0.22, H + 1, 0.22, x + e * (w / 2 + 0.16), y + base + (H + 1) / 2, z + s * (d / 2 + 0.16));
+    b.box(c, w + 0.7, 0.18, 0.18, x, top + 1.02, z + s * (d / 2 + 0.2));
+  }
   // rangli vertikal ustunlar va balkonlar (old va orqa tomonda)
   const bays = Math.max(2, Math.round(w / 9));
   const step = w / bays;

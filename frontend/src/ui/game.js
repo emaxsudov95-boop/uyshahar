@@ -6,6 +6,7 @@ import { towerOf } from '../three/layout.js';
 import { JOB_LIST, JOB_NAME, MISSION_LIST } from '../three/missions.js';
 import { buildCost } from '../../../backend/game/rules.js';
 import { IS_TOUCH } from '../device.js';
+import { TIME_LIST, WEATHER_LIST, icon } from './icons3d.js';
 
 // ─────────────────────────── Sensey Tower: qavatlar ro'yxati ───────────────────────────
 export function towerPanel(actions) {
@@ -326,6 +327,9 @@ function gaugeSVG(max, step, red, center) {
 const gDeg = (frac) => G0 + Math.max(0, Math.min(1.04, frac)) * 270;
 
 // ─────────────────────────── Ko'chada yurish / mashina ───────────────────────────
+/** Yuqoridagi rasmli tugma: belgi va ostida kichik nomi */
+const tile = (ic, attr, label, title, cls = '') => `<button ${attr} class="tile tile-${ic} ${cls}" title="${title}"><span class="tile-ic">${icon(ic)}</span><span class="tile-tx">${label}</span></button>`;
+
 export function streetPanel(actions) {
   const el = h(`<div class="street-ui absolute inset-0 z-20 pointer-events-none${IS_TOUCH ? ' st-touch' : ''}" style="display:none">
     <div class="absolute left-1/2 -translate-x-1/2 top-24 glass rounded-full px-5 py-2.5 text-sm font-semibold text-sand-50 transition-opacity" data-prompt style="opacity:0"></div>
@@ -353,13 +357,29 @@ export function streetPanel(actions) {
         <span data-lf="energy" class="life-stat" title="Energiya — o'z uyingizdagi yotoqxonada uxlang yoki choy iching"><span>⚡</span><span class="life-bar"><i></i></span><b></b></span>
       </div>
     </div>
-    <div data-pop-wrap class="absolute left-1/2 -translate-x-1/2 w-[min(1180px,calc(100vw-2.5rem))] flex justify-end" style="display:none">
+    <div class="dock pe" data-dock>
+      <div class="dock-main sb-btns">
+        ${tile('phone', 'data-phone', 'Telefon', 'Telefon: Sensey Go taksi, hamyon, qayiqlar, sozlamalar (P)')}
+        ${tile('jobs', 'data-jobs', 'Ishlar', 'Oshxona, yetkazish, taksi, baliq ovi, missiyalar')}
+        ${tile('race', 'data-racebtn', 'Poyga', 'Poyga trassasiga borish va raqiblar bilan yugurish')}
+        ${tile('car', 'data-car', 'Mashina', 'Mashinani yoningizga chaqirish (C)')}
+        ${tile('game', 'data-game', "O'yin", "O'yin rejimi: butun ekran, sichqoncha bilan qarash")}
+        ${tile('soundOn', 'data-sound', 'Ovoz', 'Mashina va shahar ovozlari')}
+      </div>
+      <div class="dock-wx" data-wx>
+        ${WEATHER_LIST.map(([k, n]) => `<button data-weather="${k}" class="wx-btn" title="${n}" aria-label="${n}">${icon(k)}</button>`).join('')}
+        <span class="dock-div"></span>
+        <button data-tod class="wx-btn wx-tod" title="Kun vaqti" aria-label="Kun vaqti"></button>
+      </div>
+      ${tile('exit', 'data-exit', 'Chiqish', "Ko'chadan bosh sahifaga qaytish", 'dock-exit')}
+    </div>
+    <div data-pop-wrap class="jobs-pop" style="display:none">
       <div class="pe glass rounded-[22px] p-3 w-[360px] max-w-full">
         <div class="flex items-center justify-between px-1 pb-2">
           <div><div class="text-[11px] uppercase tracking-[0.22em] text-sand-300">Pul ishlash</div><div class="font-serif text-[22px] leading-tight">Ish tanlang</div></div>
           <button data-pop-close class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center">${ICONS.close}</button>
         </div>
-        <div class="space-y-1 max-h-[min(62vh,560px)] overflow-y-auto pr-0.5">${[...JOB_LIST, null, ...MISSION_LIST].map((j) =>
+        <div class="space-y-1 max-h-[min(62vh,560px)] overflow-y-auto scroll-thin pr-1">${[...JOB_LIST, null, ...MISSION_LIST].map((j) =>
           !j
             ? `<div class="px-1 pt-2.5 pb-1 text-[11px] uppercase tracking-[0.22em] text-sand-300">🎯 Missiyalar</div>`
             : `<button data-pick="${j.kind}" class="w-full text-left rounded-2xl px-3 py-2.5 flex items-center gap-3 bg-white/[.04] border border-white/5 hover:bg-white/[.09] transition">
@@ -368,10 +388,10 @@ export function streetPanel(actions) {
         ).join('')}</div>
       </div>
     </div>
-    <div data-bar class="pe absolute left-1/2 -translate-x-1/2 bottom-5 glass rounded-[22px] p-3 flex flex-wrap items-center gap-3 w-[min(1180px,calc(100vw-2.5rem))]">
-      <div class="sb-info pl-2 min-w-[170px]">
-        <div data-mode class="font-serif text-[28px] leading-none"></div>
-        <div data-sub class="text-[11px] uppercase tracking-[0.2em] text-mute mt-1.5"></div>
+    <div data-bar class="hud-bar">
+      <div class="sb-info">
+        <div data-mode class="sb-mode"></div>
+        <div data-sub class="sb-sub"></div>
       </div>
       <div data-dash class="dash" style="display:none">
         <div data-speedo class="dash-g"></div>
@@ -386,18 +406,44 @@ export function streetPanel(actions) {
         </div>
         <div data-tacho class="dash-g"></div>
       </div>
-      <div data-keys class="flex-1 min-w-[240px] text-[11px] text-sand-100/75 leading-relaxed"></div>
-      <div class="sb-btns pe flex gap-1.5 flex-wrap">
-        <button data-phone class="btn btn-ghost !py-2.5" title="Telefon: Sensey Go taksi, hamyon, qayiqlar, sozlamalar (P)">📱 Telefon</button>
-        <button data-jobs class="btn btn-ghost !py-2.5" title="Oshxona, yetkazish, taksi, baliq ovi va boshqa ishlar">💼 Ishlar</button>
-        <button data-racebtn class="btn btn-ghost !py-2.5" title="Poyga trassasiga borish va vaqtga yugurish">🏁 Poyga</button>
-        <button data-sound class="btn btn-ghost !py-2.5" title="Mashina va shahar ovozlari">🔊</button>
-        <button data-game class="btn btn-ghost !py-2.5">🎮 O'yin rejimi</button>
-        <button data-car class="btn btn-ghost !py-2.5">🚗 Mashina</button>
-        <button data-exit class="btn btn-primary !py-2.5">${ICONS.close} Chiqish</button>
-      </div>
+      <div data-keys class="hud-keys"></div>
+      <button data-keysbtn class="hud-keysbtn pe" title="Boshqaruv tugmalari" aria-label="Boshqaruv tugmalari">${icon('keys')}</button>
     </div>
   </div>`);
+  // ── ob-havo va kun vaqti: faqat rasmlar, nomsiz ──
+  const wx = el.querySelector('[data-wx]');
+  let curTime = 'golden';
+  wx.querySelectorAll('[data-weather]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        // tor ekranda faqat hozirgi ob-havo turadi: bosilsa — qolganlari ochiladi
+        if (b.classList.contains('on') && getComputedStyle(wx).getPropertyValue('--fold').trim() === '1') return wx.classList.toggle('open');
+        wx.classList.remove('open');
+        actions.setWeather(b.dataset.weather);
+      })
+  );
+  el.querySelector('[data-tod]').onclick = () => {
+    const k = TIME_LIST.findIndex((t) => t[0] === curTime);
+    actions.setTime(TIME_LIST[(k + 1) % TIME_LIST.length][0]);
+  };
+  // ── tugmalar yordami: rejim almashganda bir necha soniya ko'rinadi, keyin joy bo'shatadi ──
+  const keysEl = el.querySelector('[data-keys]');
+  let keysPin = localStorage.getItem('uys-keys') === 'on',
+    keysMode = '',
+    keysT = 0;
+  const showKeys = (ms) => {
+    clearTimeout(keysT);
+    keysEl.classList.add('on');
+    if (!keysPin) keysT = setTimeout(() => keysEl.classList.remove('on'), ms);
+  };
+  el.querySelector('[data-keysbtn]').onclick = () => {
+    keysPin = !keysEl.classList.contains('on') || !keysPin;
+    localStorage.setItem('uys-keys', keysPin ? 'on' : 'off');
+    if (keysPin) showKeys(0);
+    else clearTimeout(keysT), keysEl.classList.remove('on');
+    el.querySelector('[data-keysbtn]').classList.toggle('on', keysPin);
+  };
+  el.querySelector('[data-keysbtn]').classList.toggle('on', keysPin);
   el.querySelector('[data-game]').onclick = () => actions.gameMode();
   el.querySelector('[data-phone]').onclick = () => actions.phone?.();
   el.querySelector('[data-sound]').onclick = () => actions.toggleSound();
@@ -410,7 +456,6 @@ export function streetPanel(actions) {
   let curJob = null;
   const showPop = (on) => {
     pop.style.display = on ? '' : 'none';
-    if (on) pop.style.bottom = `${bar.offsetHeight + 28}px`;
   };
   el.querySelector('[data-jobs]').onclick = () => {
     if (curJob) return showPop(false), actions.streetJob(curJob);
@@ -539,9 +584,25 @@ export function streetPanel(actions) {
   };
   const cc = el.querySelector('[data-cc]');
   // subtitr pastki paneldan yuqorida tursin: panel balandligi yozuv va asboblarga qarab o'zgaradi
-  new ResizeObserver(() => el.style.setProperty('--bar-h', `${bar.offsetHeight}px`)).observe(bar);
+  new ResizeObserver(() => document.documentElement.style.setProperty('--bar-h', `${bar.offsetHeight}px`)).observe(bar);
+  /** Tugma yozuvi va belgisi (faqat o'zgarganda — har kadr DOM'ga tegilmaydi) */
+  const setTile = (sel, name, label, active) => {
+    const b = el.querySelector(sel),
+      key = name + '|' + label + '|' + active;
+    if (b.dataset.k === key) return;
+    b.dataset.k = key;
+    b.querySelector('.tile-ic').innerHTML = icon(name);
+    b.querySelector('.tile-tx').textContent = label;
+    b.classList.toggle('busy', !!active);
+  };
   return {
     el,
+    /** Tanlangan ob-havo va kun vaqti belgilari */
+    setEnv(weather, time) {
+      wx.querySelectorAll('[data-weather]').forEach((b) => b.classList.toggle('on', b.dataset.weather === weather));
+      if (time !== curTime || !el.querySelector('[data-tod]').innerHTML) el.querySelector('[data-tod]').innerHTML = icon(time);
+      curTime = time;
+    },
     /** Subtitr: { name, text, phone, scared } yoki null — yopish */
     subtitle(s) {
       cc.classList.toggle('on', !!s);
@@ -570,7 +631,12 @@ export function streetPanel(actions) {
       dash.style.display = s.driving && s.car ? '' : 'none';
       if (s.driving && s.car) renderDash(s.car, s.speed);
       renderLife(s.life);
-      el.querySelector('[data-keys]').innerHTML = s.pad
+      const km = `${s.pad}|${s.arena}|${cabOn}|${!!s.boat}|${!!s.driving}|${s.ride}`;
+      if (km !== keysMode) {
+        keysMode = km;
+        showKeys(11000);
+      }
+      keysEl.innerHTML = s.pad
         ? s.driving
           ? `🎮 ${key('RT')} gaz · ${key('LT')} tormoz · ${key('Chap stik')} rul · ${key('RB')} nitro · ${pb('A')} sakrash · ${key('LB')} signal · ${pb('Y')} tushish · ${key("O'ng stik")} kamera`
           : `🎮 ${key('Chap stik')} yurish · ${key("O'ng stik")} qarash · ${key('RB')} yugurish · ${pb('A')} sakrash · ${pb('Y')} amal (mashina/uy) · ${pb('X')} mashina chaqirish`
@@ -586,7 +652,7 @@ export function streetPanel(actions) {
         ? `${key('W')} gaz · ${key('S')} tormoz · ${key('A')}${key('D')} rul · ${key('Shift')} nitro · ${key('Space')} sakrash · ${key('H')} signal · ${key('E')} tushish${s.race ? ` · ${key('R')} poygani to'xtatish` : ''}`
         : `${key('W A S D')} yurish · ${key('Shift')} yugurish · ${key('Space')} sakrash · sichqoncha — qarash · ${key('E')} mashina/uy · ${key('C')} mashina`;
       el.querySelector('[data-car]').style.display = s.driving || s.boat || cabOn || s.arena ? 'none' : '';
-      el.querySelector('[data-sound]').textContent = s.sound ? '🔊' : '🔇';
+      setTile('[data-sound]', s.sound ? 'soundOn' : 'soundOff', 'Ovoz', false);
       el.querySelector('[data-sound]').title = s.sound ? "Ovozni o'chirish" : 'Ovozni yoqish';
       el.querySelector('[data-game]').style.display = s.driving ? 'none' : '';
       const g = store.get();
@@ -595,10 +661,11 @@ export function streetPanel(actions) {
       const job = s.job;
       curJob = job?.kind || null;
       const jbtn = el.querySelector('[data-jobs]');
-      jbtn.textContent = job ? (job.mission ? '✕ Missiyani tugatish' : `✕ Ishni tugatish (${JOB_NAME[job.kind] || job.kind})`) : '💼 Ishlar';
-      jbtn.title = job ? 'Joriy ishni tugatish' : 'Oshxona, yetkazish, taksi, baliq ovi va boshqa ishlar';
+      setTile('[data-jobs]', 'jobs', job ? 'Tugatish' : 'Ishlar', !!job);
+      jbtn.title = job ? `${job.mission ? 'Missiyani' : `Ishni (${JOB_NAME[job.kind] || job.kind})`} tugatish` : 'Oshxona, yetkazish, taksi, baliq ovi, missiyalar';
       if (job) showPop(false);
-      el.querySelector('[data-racebtn]').textContent = s.race && s.race.mode !== 'done' ? '✕ Poygani to\'xtatish' : '🏁 Poyga';
+      const racing = !!s.race && s.race.mode !== 'done';
+      setTile('[data-racebtn]', 'race', racing ? "To'xtatish" : 'Poyga', racing);
       const pr = el.querySelector('[data-prompt]');
       const showPrompt = s.prompt && (!s.driving || s.prompt !== 'E — mashinadan tushish');
       pr.textContent = (s.pad ? s.prompt?.replace(/^E —/, '🎮 Y —') : s.prompt) || ''; // joystikda amal tugmasi — Y

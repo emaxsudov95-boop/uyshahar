@@ -4,6 +4,7 @@ import { ICONS, STATUS, STYLE_NAMES, esc, fmtPrice, h, isMine, money, placeLabel
 import { citySalePrice, holdLeft, quickLimit } from '../../../backend/game/rules.js';
 import { installApp, onInstallChange } from './install.js';
 import { IS_TOUCH } from '../device.js';
+import { TIME_LIST, WEATHER_LIST, icon } from './icons3d.js';
 
 const GRADIENTS = {
   modern: 'linear-gradient(135deg,#d9cdb8,#8a7a63)',
@@ -56,11 +57,10 @@ export function header(actions) {
           <div class="menu-sep"></div>
           <div class="menu-sec">Ko'rinish</div>
           <div class="px-3 pb-1">
-            <div class="text-[11px] text-mute mb-1.5">Kun vaqti</div>
-            <div class="seg" data-times>
-              <button data-time="day">${ICONS.sun}<span>Kunduz</span></button>
-              <button data-time="golden">${ICONS.sunset}<span>Oqshom</span></button>
-              <button data-time="night">${ICONS.moon}<span>Tun</span></button>
+            <div class="wx-row" data-weathers>
+              ${WEATHER_LIST.map(([k, n]) => `<button data-weather="${k}" class="wx-btn" title="${n}" aria-label="${n}">${icon(k)}</button>`).join('')}
+              <span class="dock-div"></span>
+              ${TIME_LIST.map(([k, n]) => `<button data-time="${k}" class="wx-btn" title="${n}" aria-label="${n}">${icon(k)}</button>`).join('')}
             </div>
             <div class="text-[11px] text-mute mt-3 mb-1.5">Grafika sifati</div>
             <div class="seg" data-quality>
@@ -101,6 +101,7 @@ export function header(actions) {
   el.querySelector('[data-home]').onclick = () => actions.home();
   // kun vaqti va sifat — menyu ochiq qoladi (tanlovni darhol ko'rish uchun)
   el.querySelectorAll('[data-time]').forEach((b) => (b.onclick = () => actions.setTime(b.dataset.time)));
+  el.querySelectorAll('[data-weather]').forEach((b) => (b.onclick = () => actions.setWeather(b.dataset.weather)));
   const setQ = (v) => el.querySelectorAll('[data-q]').forEach((b) => b.classList.toggle('on', b.dataset.q === v));
   setQ(localStorage.getItem('uys-quality') || 'high');
   addEventListener('uys-quality', (e) => setQ(e.detail)); // avtomatik tanlangan yoki pasaytirilgan sifat
@@ -129,6 +130,9 @@ export function header(actions) {
     el,
     setTime(name) {
       el.querySelectorAll('[data-time]').forEach((b) => b.classList.toggle('on', b.dataset.time === name));
+    },
+    setWeather(name) {
+      el.querySelectorAll('[data-weather]').forEach((b) => b.classList.toggle('on', b.dataset.weather === name));
     },
     setNav(name) {
       el.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('on', b.dataset.nav === name));

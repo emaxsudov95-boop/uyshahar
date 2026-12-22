@@ -2,6 +2,7 @@
 // Yuzlab haqiqiy chiroq videokartani qiynaydi; bu yerda esa yer materialining o'zi "shu nuqtaga qancha nur tushyapti"
 // deb bitta xaritaga qaraydi. Nurlar bir-biriga qo'shiladi (ko'paymaydi) — chiroqlar ko'p joyda ham yo'l oqarib ketmaydi.
 import * as THREE from 'three';
+import { addWeather } from './weather.js';
 
 export const MAX_CARS = 10;
 const blank = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat);
@@ -43,26 +44,28 @@ const GLSL = `
 /**
  * Yer materiali shaderiga tungi nurni qo'shish. `pos` — dunyo (x, z) nuqtasi bo'lgan varying nomi.
  * Nuqtaviy chiroqlar bu materiallarda hisoblanmaydi (nur ikki marta tushmasin, telefonda yengil).
+ * gloss, snow — ho'l yo'l yaltirashi va qor qoplashi (weather.js).
  */
-export function addGroundLight(sh, pos = 'mP', k = 1) {
+export function addGroundLight(sh, pos = 'mP', k = 1, gloss = 0.5, snow = 1) {
   Object.assign(sh.uniforms, GROUND);
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', '#include <common>\n' + GLSL)
     .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll('( NUM_POINT_LIGHTS > 0 )', '( 0 > 1 )'))
     .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       if (nlK > 0.001) reflectedLight.directDiffuse += diffuseColor.rgb * groundLight(${pos}) * ${k.toFixed(2)};`);
+  addWeather(sh, pos, gloss, snow);
 }
 
 /** Oddiy (naqshsiz) yer materiali: bordyur, yo'l chiziqlari, tosh maydon, qum, qishloq yo'li … */
-export function groundLit(m, k = 1) {
-  m.userData.ground = k;
+export function groundLit(m, k = 1, gloss = 0.5, snow = 1) {
+  m.userData.ground = [k, gloss, snow];
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 mP;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nmP = (modelMatrix * vec4(transformed, 1.0)).xz;');
-    addGroundLight(sh, 'mP', k);
+    addGroundLight(sh, 'mP', k, gloss, snow);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 mP;');
   };
-  m.customProgramCacheKey = () => 'ground-' + k;
+  m.customProgramCacheKey = () => `ground-${k}-${gloss}-${snow}`;
   return m;
 }

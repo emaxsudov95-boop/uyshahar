@@ -569,6 +569,12 @@ function buildSkyline(b, r) {
     }
     b.add(geo, 'skyline', { x, y: 0.4 + h / 2, z, ry: (r() - 0.5) * 0.3, ownUV: true });
     if (h > 120) b.box('lampHead', 1, 3, 1, x, h + 2, z);
+    // suvda aks etadigan neon chiziqlar (shaharga qaragan tomonda)
+    if (h > 70) {
+      const n = ['neonPink', 'neonCyan', 'neonViolet', 'neonAmber'][i % 4];
+      b.box(n, 0.7, h * 0.9, 0.7, x - w * 0.3, h * 0.5, z - d / 2 - 0.5);
+      if (i % 2) b.box(n, 0.7, h * 0.7, 0.7, x + w * 0.24, h * 0.4, z - d / 2 - 0.5);
+    }
   }
 }
 
@@ -609,7 +615,10 @@ function buildBridge(b) {
     if (i % 2 === 0 && z > B.z1 + 4 && z < B.z2 - 6) seg('roadLine', 0.16, 0.03, a, c, 0, 0.03, -0.2);
     for (const s of [-1, 1]) {
       seg('curb', 1.4, 0.25, a, c, s * (B.w / 2 - 0.9), 0.12);
-      if (z > B.z1 + 6 && z < B.z2 - 8) seg('metalRail', 0.12, 1.1, a, c, s * (B.w / 2 - 0.3), 0.55);
+      if (z > B.z1 + 6 && z < B.z2 - 8) {
+        seg('metalRail', 0.12, 1.1, a, c, s * (B.w / 2 - 0.3), 0.55);
+        seg(s > 0 ? 'neonCyan' : 'neonPink', 0.07, 0.07, a, c, s * (B.w / 2 - 0.4), 1.12, 0.45); // panjara ustidagi LED chiziq
+      }
     }
   }
   // chiroqlar
@@ -861,6 +870,15 @@ export function buildTower(spec = TOWER, label = 'SENSEY TOWER') {
     for (const [y, rr] of [[H + 9, 2.2], [H + 16, 1.6], [H + 23, 1.1]]) pb.cyl('lampHead', rr, rr, 0.35, 0, y, 0, 24);
     pb.sphere('lampHead', 0.7, 0, H + 34, 0, { seg: 16, segY: 10 });
   }
+  // neon: burchaklar bo'ylab vertikal chiziqlar, toj va podium hoshiyasi — har binoda o'z rangi
+  const neon = ['neonPink', 'neonCyan', 'neonViolet'][Math.abs(spec.slot || 0) % 3],
+    neon2 = neon === 'neonCyan' ? 'neonPink' : 'neonCyan';
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    pb.box(neon, 0.34, H - baseH, 0.34, sx * (w / 2 + 0.36), baseH + (H - baseH) / 2, sz * (d / 2 + 0.36));
+    if (floors > 24) pb.box(neon, 0.22, H - baseH - 10, 0.22, sx * (w / 2 - 2.2), baseH + (H - baseH) / 2, sz * (d / 2 + 0.16));
+  }
+  for (const [bw, bd, x0, z0] of [[w + 6.1, 0.12, 0, -(d + 6) / 2], [w + 6.1, 0.12, 0, (d + 6) / 2], [0.12, d + 6.1, -(w + 6) / 2, 0], [0.12, d + 6.1, (w + 6) / 2, 0]]) pb.box(neon2, bw, 0.16, bd, x0, baseH - 0.3, z0);
+  for (const [bw, bd, x0, z0] of [[w + 0.9, 0.14, 0, -(d / 2 + 0.36)], [w + 0.9, 0.14, 0, d / 2 + 0.36], [0.14, d + 0.9, -(w / 2 + 0.36), 0], [0.14, d + 0.9, w / 2 + 0.36, 0]]) pb.box(neon2, bw, 0.22, bd, x0, H + 0.25, z0);
   group.add(pb.build({ name: 'towerBase' }));
 
   // yozuv
@@ -877,8 +895,10 @@ export function buildTower(spec = TOWER, label = 'SENSEY TOWER') {
   for (let i = 0; i < floors; i++) {
     const geo = new THREE.BoxGeometry(w, floorH, d);
     const uv = geo.attributes.uv;
-    const shift = Math.floor(r() * 8) / 8;
-    for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * Math.max(2, Math.round(w / 8)) + shift);
+    // har qavatda yongan derazalar boshqacha: siljish, ba'zan teskari tartib va boshqa zichlik
+    const shift = Math.floor(r() * 16) / 16,
+      dir = (r() < 0.5 ? -1 : 1) * Math.max(2, Math.round(w / 8));
+    for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * dir + shift);
     geo.translate(0, baseH + i * floorH + floorH / 2, 0);
     geos.push(geo);
   }

@@ -3,6 +3,7 @@
 // Barcha mashinalar InstancedMesh orqali chiziladi (har bir tur va detal uchun bitta draw call).
 import * as THREE from 'three';
 import { SPECS, buildKind, lightSpots, wheelGeometries } from './carModels.js';
+import { buildCar, plateTexture, wheelRim } from './carBody.js';
 import { loadGLTF, loadTexture, MODELS } from './assets.js';
 import { BRIDGE, VILLAGE_ROADS_X, VILLAGE_ROADS_Z, bridgeX, carLoops, groundY, LANES, ROADS_X, ROADS_Z, ROAD_W, WEST_X, trailPoints } from './layout.js';
 import { flushInstances } from './view.js';
@@ -30,7 +31,7 @@ function lightGap(c, fx, fz) {
   if (gap < (s === 'y' ? 7 : -0.6) || gap > 40) return Infinity;
   return gap;
 }
-import { mat } from './materials.js';
+import { mat, nightGlow } from './materials.js';
 
 // Haqiqiy ko'chalardagidek ranglar: oq, qora, kumush ko'p, ba'zan yorqin ranglar
 const PAINTS = [
@@ -279,11 +280,16 @@ export class Traffic {
       : new THREE.MeshPhysicalMaterial({ color: 0x0b1015, metalness: 0.2, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0 });
     const darkP = new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.55, metalness: 0.15 });
     const chromeP = new THREE.MeshStandardMaterial({ color: 0xe6e8ea, metalness: 1, roughness: 0.14 });
-    const plateP = new THREE.MeshStandardMaterial({ color: 0xf1f0ea, roughness: 0.45 });
+    const plateP = new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.45 });
+    const busPlate = new THREE.MeshStandardMaterial({ color: 0xf1f0ea, roughness: 0.45 });
     this.kinds = {};
     for (const [k, S] of Object.entries(SPECS)) {
       if (k === 'sport') continue;
-      const g = buildKind(S);
+      const bus = !!S.bus;
+      // yaqinda — batafsil egri kuzov, uzoqda — o'sha shaklning yengil nusxasi (carBody.js)
+      const g = bus ? buildKind(S) : buildCar(k, S, !!this.low);
+      const f = bus || this.low ? g : buildCar(k, S, true);
+      const light = (q) => ({ head: q.head ? this._inst(q.head, mat('carLight')) : null, tail: q.tail ? this._inst(q.tail, mat('carTail')) : null });
       const K = {
         S,
         L: lightSpots(S),
@@ -291,10 +297,11 @@ export class Traffic {
         glass: this._inst(g.glass, glassP),
         dark: this._inst(g.dark, darkP),
         chrome: g.chrome ? this._inst(g.chrome, chromeP) : null,
-        plate: this._inst(g.plate, plateP),
+        plate: this._inst(g.plate, bus ? busPlate : plateP),
         lit: g.lit ? this._inst(g.lit, mat('carLight')) : null,
+        ...light(g),
         // uzoqdagilar: soyasiz, xrom va raqamsiz
-        far: { paint: this._inst(g.paint, paintP, MAX, true), glass: this._inst(g.glass, glassP), dark: this._inst(g.dark, darkP) },
+        far: { paint: this._inst(f.paint, paintP, MAX, true), glass: this._inst(f.glass, glassP), dark: this._inst(f.dark, darkP), ...light(f) },
       };
       K.paint.castShadow = K.glass.castShadow = true;
       this.kinds[k] = K;
@@ -302,7 +309,7 @@ export class Traffic {
     // g'ildiraklar (barcha protsedural turlar uchun umumiy): yumaloq shina + 5 parrakli alyuminiy disk
     const wg = wheelGeometries(!!this.low);
     this.tires = this._inst(wg.tire, new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.88 }), MAX * 4);
-    this.hubs = this._inst(wg.rim, new THREE.MeshStandardMaterial({ color: 0xc4c8cd, metalness: 1, roughness: 0.26 }), MAX * 4);
+    this.hubs = this._inst(this.low ? wg.rim : wheelRim(), new THREE.MeshStandardMaterial({ color: 0xc4c8cd, metalness: 1, roughness: 0.26 }), MAX * 4);
 
     // uzoqdagi g'ildirak: 48 uchburchakli silindr (disk o'rtasi ochroq)
     const fw = new THREE.CylinderGeometry(1, 1, 1, 12).toNonIndexed();
@@ -377,8 +384,11 @@ export class Traffic {
     const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.85, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.04 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.25 });
     const glass = new THREE.MeshStandardMaterial({ color: 0x0b0f14, metalness: 0.6, roughness: 0.02, transparent: true, opacity: 0.82 });
+    // modelning o'z chiroqlari yonadi (ustiga qo'yilgan qutichalar emas)
+    const red = nightGlow(new THREE.MeshStandardMaterial({ color: 0x8c0d0a, emissive: 0xff0030, emissiveIntensity: 0, roughness: 0.18 }), 2.2);
     const replace = (o) => {
       const n = o.name;
+      if (/^lights?_red/i.test(n)) return red;
       if (n === 'body') return paint;
       if (n.startsWith('rim_') || n === 'trim') return chrome;
       if (n === 'glass') return glass;
@@ -505,6 +515,9 @@ export class Traffic {
       if (K.plate) K.plate.setMatrixAt(i, B);
       if (K.chrome) K.chrome.setMatrixAt(i, B);
       if (K.lit) K.lit.setMatrixAt(i, B);
+      // singan faralar va stop-chiroqlar yonmaydi
+      if (K.head) K.head.setMatrixAt(i, body?.headBroken ? ZERO : M);
+      if (K.tail) K.tail.setMatrixAt(i, body?.tailBroken ? ZERO : M);
       // g'ildiraklar: disklar yurganda aylanadi (spin — sport modeli bilan bir xil hisob)
       const roll = (-(car.spin || 0) * 0.34) / S.wr;
       for (const az of [S.axF, S.axR])
@@ -530,25 +543,28 @@ export class Traffic {
         this.shadow.setMatrixAt(si, T);
       }
     }
-    // faralar (dunyo koordinatalarida)
-    const li = cnt.light++;
-    if (li >= MAX) return;
+    // faralar (dunyo koordinatalarida) — sport modeli va avtobus uchun; qolganlarining chiroqlari kuzov shaklida (yuqorida)
+    cnt.light++;
     const sport = kind === 'sport';
+    if (!sport && this.kinds[kind].tail) return;
+    const li = cnt.box++;
+    if (li >= MAX) return;
     const LS = sport ? null : this.kinds[kind].L;
-    const hf = sport ? 2.18 : LS.hz,
+    const hf = sport ? 1.97 : LS.hz,
       hb = sport ? 2.2 : -LS.tz;
-    const hy = sport ? 0.66 : LS.hy,
+    const hy = sport ? 0.655 : LS.hy,
       ty = sport ? 0.78 : LS.ty;
-    const lx = sport ? 0.62 : LS.x;
+    const lx = sport ? 0.7 : LS.x;
     for (let s = 0; s < 2; s++) {
       const side = s ? lx : -lx;
       // singan faralar/stop-chiroqlar yonmaydi
       if (body?.headBroken) this.head.setMatrixAt(li * 2 + s, ZERO);
       else {
         R.copy(F).setPosition(V.set(side, hy, hf).applyMatrix4(F));
+        if (sport) R.scale(V.set(0.5, 0.42, 1)); // linza ichidagi LED
         this.head.setMatrixAt(li * 2 + s, R);
       }
-      if (body?.tailBroken) this.tail.setMatrixAt(li * 2 + s, ZERO);
+      if (body?.tailBroken || sport) this.tail.setMatrixAt(li * 2 + s, ZERO);
       else {
         R.copy(F).setPosition(V.set(side, ty, -hb).applyMatrix4(F));
         this.tail.setMatrixAt(li * 2 + s, R);
@@ -697,7 +713,7 @@ export class Traffic {
       c.x = c.pos.x;
       c.z = c.pos.z;
     }
-    const cnt = (this._cnt = { sport: 0, sportIn: 0, wheel: 0, wheelFar: 0, shadow: 0, light: 0, far: {} });
+    const cnt = (this._cnt = { sport: 0, sportIn: 0, wheel: 0, wheelFar: 0, shadow: 0, light: 0, box: 0, far: {} });
     for (const k in this.kinds) cnt[k] = cnt.far[k] = 0;
     this._frame = (this._frame || 0) + 1;
     if (this.player) this._writeCar(this.player);
@@ -719,15 +735,15 @@ export class Traffic {
     for (const p of this.parts || []) flush(p.im, p.inner ? cnt.sportIn : cnt.sport);
     for (const k in this.kinds) {
       const K = this.kinds[k];
-      for (const im of [K.paint, K.glass, K.dark, K.chrome, K.plate, K.lit]) if (im) flush(im, cnt[k]);
-      for (const im of [K.far.paint, K.far.glass, K.far.dark]) flush(im, cnt.far[k]);
+      for (const im of [K.paint, K.glass, K.dark, K.chrome, K.plate, K.lit, K.head, K.tail]) if (im) flush(im, cnt[k]);
+      for (const im of [K.far.paint, K.far.glass, K.far.dark, K.far.head, K.far.tail]) if (im) flush(im, cnt.far[k]);
     }
     flush(this.tires, cnt.wheel);
     flush(this.hubs, cnt.wheel);
     flush(this.wheelsFar, cnt.wheelFar);
     if (this.shadow) flush(this.shadow, cnt.shadow);
-    flush(this.head, cnt.light * 2);
-    flush(this.tail, cnt.light * 2);
+    flush(this.head, cnt.box * 2);
+    flush(this.tail, cnt.box * 2);
     this._bodiesGC(dt);
   }
 

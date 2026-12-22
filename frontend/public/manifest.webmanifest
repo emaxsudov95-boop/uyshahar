@@ -6,8 +6,9 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#191B1F",
-  "theme_color": "#191B1F",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#0C0D1E",
+  "theme_color": "#0C0D1E",
   "lang": "uz",
   "categories": ["games", "entertainment", "lifestyle"],
   "icons": [

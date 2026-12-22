@@ -637,9 +637,10 @@ const GEN = {
       rh = s / rows;
     for (let y = 0; y < rows; y++)
       for (let x = 0; x < cols; x++) {
-        if (r() < 0.42) {
-          const warm = r();
-          g.fillStyle = warm > 0.25 ? hsl(36 + r() * 8, 80, 55 + r() * 20) : hsl(200, 40, 70);
+        if (r() < 0.36) {
+          const c = r();
+          // haqiqiy shahardagidek aralash: iliq, sovuq oq, ko'kish va kamdan-kam rangli derazalar
+          g.fillStyle = c < 0.42 ? hsl(34 + r() * 10, 72, 50 + r() * 22) : c < 0.965 ? hsl(208 + r() * 12, 42 + r() * 25, 52 + r() * 26) : c < 0.985 ? hsl(318, 80, 58) : hsl(186, 80, 58);
           g.fillRect(x * cw + 1.5, y * rh + 2, cw - 3, rh - 5);
         }
       }
@@ -702,7 +703,7 @@ const GEN = {
         const wide = c % 2 === 0;
         const w = (wide ? 1.7 : 1.35) * m,
           h = (wide ? 1.55 : 1.45) * m;
-        g.fillStyle = r() < 0.75 ? hsl(34 + r() * 10, 75, 48 + r() * 22) : hsl(205, 35, 62);
+        g.fillStyle = r() < 0.55 ? hsl(34 + r() * 10, 75, 48 + r() * 22) : hsl(208 + r() * 12, 50, 58 + r() * 22);
         g.fillRect(c * 3 * m + (3 * m - w) / 2 + 0.05 * m, f * 3 * m + 0.67 * m, w - 0.1 * m, h - 0.1 * m);
       }
   },
@@ -732,11 +733,36 @@ const GEN = {
     g.fillRect(0, 0, s, s);
     const cols = 8;
     for (let x = 0; x < cols; x++) {
-      if (r() < 0.55) {
-        g.fillStyle = hsl(36, 70, 45 + r() * 25);
-        g.fillRect((x * s) / cols + 3, 8, s / cols - 6, s - 30);
+      if (r() < 0.46) {
+        const c = r();
+        g.fillStyle = c < 0.42 ? hsl(35, 74, 36 + r() * 30) : hsl(212 + r() * 10, 45 + r() * 25, 36 + r() * 38);
+        g.fillRect((x * s) / cols + 4, 40, s / cols - 8, s - 92);
+        // parda yoki mebel soyasi — derazalar bir xil "chiroq" bo'lib ko'rinmasin
+        g.fillStyle = `rgba(0,0,0,${0.15 + r() * 0.35})`;
+        if (r() < 0.6) g.fillRect((x * s) / cols + 4, 40, s / cols - 8, (s - 92) * (0.2 + r() * 0.35));
       }
     }
+  },
+  // binolarning birinchi qavati (vitrina, lobbi) kechasi: ichkaridagi iliq yorug'lik, ustunlar va odamlar soyasi
+  lobbyLit: (g, s) => {
+    const r = rng(183);
+    const m = s / 6;
+    const grd = g.createLinearGradient(0, 0, 0, s);
+    grd.addColorStop(0, '#6d4a26');
+    grd.addColorStop(0.35, '#a9763c');
+    grd.addColorStop(1, '#5a3a1c');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = r() < 0.5 ? `rgba(255,214,150,${0.1 + r() * 0.35})` : `rgba(12,8,4,${0.2 + r() * 0.4})`;
+      const w = m * (0.15 + r() * 0.9);
+      g.fillRect(r() * s, r() * s, w, m * (0.2 + r() * 1.2));
+    }
+    g.fillStyle = 'rgba(255,236,200,0.95)';
+    for (let i = 0; i < 6; i++) g.fillRect((i + 0.3) * m, m * 0.35, m * 0.4, m * 0.09); // shift chiroqlari
+    g.fillStyle = '#0a0705';
+    for (let i = 0; i < 4; i++) g.fillRect(i * 1.5 * m, 0, m * 0.08, s);
+    g.fillRect(0, 3 * m, s, m * 0.07);
   },
   flatNormal: (g, s) => {
     g.fillStyle = 'rgb(128,128,255)';
@@ -825,6 +851,7 @@ const DEFS = {
   panelLit: { size: 256 },
   curtainWall: { size: 256 },
   curtainWallLit: { size: 256 },
+  lobbyLit: { size: 512 },
   leaves: { size: 512 },
   waterNormals: { size: 64, srgb: false, gen: 'flatNormal', remote: TJS + 'waternormals.jpg' },
 };

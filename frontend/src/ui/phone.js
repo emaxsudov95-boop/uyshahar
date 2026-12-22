@@ -4,6 +4,9 @@ import { h, money } from '../utils.js';
 import { store } from '../store.js';
 import { cabPlaces } from '../three/cab.js';
 import { BOATS } from '../../../backend/game/rules.js';
+import { IS_TOUCH } from '../device.js';
+import { installApp } from './install.js';
+import { setSteerMode, steerMode } from './touch.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -153,6 +156,18 @@ export function phoneUI(world, { fps, toast, toggleSound, openJobs }) {
           .map(([k, n]) => `<button data-q="${k}" class="${q === k ? 'on' : ''}">${n}</button>`)
           .join('')}</div>
         <div class="ph-sub" style="margin:6px 2px 12px">Telefon yoki kuchsiz kompyuterda qotsa — "Tez" ni tanlang</div>
+        ${
+          IS_TOUCH
+            ? `<div class="ph-sec">Mashinani boshqarish</div>
+        <div class="ph-seg" style="margin-bottom:12px">${[
+          ['wheel', '🛞 Rul'],
+          ['arrows', '◀ ▶ Strelka'],
+        ]
+          .map(([k, n]) => `<button data-steer="${k}" class="${steerMode() === k ? 'on' : ''}">${n}</button>`)
+          .join('')}</div>`
+            : ''
+        }
+        <button data-inst class="ph-toggle"><span>📲 Ilova sifatida o'rnatish</span><b>›</b></button>
         <button data-fps class="ph-toggle"><span>FPS hisoblagich (Tab)</span><i class="${fps?.on ? 'on' : ''}"></i></button>
         <button data-snd class="ph-toggle"><span>Ovozlar</span><i class="${world.street.audio?.enabled !== false ? 'on' : ''}"></i></button>
       </div>`;
@@ -162,6 +177,15 @@ export function phoneUI(world, { fps, toast, toggleSound, openJobs }) {
         world.setQuality(b.dataset.q);
         settings();
       };
+    for (const b of screen.querySelectorAll('[data-steer]'))
+      b.onclick = () => {
+        setSteerMode(b.dataset.steer);
+        settings();
+      };
+    screen.querySelector('[data-inst]').onclick = () => {
+      hide();
+      installApp();
+    };
     screen.querySelector('[data-fps]').onclick = () => {
       fps?.toggle();
       settings();

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat } from './materials.js';
+import { snowTop } from './weather.js';
 import { rng } from './textures.js';
 import { BUS_STOPS, inHole } from './layout.js';
 import { flushInstances } from './view.js';
@@ -53,7 +54,7 @@ function leafMaterial() {
       );
   };
   m.customProgramCacheKey = () => 'leaves-wind3';
-  return m;
+  return snowTop(m, 0.8);
 }
 
 function paint(g, colorAt) {

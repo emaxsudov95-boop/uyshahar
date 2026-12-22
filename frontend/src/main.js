@@ -1,4 +1,5 @@
 import './style.css';
+import './hud.css';
 import { World } from './three/world.js';
 import { progress } from './three/assets.js';
 import { store } from './store.js';
@@ -13,6 +14,7 @@ import { PLOTS, plotById } from './three/layout.js';
 import { Net } from './net.js';
 import { Minimap } from './ui/minimap.js';
 import { setupInstall } from './ui/install.js';
+import { setupFx } from './ui/fx.js';
 import { FISH, FOODS, MEALS, MISSIONS, OSH_MENU, fineAmount, holdLeft, jobReward } from '../../backend/game/rules.js';
 import { arenaDialog, boatDialog, fineBanner, fuelDialog, kitchenDialog, mealDialog, screenFlash, serviceDialog, shopDialog } from './ui/cityLife.js';
 import { touchControls } from './ui/touch.js';
@@ -27,6 +29,7 @@ import { extraApartments, extraHouses, extraTowerUnits, extraVillage } from '../
 const SMALL = () => innerWidth <= 640 || innerHeight <= 560;
 
 setupInstall(); // kompyuter/telefonga ilova sifatida o'rnatish (PWA)
+setupFx(); // har bir tugma bosilganda animatsiya
 
 // Server ishlamaganda ko'rsatiladigan demo ma'lumotlar (backend'dagi boshlang'ich ma'lumotlar bilan bir xil)
 const demo = [
@@ -186,6 +189,14 @@ const actions = {
     world.setTime(name);
     topbar.setTime(name);
     localStorage.setItem('uys-time', name);
+    streetUI.setEnv(world.engine.weather, name);
+  },
+  /** Ob-havo: clear | cloudy | rain | snow */
+  setWeather(name) {
+    world.setWeather(name);
+    topbar.setWeather(name);
+    localStorage.setItem('uys-weather', name);
+    streetUI.setEnv(name, world.engine.timeOfDay);
   },
   setQuality: (q) => world.setQuality(q),
   /** Hayot simulyatori: o'z uyidagi yotoqxonada uxlash — energiya tiklanadi, tong otadi */
@@ -1169,7 +1180,10 @@ async function start() {
   world.setProperties(props);
   const savedTime = localStorage.getItem('uys-time') || 'golden';
   world.engine.setTime(savedTime, true);
-  topbar.setTime(savedTime);
+  topbar.setTime(world.engine.timeOfDay);
+  world.engine.setWeather(localStorage.getItem('uys-weather') || 'clear', true);
+  topbar.setWeather(world.engine.weather);
+  streetUI.setEnv(world.engine.weather, world.engine.timeOfDay);
   topbar.render();
   boot.set(1);
 

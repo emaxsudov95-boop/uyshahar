@@ -115,7 +115,7 @@ function buildTerrain() {
     col[i * 3 + 2] = c.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = groundLit(new THREE.MeshStandardMaterial({ map: tex('grass', 9), vertexColors: true, roughness: 1 }));
+  const m = groundLit(new THREE.MeshStandardMaterial({ map: tex('grass', 9), vertexColors: true, roughness: 1 }), 1, 0, 1);
   const mesh = new THREE.Mesh(g, m);
   mesh.name = 'terrain';
   mesh.receiveShadow = true;
@@ -158,7 +158,7 @@ function trailMaterial() {
   t.wrapS = THREE.ClampToEdgeWrapping;
   t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
-  return groundLit(new THREE.MeshStandardMaterial({ map: t, roughness: 0.97, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  return groundLit(new THREE.MeshStandardMaterial({ map: t, roughness: 0.97, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 1, 0.35, 0.6);
 }
 
 /** Egri chiziq bo'ylab tasma (yer sathiga moslab): pts — [[x,z]...], closed — yopiq halqa */

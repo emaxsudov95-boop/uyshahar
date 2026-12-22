@@ -54,10 +54,10 @@ body.intro #pins {
 
 /* Shisha panellar */
 .glass {
-  background: linear-gradient(180deg, rgba(18, 21, 26, 0.78), rgba(11, 13, 16, 0.86));
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  border: 1px solid rgba(236, 227, 211, 0.09);
+  background: linear-gradient(165deg, rgba(24, 26, 44, 0.76), rgba(11, 12, 24, 0.86));
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  border: 1px solid rgba(170, 180, 255, 0.15);
   box-shadow: 0 20px 60px -20px rgba(0, 0, 0, 0.6);
 }
 .glass-light {
@@ -82,11 +82,14 @@ body.intro #pins {
   cursor: pointer;
 }
 .btn-primary {
-  background: var(--color-sand-100);
-  color: #15171b;
+  background: linear-gradient(120deg, #ff4fa3, #a14dff 60%, #5b6cff);
+  background-size: 160% 100%;
+  color: #fff;
+  box-shadow: 0 8px 24px -8px rgba(200, 77, 255, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .btn-primary:hover {
-  background: #fff;
+  background-position: 100% 0;
+  box-shadow: 0 10px 30px -6px rgba(200, 77, 255, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 .btn-ghost {
   background: rgba(246, 241, 232, 0.06);
@@ -120,8 +123,8 @@ body.intro #pins {
   background: rgba(246, 241, 232, 0.12);
 }
 .chip.active {
-  background: var(--color-sand-100);
-  color: #15171b;
+  background: linear-gradient(120deg, #ff4fa3, #8a5bff);
+  color: #fff;
   border-color: transparent;
 }
 
@@ -318,7 +321,7 @@ select.field option {
 
 /* ─── Yuqori panel: bitta to'q shisha "kapsula" + Menyu dropdown ─── */
 .topbar {
-  background: linear-gradient(180deg, rgba(22, 25, 31, 0.9), rgba(12, 14, 18, 0.94));
+  background: linear-gradient(165deg, rgba(34, 34, 66, 0.86), rgba(12, 13, 30, 0.92));
   backdrop-filter: blur(20px) saturate(1.3);
   -webkit-backdrop-filter: blur(20px) saturate(1.3);
   border: 1px solid rgba(236, 227, 211, 0.1);
@@ -346,11 +349,11 @@ select.field option {
   background: rgba(246, 241, 232, 0.1);
 }
 .topbar-primary {
-  background: var(--color-sand-100);
-  color: #15171b;
+  background: linear-gradient(120deg, #ff4fa3, #8a5bff);
+  color: #fff;
 }
 .topbar-primary:hover {
-  background: #fff;
+  filter: brightness(1.12);
 }
 .topbar-div {
   width: 1px;
@@ -370,7 +373,7 @@ select.field option {
   overflow-y: auto;
   padding: 0.5rem;
   border-radius: 1.4rem;
-  background: linear-gradient(180deg, rgba(24, 27, 33, 0.96), rgba(13, 15, 19, 0.97));
+  background: linear-gradient(170deg, rgba(32, 33, 64, 0.96), rgba(12, 13, 30, 0.97));
   backdrop-filter: blur(22px) saturate(1.3);
   -webkit-backdrop-filter: blur(22px) saturate(1.3);
   border: 1px solid rgba(236, 227, 211, 0.12);
@@ -480,8 +483,8 @@ select.field option {
   background: rgba(246, 241, 232, 0.08);
 }
 .seg button.on {
-  background: var(--color-sand-100);
-  color: #15171b;
+  background: linear-gradient(120deg, #ff4fa3, #8a5bff);
+  color: #fff;
 }
 
 /* do'stlarning boshi ustidagi ism */
@@ -618,7 +621,7 @@ select.field option {
 
 /* ─── Birinchi kirishdagi yo'riqnoma (3 qadam) ─── */
 .coach {
-  position: fixed; right: 20px; top: 96px; z-index: 23; width: 340px; max-width: calc(100vw - 40px);
+  position: fixed; right: 16px; top: 100px; z-index: 23; width: 340px; max-width: calc(100vw - 40px);
   border-radius: 20px; padding: 14px 16px 12px; font-size: 13px; color: #f3ede2;
   border-top: 3px solid #ff6fae; animation: coachIn 0.35s ease-out;
 }
@@ -686,7 +689,7 @@ html.touch.coach-on .street-ui .cc { bottom: calc(140px + env(safe-area-inset-bo
 
 /* ─── Sensey Market: aravacha ro'yxati va kassa cheki ─── */
 .mk-hud {
-  position: fixed; right: 20px; top: 96px; z-index: 22; width: 262px; border-radius: 18px; padding: 12px 14px;
+  position: fixed; right: 16px; top: 100px; z-index: 22; width: 262px; border-radius: 18px; padding: 12px 14px;
   font-size: 13px; border-top: 3px solid #c62828;
 }
 .mk-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 6px; }
@@ -843,34 +846,28 @@ html.lowfx .glass { background: linear-gradient(180deg, rgba(20, 23, 28, 0.9), r
 
 /* ─── Sensorli ekranda ko'cha interfeysi: ixcham joylashuv (boshqaruv tugmalariga joy) ─── */
 html.touch .street-ui [data-keys],
-html.touch .street-ui [data-game],
-html.touch .street-ui .sb-btns [data-car] { display: none !important; }
+html.touch .street-ui .hud-keysbtn,
+html.touch .street-ui [data-game] { display: none !important; }
 html.touch .street-ui [data-bar] { display: contents; }
 html.touch .street-ui .st-top { left: calc(10px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); gap: 6px; }
 html.touch .street-ui [data-wallet] { padding: 5px 11px; font-size: 12px; }
 html.touch .street-ui .life-pill { padding: 5px 10px; gap: 8px; font-size: 11px; }
 html.touch .street-ui .life-bar { width: 34px; }
 html.touch .street-ui .life-stat b { min-width: 26px; }
-html.touch .street-ui .sb-btns {
-  position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top));
-  flex-wrap: nowrap; gap: 5px; padding: 4px; border-radius: 16px;
-  background: rgba(14, 16, 20, 0.72); border: 1px solid rgba(236, 227, 211, 0.1);
-}
-html.touch .street-ui .sb-btns .btn { padding: 6px 10px !important; font-size: 12px; min-height: 0; }
 html.touch .street-ui .sb-info {
   position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   min-width: 0; padding: 6px 14px; border-radius: 14px; text-align: center; white-space: nowrap;
   background: rgba(14, 16, 20, 0.72); border: 1px solid rgba(236, 227, 211, 0.1);
 }
-html.touch .street-ui .sb-info [data-mode] { font-size: 17px; }
+html.touch .street-ui .sb-info [data-mode] { font-size: 13px; }
 html.touch .street-ui .sb-info [data-sub] { font-size: 9px; margin-top: 3px; letter-spacing: 0.14em; }
 /* mashinada o'ngda pedallar va tugmalar keng joy oladi — panel joystikning o'ng yonida turadi */
 html.touch .street-ui .dash {
-  position: absolute; left: calc(162px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom));
+  position: absolute; left: calc(198px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom));
   padding: 2px 6px; gap: 2px; border-radius: 18px; background: rgba(14, 16, 20, 0.72); border: 1px solid rgba(236, 227, 211, 0.1);
 }
-html.touch .street-ui .dash-g { width: 74px; height: 74px; }
-html.touch .street-ui .dash-mid { width: 64px; gap: 3px; }
+html.touch .street-ui .dash-g { width: 66px; height: 66px; }
+html.touch .street-ui .dash-mid { width: 58px; gap: 3px; }
 html.touch .street-ui .dash-stat { font-size: 9px; white-space: normal; line-height: 1.15; }
 html.touch .street-ui.is-driving .sb-info { display: none; }
 html.touch .street-ui [data-prompt] { top: calc(66px + env(safe-area-inset-top)); font-size: 12px; padding: 6px 14px; max-width: calc(100vw - 24px); text-align: center; }
@@ -887,15 +884,15 @@ html.touch .street-ui [data-race-big] { font-size: 56px; }
 html.touch .minimap { width: 112px; height: 112px; top: calc(48px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); }
 html.touch .minimap-chip { display: none; }
 @media (orientation: portrait) and (max-width: 640px) {
-  html.touch .street-ui .dash { bottom: calc(300px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); }
+  html.touch .street-ui .dash { bottom: calc(206px + env(safe-area-inset-bottom)); left: calc(12px + env(safe-area-inset-left)); }
+  html.touch .street-ui [data-tacho] { display: none; } /* tik ekranda: asbob mashinani to'smasin */
   html.touch .street-ui .sb-info { bottom: calc(176px + env(safe-area-inset-bottom)); }
   /* tik ekran: 1-qator — tugmalar, 2-qator — hamyon va hayot, ostida xarita */
-  html.touch .street-ui .sb-btns .btn { padding: 6px 8px !important; font-size: 11px; }
-  html.touch .street-ui .st-top { top: calc(62px + env(safe-area-inset-top)); }
-  html.touch .minimap { top: calc(102px + env(safe-area-inset-top)); width: 96px; height: 96px; }
+  html.touch .street-ui .st-top { top: calc(74px + env(safe-area-inset-top)); }
+  html.touch .minimap { top: calc(114px + env(safe-area-inset-top)); width: 96px; height: 96px; }
   html.touch .street-ui [data-prompt] { top: calc(210px + env(safe-area-inset-top)); }
-  html.touch .street-ui [data-pop-wrap] { top: calc(62px + env(safe-area-inset-top)); }
-  html.touch .street-ui [data-job], html.touch .street-ui [data-shift] { top: calc(102px + env(safe-area-inset-top)); max-width: 200px; }
+  html.touch .street-ui [data-pop-wrap] { top: calc(72px + env(safe-area-inset-top)); }
+  html.touch .street-ui [data-job], html.touch .street-ui [data-shift] { top: calc(114px + env(safe-area-inset-top)); max-width: 200px; }
   html.touch .street-ui [data-shift] { width: 210px; max-height: calc(100dvh - 560px); }
 }
 
@@ -976,7 +973,7 @@ html.touch .toast-wrap .toast > span:first-child { flex-shrink: 0; }
 
 /* ─── Tab: FPS ko'rsatkichi (o'ng yuqori burchak) ─── */
 #fps {
-  position: fixed; right: 12px; top: calc(60px + env(safe-area-inset-top)); z-index: 60; pointer-events: none;
+  position: fixed; right: 16px; top: calc(94px + env(safe-area-inset-top)); z-index: 60; pointer-events: none;
   display: flex; align-items: baseline; gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: 260px;
   padding: 6px 10px; border-radius: 10px; background: rgba(8, 10, 14, 0.72); color: #dfe6ee;
   font: 600 11px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { tex, texN } from './textures.js';
 import { addGroundLight, groundLit } from './groundLight.js';
+import { snowTop } from './weather.js';
 import { FAR_SHORE, SHORE_Z } from './layout.js';
 
 const lib = new Map();
@@ -25,7 +26,7 @@ const vec2 = (v) => new THREE.Vector2(v, v);
  * shovqin: och-to'q dog'lar; yo'lda — yoriqlar va yamoqlar; maysada — ikki xil o'lchamdagi tekstura aralashmasi.
  */
 const MACRO = {
-  road: { amp: 0.17, code: `
+  road: { amp: 0.17, gloss: 1, snow: 0.55, code: `
     float cn = mNoise(mP * 0.55 + 7.0) + 0.28 * mNoise(mP * 2.6) + 0.1 * mNoise(mP * 9.0);
     float cw = fwidth(cn) + 1e-5;
     float crack = (1.0 - smoothstep(0.0, max(0.007, cw * 1.3), abs(cn - 0.69))) * min(1.0, 0.01 / cw);
@@ -33,8 +34,8 @@ const MACRO = {
     diffuseColor.rgb *= 1.0 - 0.42 * crack;
     float patch1 = smoothstep(0.63, 0.65, mNoise(floor(mP * 0.4) * 0.7 + 1.0)) * smoothstep(0.66, 0.7, mNoise(mP * 0.05 + 9.0));
     diffuseColor.rgb *= 1.0 - 0.22 * patch1;` },
-  walk: { amp: 0.13, code: '' },
-  lawn: { amp: 0.24, code: `
+  walk: { amp: 0.13, gloss: 0.8, snow: 0.8, code: '' },
+  lawn: { amp: 0.24, gloss: 0, snow: 1, code: `
     vec3 g2 = texture2D(map, vMapUv * 0.37 + 0.31).rgb * mTint;
     diffuseColor.rgb = mix(diffuseColor.rgb, g2, 0.55 * smoothstep(0.3, 0.7, mNoise(mP * 0.19 + 5.0)));
     float dry = smoothstep(0.55, 0.85, mNoise(mP * 0.05 + 2.0) * 0.7 + mNoise(mP * 0.6) * 0.3);
@@ -62,7 +63,7 @@ function macro(m, kind) {
         ${D.code}
         float mv = mNoise(mP * 0.09) * 0.55 + mNoise(mP * 0.37 + 11.0) * 0.3 + mNoise(mP * 1.7) * 0.15;
         diffuseColor.rgb *= 1.0 + ${D.amp.toFixed(2)} * 2.0 * (mv - 0.5);`);
-    addGroundLight(sh); // kechasi: ko'cha chiroqlari va faralar nuri
+    addGroundLight(sh, 'mP', 1, D.gloss, D.snow); // kechasi: ko'cha chiroqlari va faralar nuri
   };
   m.customProgramCacheKey = () => 'macro-' + kind;
   return m;
@@ -143,11 +144,12 @@ const DEFS = {
         roughness: 0.03,
         metalness: 0.9,
         envMapIntensity: 1.2,
-        emissive: 0xffb362,
+        emissive: 0xffffff,
+        emissiveMap: tex('lobbyLit', 6),
         emissiveIntensity: 0,
         userData: { noCast: true },
       }),
-      0.85
+      1.5
     ),
   glassInterior: () =>
     std({
@@ -171,7 +173,7 @@ const DEFS = {
   // ───── Hovli va ko'cha ─────
   lawn: () => macro(std({ map: tex('grass', 5), normalMap: texN('turf', 1.3), normalScale: vec2(0.5), roughness: 1, color: 0xf2ecc8 }), 'lawn'),
   lawnDark: () => macro(std({ map: tex('grass', 6.5), normalMap: texN('turf', 1.7), normalScale: vec2(0.5), roughness: 1, color: 0xdcd8b0 }), 'lawn'),
-  hedge: () => groundLit(std({ map: tex('hedge', 1.4), normalMap: texN('hedge', 1.4), normalScale: vec2(0.9), roughness: 1, color: 0xf6f4dc }), 0.55),
+  hedge: () => groundLit(std({ map: tex('hedge', 1.4), normalMap: texN('hedge', 1.4), normalScale: vec2(0.9), roughness: 1, color: 0xf6f4dc }), 0.55, 0, 0.7),
   pavers: () => macro(std({ map: tex('pavers', 4), normalMap: texN('pavers', 4), roughness: 0.86 }), 'walk'),
   deckWood: () => std({ color: 0xb08460, map: tex('floorPlanks', 2.4), roughness: 0.75 }),
   poolWater: () =>
@@ -189,13 +191,18 @@ const DEFS = {
   poolTile: () => std({ color: 0xbfe6f0, map: tex('tiles', 1.2), roughness: 0.3 }),
   asphalt: () => macro(std({ map: tex('asphalt', 4), normalMap: texN('asphalt', 4), roughness: 0.88 }), 'road'),
   sidewalk: () => macro(std({ map: tex('pavers', 4), normalMap: texN('pavers', 4), roughness: 0.86, color: 0xe4e0d8 }), 'walk'),
-  curb: () => groundLit(std({ color: 0xbab6ae, map: tex('concrete', 2), roughness: 0.9 })),
-  roadLine: () => groundLit(std({ color: 0xefede6, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.8),
-  stoneSlabs: () => groundLit(std({ map: tex('stoneSlabs', 6), normalMap: texN('stoneSlabs', 6), roughness: 0.8 })),
+  curb: () => groundLit(std({ color: 0xbab6ae, map: tex('concrete', 2), roughness: 0.9 }), 1, 0.6, 0.8),
+  roadLine: () => groundLit(std({ color: 0xefede6, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.8, 0.85, 0.5),
+  stoneSlabs: () => groundLit(std({ map: tex('stoneSlabs', 6), normalMap: texN('stoneSlabs', 6), roughness: 0.8 }), 1, 0.9, 0.8),
   lampPole: () => std({ color: 0x25272a, roughness: 0.45, metalness: 0.7 }),
   lampHead: () => night(std({ color: 0xf6efe2, emissive: 0xffd9a0, emissiveIntensity: 0, roughness: 0.3 }), 6),
+  // binolardagi neon chiziqlar (kechasi va yomg'irda yonadi, ho'l yo'lda aks etadi)
+  neonPink: () => night(std({ color: 0x6a1648, emissive: 0xff0f8c, emissiveIntensity: 0, roughness: 0.3, userData: { noCast: true } }), 2.7),
+  neonCyan: () => night(std({ color: 0x12566a, emissive: 0x00b4ff, emissiveIntensity: 0, roughness: 0.3, userData: { noCast: true } }), 2.3),
+  neonViolet: () => night(std({ color: 0x3a2276, emissive: 0x7a35ff, emissiveIntensity: 0, roughness: 0.3, userData: { noCast: true } }), 4),
+  neonAmber: () => night(std({ color: 0x6e4312, emissive: 0xff8a1c, emissiveIntensity: 0, roughness: 0.3, userData: { noCast: true } }), 2.8),
   carLight: () => night(std({ color: 0xfff6e6, emissive: 0xfff1d6, emissiveIntensity: 0, roughness: 0.2 }), 8),
-  carTail: () => night(std({ color: 0x5a0a0a, emissive: 0xff2a1a, emissiveIntensity: 0.2, roughness: 0.3 }), 4),
+  carTail: () => night(std({ color: 0x7a0c0a, emissive: 0xff0030, emissiveIntensity: 0, roughness: 0.22 }), 2.2),
   seaWater: () =>
     lake(
       std({
@@ -208,7 +215,7 @@ const DEFS = {
         userData: { noCast: true },
       })
     ),
-  sand: () => groundLit(std({ color: 0xd7c7a6, map: tex('concrete', 5), roughness: 1 })),
+  sand: () => groundLit(std({ color: 0xd7c7a6, map: tex('concrete', 5), roughness: 1 }), 1, 0.15, 0.9),
   trunk: () => std({ color: 0x7d6c5b, map: tex('bark', 0.55, 0.8), normalMap: texN('bark', 0.55, 0.8), roughness: 0.95 }),
   leaves: () =>
     std({ map: tex('leaves', 1), alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.72, color: 0xf2f0cc }),
@@ -305,6 +312,9 @@ const DEFS = {
   fire: () => new THREE.MeshBasicMaterial({ color: 0xffa040, userData: { noCast: true } }),
 };
 
+// qor yog'ganda ustini qor bosadigan yuzalar (tom, taxta, panjara usti …)
+const SNOW_TOP = { roofTiles: 1, roofSlate: 1, roofFlat: 1, benchWood: 0.85, potConcrete: 0.6, deckWood: 0.8, lampPole: 0.7, fountainStone: 0.6 };
+
 const INTERIOR = new Set([
   'wall', 'wallWarm', 'wallGreen', 'ceiling', 'floorWood', 'floorTile', 'floorStone', 'floorGarage', 'marble',
   'wallTile', 'fabricSand', 'fabricGrey', 'fabricWhite', 'fabricOlive', 'fabricRust', 'fabricBlue', 'leather',
@@ -320,6 +330,7 @@ export function mat(key) {
     if (!def) throw new Error('Nomaʼlum material: ' + key);
     m = def();
     m.name = key;
+    if (SNOW_TOP[key]) snowTop(m, (m.userData.snowTop = SNOW_TOP[key]));
     if (INTERIOR.has(key)) interiorMats.push(m);
     lib.set(key, m);
   }
@@ -342,7 +353,8 @@ export function matVariant(key, color, extra = {}) {
     m.name = key;
     m.userData = { ...base.userData };
     if (base.userData.macro) macro(m, base.userData.macro);
-    else if (base.userData.ground) groundLit(m, base.userData.ground);
+    else if (base.userData.ground) groundLit(m, ...base.userData.ground);
+    else if (base.userData.snowTop) snowTop(m, base.userData.snowTop);
     if (interiorMats.includes(base)) interiorMats.push(m);
     if (nightMats.includes(base)) nightMats.push(m); // tunda derazalari yonsin (minoralar)
     variants.set(k, m);

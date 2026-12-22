@@ -1510,7 +1510,7 @@ export class World {
     }
 
     // tuman: yerda turganda ufq mayin yo'qolib boradi; tepadan qaraganda shahar tiniq ko'rinsin
-    this.scene.fog.density = 0.00085 - 0.00047 * THREE.MathUtils.smoothstep(this.camera.position.y, 25, 160);
+    this.scene.fog.density = (0.00085 - 0.00047 * THREE.MathUtils.smoothstep(this.camera.position.y, 25, 160)) * this.engine.fogK;
 
     // interyer chiroqlari — kameraga eng yaqin xonalar
     if (t) {
@@ -1609,6 +1609,11 @@ export class World {
     this.contact.update(deep ? this.crowd.avatars(this) : this.people.avatars, cam);
     if (!deep) this.nightLights.update(this.engine.nightFactor || 0, cam, this.traffic, this.engine.lowPower);
     this._updatePins();
+    // ob-havo: yomg'ir va qor faqat ochiq havoda; ho'l yo'ldagi aks — o'yinchi turgan yer sathida
+    const E = this.engine,
+      S = this.street;
+    E.mirrorY = S.active ? (S.driving ? S.driving.y : S.pos.y) : 0.02;
+    E.precip.update(dt, !!t || deep || this.metro.k > 0.05 || (E.indoor || 0) > 0.4, !!S.ride || !!S.cab, S.active ? S.audio?.ac : null, S.active && !!S.audio?.enabled);
   }
 
   /** O'yin davomida tutilib qolmasin: metro bekatlari, shader va rasmlar o'yinchi menyuda yoki joyida turganida tayyorlanadi */
@@ -1784,6 +1789,10 @@ export class World {
 
   setTime(name) {
     this.engine.setTime(name);
+  }
+
+  setWeather(name) {
+    this.engine.setWeather(name);
   }
 
   setQuality(q) {

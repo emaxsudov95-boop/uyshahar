@@ -10,6 +10,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { setAnisotropy } from './textures.js';
 import { setNightFactor, setInteriorEnv, animateMaterials, syncTwins } from './materials.js';
 import { IS_MOBILE, LOW_SPEC, probeGpu } from '../device.js';
+import { Precip, WEATHERS, WX, WetMirror, patchSky } from './weather.js';
 
 // Ekran aniqligi: qurilmaning o'z piksellari (telefonda 2 barobargacha — tiniq), lekin jami piksellar soni cheklangan.
 // Yetmasa, o'yin o'zi pasaytiradi (_perf). [eng katta pixelRatio, eng ko'p piksel]
@@ -104,10 +105,47 @@ const packEnv = (spec, diff) => {
 // env — aks, envD — soyadagi yoritish; …In — bino ichidagi qiymatlar (uy turi, do'kon, oshxona): ko'chada quyosh kuchli va soya quyuq, ichkarida esa
 // ko'z moslashgandek yumshoq yorug'lik
 export const TIMES = {
-  day: { elevation: 43, azimuth: 150, turbidity: 3.2, rayleigh: 1.1, mie: 0.004, g: 0.8, exposure: 0.66, sun: 0xffeed6, sunI: 4.8, hemi: 0.5, night: 0, env: 0.62, envD: 0.3, fog: 0xb9cad8, clouds: 0.38, sunIn: 3.2, hemiIn: 0.45, envIn: 0.55, expIn: 0.62 },
-  golden: { elevation: 9, azimuth: 235, turbidity: 6, rayleigh: 2.2, mie: 0.006, g: 0.86, exposure: 0.6, sun: 0xffbd7e, sunI: 4.2, hemi: 0.85, night: 0.25, env: 0.8, envD: 0.62, fog: 0xc4b4a6, clouds: 0.4, sunIn: 3.0, hemiIn: 0.35, envIn: 0.65, expIn: 0.5 },
-  night: { elevation: -3.5, azimuth: 250, turbidity: 2, rayleigh: 3, mie: 0.004, g: 0.8, exposure: 1.45, sun: 0x9fb4ff, sunI: 0.5, hemi: 0.3, night: 1, env: 0.8, envD: 0.8, fog: 0x1b2433, clouds: 0.25, sunIn: 0.45, hemiIn: 0.26, envIn: 0.9, expIn: 1.45 },
+  day: { elevation: 43, azimuth: 150, turbidity: 3.2, rayleigh: 1.1, mie: 0.004, g: 0.8, exposure: 0.66, sun: 0xffeed6, sunI: 4.8, hemi: 0.5, night: 0, env: 0.62, envD: 0.3, fog: 0xb9cad8, clouds: 0.38, over: 0, overCol: 0x8d99a6, star: 0, glow: 0x000000, sunIn: 3.2, hemiIn: 0.45, envIn: 0.55, expIn: 0.62 },
+  golden: { elevation: 9, azimuth: 235, turbidity: 6, rayleigh: 2.2, mie: 0.006, g: 0.86, exposure: 0.6, sun: 0xffbd7e, sunI: 4.2, hemi: 0.85, night: 0.25, env: 0.8, envD: 0.62, fog: 0xc4b4a6, clouds: 0.4, over: 0, overCol: 0x8f8088, star: 0, glow: 0x000000, sunIn: 3.0, hemiIn: 0.35, envIn: 0.65, expIn: 0.5 },
+  night: { elevation: -3.5, azimuth: 250, turbidity: 2, rayleigh: 3, mie: 0.004, g: 0.8, exposure: 1.45, sun: 0x9fb4ff, sunI: 0.55, hemi: 0.42, night: 1, env: 0.9, envD: 0.8, fog: 0x141c38, clouds: 0.25, over: 0.72, overCol: 0x0b1230, star: 1, glow: 0x1d1536, sunIn: 0.45, hemiIn: 0.26, envIn: 0.9, expIn: 1.45 },
 };
+
+const _ca = new THREE.Color(),
+  _cb = new THREE.Color();
+const mixHex = (a, b, k) => _ca.setHex(a).lerp(_cb.setHex(b), k).getHex();
+const COLORS = new Set(['sun', 'fog', 'overCol', 'glow']);
+/** Kun vaqti + ob-havo → bitta yorug'lik sozlamasi */
+function mergeWeather(name, weather) {
+  const T = TIMES[name],
+    W = WEATHERS[weather] || WEATHERS.clear,
+    o = W.over || 0,
+    n = T.night > 0.6;
+  const col = o ? W[name] : T.overCol;
+  return {
+    ...T,
+    over: Math.max(T.over, o),
+    overCol: col,
+    star: T.star * (1 - o),
+    glow: o && n ? 0x181630 : T.glow,
+    sunI: T.sunI * (n ? W.sunN : W.sun),
+    sun: o ? mixHex(T.sun, 0xdfe6f0, n ? 0 : o * 0.8) : T.sun,
+    hemi: T.hemi * W.hemi,
+    envD: Math.min(0.92, T.envD * (o && !n ? 1.7 : 1)),
+    sunIn: T.sunIn * (n ? 1 : 1 - o * 0.45),
+    // bino ichida chiroq yoniq: tashqarida bulut bo'lsa ham xona qorong'i bo'lib qolmaydi
+    hemiIn: T.hemiIn * (o && !n ? 1.9 : 1),
+    envIn: T.envIn * (o && !n ? 1.55 : 1),
+    expIn: T.expIn * (o && !n ? 1.12 : 1),
+    exposure: T.exposure * (o && !n ? 1.2 : 1),
+    fog: o ? mixHex(T.fog, col, n ? 0.75 : 0.85) : T.fog,
+    fogK: W.fogK,
+    night: Math.max(T.night, W.lamps),
+    wet: W.wet,
+    snow: W.snow,
+    rain: W.rain,
+    flakes: W.flakes,
+  };
+}
 
 export class Engine {
   constructor(canvas) {
@@ -146,11 +184,16 @@ export class Engine {
     this._bootT = performance.now();
     this._fc = 0;
     this.timeOfDay = 'golden';
+    this.weather = 'clear';
+    this.mirrorY = 0.02; // ho'l yo'ldagi aks tekisligi — o'yinchi turgan yer sathi (world.js)
+    this.fogK = 1;
     this.interiorMode = false;
 
     this._setupSky();
     this._setupLights();
     this._setupComposer();
+    this.mirror = new WetMirror(this);
+    this.precip = new Precip(this, IS_MOBILE || this.quality === 'low');
     this.setTime('golden', true);
 
     window.addEventListener('resize', () => this.resize());
@@ -169,6 +212,8 @@ export class Engine {
     this.envSky.scale.setScalar(9000);
     this.envSky.material.uniforms.showSunDisc.value = 0;
     this.envScene.add(this.envSky);
+    patchSky(this.sky);
+    patchSky(this.envSky);
     // yer aksi (atrof-muhit yorug'ligi pastdan ham kelishi uchun)
     const ground = new THREE.Mesh(new THREE.CircleGeometry(4000, 32), new THREE.MeshBasicMaterial({ color: 0x5b5a4e }));
     ground.rotation.x = -Math.PI / 2;
@@ -226,7 +271,8 @@ export class Engine {
     // juda yorqin nuqtalar (quyoshning suvdagi aksi) butun ekranni oqartirib yubormasin
     this.bloom.materialHighPassFilter.fragmentShader = this.bloom.materialHighPassFilter.fragmentShader.replace(
       'float v = luminance( texel.xyz );',
-      'float v = luminance( texel.xyz );\n\t\t\ttexel.rgb *= min( 1.0, 7.0 / max( v, 1e-4 ) );'
+      // rangli neon va qizil stop-chiroqlar ham porlasin (ularning "yorqinligi" oqnikidan past hisoblanadi)
+      'float v = max( luminance( texel.xyz ), 0.8 * max( texel.r, max( texel.g, texel.b ) ) );\n\t\t\ttexel.rgb *= min( 1.0, 7.0 / max( v, 1e-4 ) );'
     );
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -260,6 +306,8 @@ export class Engine {
       localStorage.setItem('uys-quality', q);
       this.autoQuality = false;
       this.resScale = this.detail = 1;
+      this.mirror.off = false;
+      this.mirror.scale = 0.5;
       Object.assign(this._p, { good: 0, wait: 4, cap: 0, miss: 0, last: null });
     }
     if (path) this.rewarm?.();
@@ -303,6 +351,12 @@ export class Engine {
     const goal = P.cap ? P.cap * 1.12 : 1 / 51;
     if (ft > goal) {
       P.good = 0;
+      // avval ho'l yo'ldagi aks yengillashadi: past aniqlik, keyin umuman o'chadi
+      if (WX.wxMirrorOn.value && !this.mirror.off) {
+        if (this.mirror.scale > 0.3) this.mirror.scale = 0.3;
+        else this.mirror.off = true;
+        return;
+      }
       if (P.up) P.wait = Math.min(120, P.wait * 2); // ko'targan edik — ulgurmadi, endi kamroq urinamiz
       P.up = false;
       if (P.last) P.miss = ft > P.last * 0.94 ? P.miss + 1 : 0;
@@ -448,6 +502,7 @@ export class Engine {
           o.visible = false;
           hid.push(o);
         }
+    this.mirror.render();
     if (this.quality === 'low') this.renderer.render(this.scene, this.camera);
     else this.composer.render(dt);
     for (const o of hid) o.visible = true;
@@ -463,21 +518,34 @@ export class Engine {
   }
 
   setTime(name, immediate = false) {
-    const from = { ...(this._curTime || TIMES[name]) };
-    const to = TIMES[name];
-    this.timeOfDay = name;
+    this.timeOfDay = TIMES[name] ? name : 'golden';
+    this._go(immediate);
+  }
+
+  /** clear | cloudy | rain | snow */
+  setWeather(name, immediate = false) {
+    this.weather = WEATHERS[name] ? name : 'clear';
+    this._go(immediate);
+  }
+
+  /** Tanlangan kun vaqti va ob-havoga silliq o'tish */
+  _go(immediate) {
+    const to = mergeWeather(this.timeOfDay, this.weather);
+    const from = { ...(this._curTime || to) };
+    const id = (this._goId = (this._goId || 0) + 1);
     if (immediate) {
       this._applyTime(to);
       return;
     }
     const start = performance.now(),
-      dur = 1600;
+      dur = 1900;
     const step = () => {
+      if (id !== this._goId) return; // yangi tanlov — eskisi to'xtaydi
       const k = Math.min(1, (performance.now() - start) / dur);
       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
       const mixT = {};
       for (const key of Object.keys(to)) {
-        if (['sun', 'fog'].includes(key)) mixT[key] = new THREE.Color(from[key]).lerp(new THREE.Color(to[key]), e).getHex();
+        if (COLORS.has(key)) mixT[key] = new THREE.Color(from[key]).lerp(new THREE.Color(to[key]), e).getHex();
         else mixT[key] = from[key] + (to[key] - from[key]) * e;
       }
       this._applyTime(mixT);
@@ -499,6 +567,11 @@ export class Engine {
       u.mieDirectionalG.value = t.g;
       u.sunPosition.value.copy(this.sunDir);
       u.cloudCoverage.value = t.clouds;
+      u.wxOver.value = t.over;
+      u.wxOverCol.value.setHex(t.overCol);
+      u.wxHor.value.setHex(t.fog);
+      u.wxStar.value = t.star;
+      u.wxGlow.value.setHex(t.glow);
     }
     // Kechasi oy yorug'ligi: yo'nalishni yuqoriga ko'taramiz
     const lightDir = this.sunDir.clone();
@@ -506,6 +579,10 @@ export class Engine {
     this.lightDir = lightDir.normalize();
     this._applyLight();
     this.scene.fog.color.setHex(t.fog);
+    this.fogK = t.fogK;
+    WX.wxWet.value = t.wet;
+    WX.wxSnow.value = t.snow;
+    WX.wxRain.value = t.rain;
     this.envGround.material.color.setHex(t.night > 0.6 ? 0x111318 : 0x5b5a4e);
     setNightFactor(t.night);
     this.nightFactor = t.night;
@@ -565,6 +642,7 @@ export class Engine {
     job.setup(cam);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
+    WX.wxMirrorOn.value = 0; // boshqa kameradan olingan suratda aks rasmi mos kelmaydi
     if (this.quality === 'low') this.renderer.render(this.scene, cam);
     else {
       // o'yin bilan bir xil yo'ldan: shaderlar ikkinchi marta tayyorlanmaydi
