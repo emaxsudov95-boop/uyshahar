@@ -52,6 +52,7 @@ export function header(actions) {
           <div class="menu-sep"></div>
           <div class="menu-sec">O'yin</div>
           <button class="menu-item" data-go="street"><span class="menu-ic">🚶</span><span><b>Ko'chaga chiqish</b><small>Piyoda yurish, mashina haydash</small></span></button>
+          <button class="menu-item" data-go="football"><span class="menu-ic">⚽</span><span><b>Sensey Futbol</b><small>Jahon chempionati, 38 jamoa</small></span><span class="menu-badge">YANGI</span></button>
           <button class="menu-item" data-go="friends"><span class="menu-ic">👥</span><span><b>Do'stlar</b><small>Xona, umumiy hamyon, chat</small></span><span data-online class="menu-badge hidden"></span></button>
           <button class="menu-item" data-go="work"><span class="menu-ic">💼</span><span><b>Ishlash va poyga</b><small>Oshxona, yetkazish, baliq ovi, reyting</small></span></button>
           <div class="menu-sep"></div>
@@ -117,6 +118,7 @@ export function header(actions) {
   el.querySelector('[data-build]').onclick = () => actions.openBuilder();
   el.querySelector('[data-wallet]').onclick = () => actions.openWallet();
   el.querySelector('[data-go="street"]').onclick = pick(() => actions.enterStreet());
+  el.querySelector('[data-go="football"]').onclick = pick(() => actions.openFootball());
   el.querySelector('[data-go="friends"]').onclick = pick(() => actions.openFriends());
   el.querySelector('[data-go="work"]').onclick = pick(() => actions.openWallet());
   el.querySelector('[data-go="towers"]').onclick = pick(() => actions.openTower(7));

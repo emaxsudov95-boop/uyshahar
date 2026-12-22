@@ -204,7 +204,6 @@ export class StreetMode {
 
   blocked(x, z, r) {
     if (this.world.metro?.under) return this.world.metro.solid(x, z, r); // yer ostida — faqat metro devorlari
-    if (this.world.arena?.mode === 'play') return this.world.arena.solid(x, z, r); // stadion ichida — maydon chegarasi
     if (r > 1 && inHole(x, z, r - 0.4)) return true; // mashina metro zinasiga tushib ketmasin
     for (const b of this.boxes) if (x > b.x1 - r && x < b.x2 + r && z > b.z1 - r && z < b.z2 + r) return true;
     // ko'l: faqat ko'prik orqali o'tiladi (plyajda piyoda sayoz suvga va pirsga kirsa bo'ladi)

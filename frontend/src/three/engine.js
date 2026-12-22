@@ -496,9 +496,10 @@ export class Engine {
   /** Kadrni chizish: metroda shahar (daraxtlar, binolar, osmon) umuman chizilmaydi */
   _draw(dt) {
     const hid = [];
-    if (this.only)
+    const only = this.only || this.focus; // metro yoki futbol stadioni
+    if (only)
       for (const o of this.scene.children)
-        if (o.visible && !o.isLight && !this.only.has(o)) {
+        if (o.visible && !o.isLight && !only.has(o)) {
           o.visible = false;
           hid.push(o);
         }
@@ -530,6 +531,7 @@ export class Engine {
 
   /** Tanlangan kun vaqti va ob-havoga silliq o'tish */
   _go(immediate) {
+    if (this.focus) return; // futbol stadionida yorug'lik boshqa - o'yindan keyin qo'llanadi
     const to = mergeWeather(this.timeOfDay, this.weather);
     const from = { ...(this._curTime || to) };
     const id = (this._goId = (this._goId || 0) + 1);

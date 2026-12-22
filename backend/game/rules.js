@@ -235,6 +235,7 @@ export const JOBS = {
   fish: { name: 'Baliq ovi', gap: 3000 },
   oshxona: { name: 'Sensey Oshxona', gap: 2500 },
   mission: { name: 'Missiya', gap: 20000 },
+  football: { name: 'Futbol', gap: 60000 },
 };
 
 /** GTA uslubidagi missiyalar (shahar va qishloqda): bajarilganda qat'iy mukofot */
@@ -244,6 +245,9 @@ export const MISSIONS = {
   parcel: { name: 'Maxfiy posilka', emoji: '🎒', reward: 1600 },
   treasure: { name: "Ko'l xazinasi", emoji: '💰', reward: 1800 },
 };
+
+/** Futbol: g'alaba uchun mukofot (qiyinlikka qarab), durang - 40%, penaltilar seriyasi - 30%, Jahon chempioni - kubok jamg'armasi */
+export const FOOTBALL = { easy: 250, mid: 450, hard: 700, legend: 1000, cup: 6000 };
 
 const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
 const int = (v, max) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
@@ -271,6 +275,11 @@ export function jobReward(job, p = {}) {
   // kalit faqat ro'yxatdagi o'z kalitlaridan bo'lsin ("constructor" kabi meros nomlar emas)
   if (job === 'fish') return Object.hasOwn(FISH, p.fish) ? FISH[p.fish].price : 0;
   if (job === 'mission') return Object.hasOwn(MISSIONS, p.id) ? MISSIONS[p.id].reward : 0;
+  if (job === 'football') {
+    const k = Object.hasOwn(FOOTBALL, p.diff) && p.diff !== 'cup' ? FOOTBALL[p.diff] : FOOTBALL.easy;
+    if (p.champ) return FOOTBALL.cup + k;
+    return r10(k * (p.res === 'win' ? 1 : p.res === 'draw' ? 0.4 : 0) * (p.pens ? 0.3 : 1));
+  }
   if (job === 'oshxona') {
     const d = Object.hasOwn(OSH_MENU, p.dish) ? OSH_MENU[p.dish] : null;
     if (!d) return 0;

@@ -118,6 +118,10 @@ export class GamepadInput {
       this._releaseAll();
       return save();
     }
+    if (w.football?.active) {
+      w.football.pad(lx, ly, down, hit, (i) => this.prev[i]);
+      return save();
+    }
     this._key('shift', down(B.RB) || down(B.L3));
 
     if (st.active) {

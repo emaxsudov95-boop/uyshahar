@@ -1,5 +1,7 @@
 import './style.css';
 import './hud.css';
+import './football.css';
+import { footballUI } from './ui/football.js';
 import { World } from './three/world.js';
 import { progress } from './three/assets.js';
 import { store } from './store.js';
@@ -356,6 +358,14 @@ const actions = {
     world.ring.visible = false;
     actions.layout();
     if (goHome) world.home();
+  },
+
+  // ── Sensey Futbol (menyudan, telefondan yoki Sensey Arena eshigidan) ──
+  openFootball() {
+    if (store.get().tour) return;
+    if (!inCity) actions.enterCity(false);
+    detail.hide();
+    football.open();
   },
 
   // ── Ko'chada yurish va mashina ──
@@ -816,6 +826,7 @@ let marketUI = null; // Sensey Market: aravacha ro'yxati va kassa cheki
 let coachUI = null; // birinchi ko'chaga chiqishdagi 3 qadamli yo'riqnoma
 let fpsUI = null; // Tab — FPS ko'rsatkichi
 let phoneUI = null; // o'yinchining telefoni
+let football = null; // Sensey Futbol menyusi va o'yin interfeysi
 world = new World(document.getElementById('scene'), pins, {
   onSelect: (p) => actions.select(p._id),
   onHover: () => {},
@@ -913,7 +924,7 @@ world = new World(document.getElementById('scene'), pins, {
   },
   // SENSEY BOATS kioski: o'z qayig'i (bepul), ijara yoki sotib olish → qayiq pirs yonida suvga tushadi
   onArena() {
-    arenaDialog(world.arena.fest, (mode) => world.arena.enter(mode));
+    arenaDialog(world.arena.fest, (mode) => (mode === 'fest' ? world.arena.enter() : mode === 'watch' ? football.watch() : football.open()));
   },
   onBoatShop() {
     const s = store.get();
@@ -1106,9 +1117,26 @@ phoneUI = phoneUIFactory(world, {
   fps: fpsUI,
   toast,
   toggleSound: () => world.street.toggleSound(),
+  openFootball: () => actions.openFootball(),
   openJobs: () => streetUI.el.querySelector('[data-jobs]')?.click(),
 });
 document.body.append(phoneUI.el);
+// futbol: mukofot o'yin tugagach serverdan olinadi (mehmonga - faqat eslatma)
+football = footballUI(world, {
+  toast,
+  async reward(info) {
+    const s = store.get();
+    if (!s.user || s.offline) return { text: `Mukofot (~${money(jobReward('football', info))}) olish uchun tizimga kiring` };
+    try {
+      const res = await Game.work('football', info);
+      if (s.game) store.set({ game: { ...store.get().game, balance: res.balance } });
+      topbar.flashWallet(true);
+      return { sum: res.reward };
+    } catch (e) {
+      return { text: e?.response?.status === 429 ? '' : errMsg(e) };
+    }
+  },
+});
 
 function updateModelChip(p = progress) {
   if (p.total && p.loaded >= p.total) {

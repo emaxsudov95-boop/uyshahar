@@ -28,6 +28,7 @@ import { Beach } from './beach.js';
 import { Boats } from './boat.js';
 import { Cab } from './cab.js';
 import { Arena } from './arena.js';
+import { Football } from './football/game.js';
 import { CLOTHES } from '../../../backend/game/rules.js';
 import { progress } from './assets.js';
 import { Walker } from './walker.js';
@@ -132,6 +133,7 @@ export class World {
     this.cab = new Cab(this); // Sensey Go: telefondan chaqiriladigan taksi
     this.arena = new Arena(this); // SENSEY ARENA ichkarisi: futbol o'yini, muxlislar
     this.scene.add(this.arena.group);
+    this.football = new Football(this); // 11 x 11 futbol o'yini (stadion birinchi o'yinda quriladi)
     this.tower = buildTower();
     this.scene.add(this.tower.group);
     // biznes markazi va shahar markazidagi osmono'par binolar (har qavati — alohida kvartira)
@@ -1254,6 +1256,7 @@ export class World {
     addEventListener('keydown', (e) => {
       if (e.target.closest?.('input,textarea,select')) return;
       if (+document.body.dataset.modals > 0) return; // oyna (do'kon, avtomoyka…) ochiq — o'yin tugmalari ishlamaydi
+      if (this.football.active) return this.football.key(e, true);
       const k = e.key.toLowerCase();
       // klaviatura tartibidan qat'i nazar (kirill/lotin) — jismoniy tugma bo'yicha
       const code = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }[e.code] || k;
@@ -1284,6 +1287,7 @@ export class World {
       }
     });
     addEventListener('keyup', (e) => {
+      if (this.football.active) return this.football.key(e, false);
       const code = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' }[e.code] || e.key.toLowerCase();
       this.keys.delete(code);
       if (!e.shiftKey) this.keys.delete('shift');
@@ -1291,6 +1295,7 @@ export class World {
     });
     addEventListener('blur', () => {
       this.keys.clear();
+      this.football.keys.clear();
       this.street.horn(false);
     });
   }
@@ -1431,6 +1436,7 @@ export class World {
   // ─────────────────────────── Kadr yangilanishi ───────────────────────────
   _update(dt, time) {
     this.pad.update(dt); // joystik tugmalari va stiklari (boshqaruvdan oldin)
+    if (this.football.active) return this.football.frame(dt); // futbol: shahar bu paytda hisoblanmaydi ham
     // animatsiyalar (tween)
     for (const tw of [...this.tweens]) {
       tw.t += dt / tw.dur;

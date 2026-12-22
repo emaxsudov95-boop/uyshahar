@@ -12,6 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 const APPS = [
   { id: 'go', name: 'Sensey Go', icon: '🚕', bg: 'linear-gradient(140deg,#ffd43b,#f59f00)' },
+  { id: 'football', name: 'Futbol', icon: '⚽', bg: 'linear-gradient(140deg,#ff4fa3,#5b3df0)' },
   { id: 'wallet', name: 'Hamyon', icon: '💳', bg: 'linear-gradient(140deg,#4dabf7,#1864ab)' },
   { id: 'boats', name: 'Qayiqlar', icon: '🚤', bg: 'linear-gradient(140deg,#3bc9db,#0b7285)' },
   { id: 'jobs', name: 'Ishlar', icon: '💼', bg: 'linear-gradient(140deg,#a9e34b,#2b8a3e)' },
@@ -20,7 +21,7 @@ const APPS = [
   { id: 'settings', name: 'Sozlamalar', icon: '⚙️', bg: 'linear-gradient(140deg,#adb5bd,#495057)' },
 ];
 
-export function phoneUI(world, { fps, toast, toggleSound, openJobs }) {
+export function phoneUI(world, { fps, toast, toggleSound, openJobs, openFootball }) {
   const el = h(`<div id="phone" class="phone" style="display:none">
     <div class="phone-notch"></div>
     <div class="phone-status"><span data-clock></span><span>📶 5G · 🔋 87%</span></div>
@@ -223,7 +224,10 @@ export function phoneUI(world, { fps, toast, toggleSound, openJobs }) {
     else if (id === 'boats') boats();
     else if (id === 'settings') settings();
     else if (id === 'camera') camera();
-    else if (id === 'jobs') {
+    else if (id === 'football') {
+      hide();
+      openFootball();
+    } else if (id === 'jobs') {
       hide();
       openJobs();
     } else if (id === 'map') {

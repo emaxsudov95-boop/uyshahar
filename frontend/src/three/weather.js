@@ -190,7 +190,7 @@ export class WetMirror {
 
   get wanted() {
     const e = this.e;
-    return !this.off && e.quality !== 'low' && WX.wxWet.value > 0.3 && !e.interiorMode && !e.only && !(e.indoor > 0.6) && e.camera.position.y - e.mirrorY < 24;
+    return !this.off && e.quality !== 'low' && WX.wxWet.value > 0.3 && !e.interiorMode && !e.only && !e.focus && !(e.indoor > 0.6) && e.camera.position.y - e.mirrorY < 24;
   }
 
   render() {
