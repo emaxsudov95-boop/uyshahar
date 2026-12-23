@@ -98,14 +98,14 @@ export class Football {
   /** Stadion va futbolchilar bir marta quriladi, keyingi o'yinlarda faqat forma almashadi */
   async _build(step) {
     const w = this.world;
-    if (this.group) return;
-    await step(0.1, 'Stadion qurilmoqda…');
+    if (this.built) return;
+    await this._waitPeople(step);
+    await step(0.45, 'Stadion qurilmoqda…');
     const st = new FootballStadium(this.engine);
     this.stadium = st;
     this.group = st.group;
     this.group.visible = false;
-    await step(0.3, 'Muxlislar joylashmoqda…');
-    while (!w.people.ready) await new Promise((r) => setTimeout(r, 120));
+    await step(0.55, 'Muxlislar joylashmoqda…');
     st.makeCrowd(w.people);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 28, 20), new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.38 }));
     ball.castShadow = true;
@@ -115,7 +115,7 @@ export class Football {
     this.avs = [];
     const low = this.engine.quality === 'low';
     for (let i = 0; i < 23; i++) {
-      if (i % 6 === 0) await step(0.4 + (i / 23) * 0.35, 'Futbolchilar maydonga chiqmoqda…');
+      if (i % 6 === 0) await step(0.6 + (i / 23) * 0.18, 'Futbolchilar maydonga chiqmoqda…');
       const av = makeFootballer(w.people, REFKIT, 0, i === 22 ? { ref: true, noShadow: low } : { head: (i * 7 + 1) % 3, noShadow: low });
       this.group.add(av.obj);
       this.avs.push(av);
@@ -138,6 +138,24 @@ export class Football {
     }
     this._markers();
     w.scene.add(this.group);
+    this.built = true;
+  }
+
+  /** Odam modellari hali yo'lda bo'lsa — kutamiz va nima bo'layotganini aytamiz. step 3-qiymati: kutilyapti (UI "Ortga" tugmasini ko'rsatadi) */
+  async _waitPeople(step) {
+    const P = this.world.people,
+      t0 = performance.now();
+    while (!P.ready) {
+      const L = P.loading,
+        long = performance.now() - t0 > 4000,
+        size = `${Math.floor(L.k * 100)}% (${L.mb.toFixed(1)} / ${L.all.toFixed(1)} MB)`;
+      let s = 'Futbolchilar kelmoqda…';
+      if (L.k >= 1) s = 'Futbolchilar tayyorlanmoqda…';
+      else if (navigator.onLine === false || L.quiet > 10) s = `Internet uzildi — ulanishi bilan davom etadi · ${size}`;
+      else if (long) s = `Internet sekin — futbolchilar yuklanmoqda: ${size}`;
+      await step(0.05 + L.k * 0.4, s, long);
+      await new Promise((r) => setTimeout(r, 200));
+    }
   }
 
   _markers() {

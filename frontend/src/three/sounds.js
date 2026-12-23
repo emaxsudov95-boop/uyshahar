@@ -1,8 +1,19 @@
 // Haqiqiy ovoz yozuvlari (public/sounds): kerak bo'lganda yuklanadi va xotirada saqlanadi.
 // Aylanadigan ovozlar (dvigatel, yo'l, shahar shovqini) shu yerda choksiz halqaga aylantiriladi: mp3 fayl boshi va
 // oxirida jimlik qoladi, shuning uchun oddiy loop'da har aylanishda "tiq" etib turardi.
+import { modelsBusy, modelsIdle } from './assets.js';
 
 const url = (name) => `sounds/${name}.mp3`;
+
+/** Sekin internetda avval odam modellari keladi, keyin ovozlar. 45 soniyadan oshsa — ovozlar ham bittadan yuklana boshlaydi */
+let lane = Promise.resolve();
+async function turn(job) {
+  await modelsIdle(45000);
+  if (!modelsBusy()) return job();
+  const p = lane.then(job);
+  lane = p.catch(() => {});
+  return p;
+}
 
 /** Oxirgi xf soniyani boshiga silliq aralashtirib, choksiz halqa yasash (to'lqinlar bir-biriga mos tushadigan joydan) */
 function makeLoop(ac, buf, xf) {
@@ -56,11 +67,12 @@ export class SoundBank {
     if (it) return it.p;
     it = { buf: null, failed: false };
     this.items.set(name, it);
-    it.p = fetch(url(name))
-      .then((r) => {
+    it.p = turn(() =>
+      fetch(url(name)).then((r) => {
         if (!r.ok || /text\/html/.test(r.headers.get('content-type') || '')) throw new Error('ovoz topilmadi: ' + name);
         return r.arrayBuffer();
       })
+    )
       .then((ab) => new Promise((res, rej) => this.ac.decodeAudioData(ab, res, rej)))
       .then((b) => (it.buf = xf ? makeLoop(this.ac, b, xf) : b))
       .catch(() => {

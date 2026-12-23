@@ -64,6 +64,8 @@ const HELP = [
   ['F', 'BALAND uzatma, qanotdan — darvoza oldiga · himoyada sherik bosimi', 'X / □'],
 ];
 
+const QUIT = Symbol('quit'); // yuklash oynasida "Ortga" bosildi
+
 export function footballUI(world, hooks) {
   const F = world.football;
   const root = h(`<div class="fb" style="display:none"></div>`);
@@ -382,16 +384,30 @@ export function footballUI(world, hooks) {
     root.innerHTML = '';
     const el = h(`<div class="fb-page load"><div class="fb-bg"></div><div class="fb-in"><small>${esc(o.title || (o.kind === 'pens' ? 'Penaltilar seriyasi' : 'Sensey Arena'))}</small>
       <div class="fb-lvs"><div>${flag(A.id)}${kitSvg(A.home)}<b>${esc(A.name)}</b></div><i>VS</i><div>${flag(B.id)}${kitSvg(B.home)}<b>${esc(B.name)}</b></div></div>
-      <div class="fb-prog"><i></i></div><p data-s>Stadion tayyorlanmoqda…</p></div></div>`);
+      <div class="fb-prog"><i></i></div><p data-s>Stadion tayyorlanmoqda…</p><button class="fb-exit" data-x style="visibility:hidden">‹ Ortga</button></div></div>`);
     root.appendChild(el);
     if (F.active) F.stop();
+    // sekin internetda kutish uzoq bo'lsa — qaytib ketsa bo'ladi (modellar fonda yuklanaveradi)
+    const x = el.querySelector('[data-x]');
+    let quit = false;
+    x.onclick = () => {
+      click();
+      quit = true;
+      x.style.visibility = 'hidden';
+    };
     try {
-      await F.start(o, async (k, s) => {
+      await F.start(o, async (k, s, wait = false) => {
+        if (quit) throw QUIT;
         el.querySelector('.fb-prog i').style.width = `${Math.round(k * 100)}%`;
         if (s) el.querySelector('[data-s]').textContent = s;
+        x.style.visibility = wait ? '' : 'hidden';
         await new Promise((r) => setTimeout(r, 30)); // brauzer ekranni yangilab olsin
       });
     } catch (e) {
+      if (e === QUIT) {
+        F.stop();
+        return o.kind === 'cup' ? cupHub() : home();
+      }
       console.error(e);
       F.stop();
       hooks.toast?.("Stadionni ochib bo'lmadi. Sahifani yangilab ko'ring", 'error');

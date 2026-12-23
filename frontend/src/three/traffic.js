@@ -327,7 +327,7 @@ export class Traffic {
 
     // ── sport mashina (GLB modeli) ──
     try {
-      const gltf = await loadGLTF(MODELS.car);
+      const gltf = await loadGLTF(MODELS.car, { tries: 2 }); // boshqa mashinalarni uzoq kuttirmasin
       this._loadSport(gltf);
       this.hasSport = true;
     } catch {

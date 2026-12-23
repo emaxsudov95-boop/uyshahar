@@ -3,7 +3,7 @@
 // yoki to'xtab turgan odamni (va o'yinchini) aylanib o'tiladi, ba'zan chetga chiqib to'xtab telefon ko'riladi.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { loadGLTF, HUMANS, HUMAN_ANIMS } from './assets.js';
+import { loadGLTF, sleep, HUMANS, HUMAN_ANIMS, PEOPLE_BYTES } from './assets.js';
 import { PARK, sidewalkLoops, EDGE, EDGE_X, SHORE_Z, TOWER, FAR_SHORE } from './layout.js';
 import { rng } from './textures.js';
 import { rigAvatar } from './avatarPose.js';
@@ -109,6 +109,7 @@ function routes() {
   });
 }
 
+const genderOf = (i) => (/female/.test(HUMANS[i]) ? 'f' : 'm');
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -120,6 +121,7 @@ export class People {
     this.list = [];
     this.routes = routes();
     this.types = [];
+    this.net = { files: new Map(), at: 0 }; // fayl → kelgan bayt; oxirgi bayt vaqti
     this.umbrellas = new Umbrellas(44);
     this.group.add(this.umbrellas.group);
     this.rain = 0; // 0...1 (world.js) - yomg'irda soyabon ochiladi
@@ -127,21 +129,39 @@ export class People {
     this.avatars = []; // yaratilgan barcha odam modellari (piyodalar, do'stlar, ishchilar, o'yinchi) — soyalar uchun
   }
 
+  /** Modellarni yuklash: internet uzilsa — ulanguncha qayta-qayta urinadi */
   async load() {
-    let animG;
-    try {
-      animG = await loadGLTF(HUMAN_ANIMS);
-    } catch {
-      return;
+    const N = this.net;
+    N.at = performance.now();
+    const get = (u) =>
+      loadGLTF(u, {
+        first: true,
+        onBytes: (n) => {
+          N.files.set(u, n);
+          N.at = performance.now();
+        },
+      }).catch(() => null);
+    for (;;) {
+      const [anims, ...loaded] = await Promise.all([HUMAN_ANIMS, ...HUMANS].map(get));
+      const has = (g) => loaded.some((m, i) => m && genderOf(i) === g);
+      if (anims && has('f') && has('m')) return this._build(anims, loaded);
+      await sleep(8000);
     }
-    const clips = new Map(animG.animations.map((c) => [c.name, c]));
-    const loaded = await Promise.all(HUMANS.map((u) => loadGLTF(u).catch(() => null)));
-    loaded.forEach((g, i) => {
-      if (!g) return;
-      const gender = /female/.test(HUMANS[i]) ? 'f' : 'm';
-      this.types.push(this._makeType(g.scene, gender, clips));
-    });
-    if (!this.types.length) return;
+  }
+
+  /** Yuklanish holati: { k: 0…1, mb, all, quiet — oxirgi bayt kelganiga necha soniya bo'ldi } (futbol yuklash oynasi) */
+  get loading() {
+    let b = 0;
+    for (const n of this.net.files.values()) b += n;
+    b = Math.min(b, PEOPLE_BYTES);
+    return { k: b / PEOPLE_BYTES, mb: b / 1048576, all: PEOPLE_BYTES / 1048576, quiet: (performance.now() - this.net.at) / 1000 };
+  }
+
+  _build(anims, loaded) {
+    const clips = new Map(anims.animations.map((c) => [c.name, c]));
+    const types = loaded.map((g, i) => g && { ...this._makeType(g.scene, genderOf(i), clips), id: i });
+    // Yuklanmay qolgan model o'rnini o'sha jinsdagi boshqasi egallaydi: tartib raqamlari siljimaydi (kiyim, ovoz, futbolchilar)
+    this.types = types.map((t, i) => t || types.find((o) => o?.gender === genderOf(i)));
     this._spawn(this.count);
     this.ready = true;
   }

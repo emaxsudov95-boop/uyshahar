@@ -239,7 +239,7 @@ const seedRnd = (s) => {
 export function dress(people, av, seed, { fine = true, keep = false, plain = false, top, bot } = {}) {
   const T = av.type,
     inf = T && analyse(T);
-  const idx = people.types.indexOf(T);
+  const idx = T.id; // modelning HUMANS dagi raqami
   const r = seedRnd(seed + 11);
   const f = T.gender === 'f';
   const pal = f ? TOP_F : TOP_M;

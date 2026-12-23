@@ -45,7 +45,7 @@ export class Speech {
   }
 
   _who(p) {
-    return (p.who ||= VOICE_OF[this.world.people.types.indexOf(p.type)] || (p.type.gender === 'f' ? 'laylo' : 'sodiq'));
+    return (p.who ||= VOICE_OF[p.type.id] || (p.type.gender === 'f' ? 'laylo' : 'sodiq'));
   }
 
   _pick(p, kinds) {

@@ -193,6 +193,7 @@ export class BeachGames {
   start(game, diff = 'mid') {
     const st = this.st;
     if (!st.active || this.mode) return;
+    if ((game === 'volley' || game === 'swim') && !this.world.people?.ready) return this.world.hooks.onToast?.("Sheriklaringiz hali yo'lda (internet sekin). Birozdan keyin qayta bosing");
     if (st.driving) st.exitCar();
     if (st.resting) st._standUp();
     this.mode = game;
